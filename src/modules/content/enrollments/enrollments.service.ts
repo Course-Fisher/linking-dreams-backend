@@ -1,0 +1,530 @@
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { UserSession } from '@thallesp/nestjs-better-auth';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
+import { schema } from '../../../common/database/schema';
+import { cursorPage } from '../../../common/utils/pagination.util';
+import { AuthorizationService } from '../common/authorization.service';
+import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { TransactionsService } from '../transactions/transactions.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { CreateEnrollmentDto } from './dto/create-enrollment.dto';
+import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
+import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
+
+interface EnrollmentsQueryParams {
+  studentId?: string;
+  status?: 'active' | 'completed' | 'cancelled' | 'refunded';
+  courseId?: number;
+  cursor?: string;
+  limit?: number;
+}
+
+@Injectable()
+export class EnrollmentsService {
+  constructor(
+    @Inject(DATABASE_CONNECTION)
+    private readonly database: NodePgDatabase<typeof schema>,
+    private readonly authorizationService: AuthorizationService,
+    private readonly courseOwnershipService: CourseOwnershipService,
+    private readonly transactionsService: TransactionsService,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
+
+  private buildEnrollmentConditions(params: {
+    studentId?: number | string;
+    status?: 'active' | 'completed' | 'cancelled' | 'refunded';
+    courseId?: number;
+    cursor?: string;
+  }): SQL | undefined {
+    const conditions: SQL[] = [];
+
+    if (params.studentId !== undefined)
+      conditions.push(
+        eq(schema.enrollments.studentId, params.studentId.toString()),
+      );
+    if (params.status)
+      conditions.push(eq(schema.enrollments.status, params.status));
+    if (params.courseId !== undefined)
+      conditions.push(eq(schema.enrollments.courseId, params.courseId));
+    if (params.cursor)
+      conditions.push(sql`${schema.enrollments.enrolledAt} < ${params.cursor}`);
+
+    return conditions.length > 0 ? and(...conditions) : undefined;
+  }
+
+  async create(createEnrollmentDto: CreateEnrollmentDto, session: UserSession) {
+    const [existing, course] = await Promise.all([
+      this.database.query.enrollments.findFirst({
+        where: and(
+          eq(schema.enrollments.studentId, session.user.id),
+          eq(schema.enrollments.courseId, createEnrollmentDto.courseId),
+        ),
+      }),
+      this.database.query.courses.findFirst({
+        where: eq(schema.courses.id, createEnrollmentDto.courseId),
+        columns: { id: true, price: true, isPublished: true },
+      }),
+    ]);
+
+    if (existing) {
+      throw new ConflictException('Already enrolled in this course');
+    }
+
+    if (!course || !course.isPublished) {
+      throw new NotFoundException('Course not found');
+    }
+
+    const [newEnrollment] = await this.database
+      .insert(schema.enrollments)
+      .values({
+        studentId: session.user.id,
+        courseId: createEnrollmentDto.courseId,
+        pricePaid: course.price,
+      })
+      .returning();
+
+    return newEnrollment;
+  }
+
+  async createIntent(dto: CreateEnrollmentIntentDto, session: UserSession) {
+    const [existing, pendingRows, course] = await Promise.all([
+      this.database.query.enrollments.findFirst({
+        where: and(
+          eq(schema.enrollments.studentId, session.user.id),
+          eq(schema.enrollments.courseId, dto.courseId),
+        ),
+      }),
+      this.database
+        .select({ id: schema.transactions.id })
+        .from(schema.transactions)
+        .where(
+          and(
+            eq(schema.transactions.studentId, session.user.id),
+            eq(schema.transactions.courseId, dto.courseId),
+            eq(schema.transactions.status, 'pending'),
+          ),
+        )
+        .limit(1),
+      this.database.query.courses.findFirst({
+        where: eq(schema.courses.id, dto.courseId),
+        columns: {
+          id: true,
+          title: true,
+          price: true,
+          isFree: true,
+          isPublished: true,
+          teacherId: true,
+        },
+      }),
+    ]);
+
+    if (existing) {
+      throw new ConflictException('Already enrolled in this course');
+    }
+
+    if (pendingRows[0]) {
+      throw new ConflictException(
+        'You already have a pending enrollment request for this course',
+      );
+    }
+
+    if (!course || !course.isPublished) {
+      throw new NotFoundException('Course not found');
+    }
+
+    if (course.isFree) {
+      const [[enrollment]] = await Promise.all([
+        this.database
+          .insert(schema.enrollments)
+          .values({
+            studentId: session.user.id,
+            courseId: dto.courseId,
+            pricePaid: '0',
+          })
+          .returning(),
+        this.database.insert(schema.transactions).values({
+          studentId: session.user.id,
+          courseId: dto.courseId,
+          amount: '0',
+          status: 'completed',
+        }),
+      ]);
+
+      this.eventEmitter.emit('enrollment.created', {
+        enrollmentId: enrollment.id,
+        studentId: session.user.id,
+        courseTitle: course.title,
+      });
+
+      return { enrollment, status: 'completed', isFree: true };
+    }
+
+    const [transaction, admins] = await Promise.all([
+      this.transactionsService.create({
+        studentId: session.user.id,
+        courseId: dto.courseId,
+        amount: course.price ?? '0',
+        image: dto.image,
+        remarks: dto.remarks,
+      }),
+      this.database
+        .select({ id: schema.user.id })
+        .from(schema.user)
+        .where(eq(schema.user.role, 'admin')),
+    ]);
+
+    const notifyIds = admins.map((a) => a.id);
+    if (course.teacherId) notifyIds.push(course.teacherId);
+
+    this.eventEmitter.emit('transaction.initiated', {
+      transactionId: transaction.id,
+      studentName: session.user.name,
+      courseTitle: course.title,
+      recipientIds: [...new Set(notifyIds)],
+    });
+
+    return { transaction, status: 'pending', isFree: false };
+  }
+
+  async findAllForAdmin(params: EnrollmentsQueryParams) {
+    const { studentId, status, courseId, cursor, limit = 10 } = params;
+
+    const where = this.buildEnrollmentConditions({
+      studentId,
+      status,
+      courseId,
+      cursor,
+    });
+
+    const enrollments = await this.database.query.enrollments.findMany({
+      columns: {
+        id: true,
+        status: true,
+        pricePaid: true,
+        enrolledAt: true,
+        completedAt: true,
+      },
+      with: {
+        student: { columns: { id: true, name: true, email: true } },
+      },
+      where,
+      orderBy: desc(schema.enrollments.enrolledAt),
+      limit: limit + 1,
+    });
+
+    return cursorPage(enrollments, limit, 'enrolledAt');
+  }
+
+  async findAllForStudent(
+    session: UserSession,
+    params: { cursor?: string; limit?: number },
+  ) {
+    const { cursor, limit = 10 } = params;
+
+    const where = this.buildEnrollmentConditions({
+      studentId: session.user.id,
+      cursor,
+    });
+
+    const enrollments = await this.database.query.enrollments.findMany({
+      columns: {
+        id: true,
+        status: true,
+        pricePaid: true,
+        enrolledAt: true,
+        completedAt: true,
+      },
+      with: {
+        student: { columns: { id: true, name: true, email: true } },
+      },
+      where,
+      orderBy: desc(schema.enrollments.enrolledAt),
+      limit: limit + 1,
+    });
+
+    return cursorPage(enrollments, limit, 'enrolledAt');
+  }
+
+  async findAllForInstructor(
+    session: UserSession,
+    params: {
+      status?: 'active' | 'completed' | 'cancelled' | 'refunded';
+      courseId?: number;
+      cursor?: string;
+      limit?: number;
+    },
+  ) {
+    const { status, courseId, cursor, limit = 10 } = params;
+
+    const conditions: (SQL | undefined)[] = [
+      eq(schema.courses.teacherId, session.user.id),
+    ];
+
+    if (courseId) conditions.push(eq(schema.enrollments.courseId, courseId));
+    if (status) conditions.push(eq(schema.enrollments.status, status));
+    if (cursor)
+      conditions.push(sql`${schema.enrollments.enrolledAt} < ${cursor}`);
+
+    const rows = await this.database
+      .select({
+        id: schema.enrollments.id,
+        status: schema.enrollments.status,
+        pricePaid: schema.enrollments.pricePaid,
+        enrolledAt: schema.enrollments.enrolledAt,
+        completedAt: schema.enrollments.completedAt,
+        courseId: schema.enrollments.courseId,
+        student: {
+          id: schema.user.id,
+          name: schema.user.name,
+          email: schema.user.email,
+        },
+      })
+      .from(schema.enrollments)
+      .innerJoin(
+        schema.courses,
+        eq(schema.enrollments.courseId, schema.courses.id),
+      )
+      .innerJoin(schema.user, eq(schema.enrollments.studentId, schema.user.id))
+      .where(and(...conditions))
+      .orderBy(desc(schema.enrollments.enrolledAt))
+      .limit(limit + 1);
+
+    return cursorPage(rows, limit, 'enrolledAt');
+  }
+
+  async findOneForStudent(id: number, session: UserSession) {
+    const enrollment = await this.database.query.enrollments.findFirst({
+      columns: {
+        id: true,
+        status: true,
+        pricePaid: true,
+        enrolledAt: true,
+        completedAt: true,
+        courseId: true,
+      },
+      where: and(
+        eq(schema.enrollments.id, id),
+        eq(schema.enrollments.studentId, session.user.id),
+      ),
+    });
+
+    if (!enrollment) {
+      throw new NotFoundException();
+    }
+
+    return enrollment;
+  }
+
+  async findOneForInstructor(id: number, session: UserSession) {
+    const [enrollment] = await this.database
+      .select({
+        id: schema.enrollments.id,
+        status: schema.enrollments.status,
+        pricePaid: schema.enrollments.pricePaid,
+        enrolledAt: schema.enrollments.enrolledAt,
+        completedAt: schema.enrollments.completedAt,
+        courseId: schema.enrollments.courseId,
+        studentId: schema.enrollments.studentId,
+        student: {
+          id: schema.user.id,
+          name: schema.user.name,
+          email: schema.user.email,
+        },
+      })
+      .from(schema.enrollments)
+      .innerJoin(
+        schema.courses,
+        eq(schema.enrollments.courseId, schema.courses.id),
+      )
+      .innerJoin(schema.user, eq(schema.enrollments.studentId, schema.user.id))
+      .where(
+        and(
+          eq(schema.enrollments.id, id),
+          eq(schema.courses.teacherId, session.user.id),
+        ),
+      )
+      .limit(1);
+
+    if (!enrollment) {
+      throw new NotFoundException();
+    }
+
+    return enrollment;
+  }
+
+  async findOneForAdmin(id: number) {
+    const enrollment = await this.database.query.enrollments.findFirst({
+      columns: {
+        id: true,
+        status: true,
+        pricePaid: true,
+        enrolledAt: true,
+        completedAt: true,
+        courseId: true,
+        studentId: true,
+      },
+      with: {
+        student: { columns: { id: true, name: true, email: true } },
+      },
+      where: eq(schema.enrollments.id, id),
+    });
+
+    if (!enrollment) {
+      throw new NotFoundException();
+    }
+
+    return enrollment;
+  }
+
+  async findMyEnrollmentForCourse(courseId: number, session: UserSession) {
+    const enrollment = await this.database.query.enrollments.findFirst({
+      columns: {
+        id: true,
+        status: true,
+        pricePaid: true,
+        enrolledAt: true,
+        completedAt: true,
+        courseId: true,
+      },
+      where: and(
+        eq(schema.enrollments.courseId, courseId),
+        eq(schema.enrollments.studentId, session.user.id),
+      ),
+    });
+
+    if (!enrollment) {
+      throw new NotFoundException();
+    }
+
+    return enrollment;
+  }
+
+  async findEnrollmentsForCourse(
+    courseId: number,
+    session: UserSession,
+    params: EnrollmentsQueryParams,
+  ) {
+    await this.courseOwnershipService.validateCourseOwnership(
+      courseId,
+      session,
+    );
+
+    const { status, cursor, limit = 10 } = params;
+    const where = this.buildEnrollmentConditions({
+      courseId,
+      status,
+      cursor,
+    });
+
+    const enrollments = await this.database.query.enrollments.findMany({
+      columns: {
+        id: true,
+        status: true,
+        pricePaid: true,
+        enrolledAt: true,
+        completedAt: true,
+      },
+      with: {
+        student: { columns: { id: true, name: true, email: true } },
+      },
+      where,
+      orderBy: desc(schema.enrollments.enrolledAt),
+      limit: limit + 1,
+    });
+
+    return cursorPage(enrollments, limit, 'enrolledAt');
+  }
+
+  async findAllEnrollmentsForCourse(
+    courseId: number,
+    params: EnrollmentsQueryParams,
+  ) {
+    const { status, cursor, limit = 10 } = params;
+    const where = this.buildEnrollmentConditions({
+      courseId,
+      status,
+      cursor,
+    });
+
+    const enrollments = await this.database.query.enrollments.findMany({
+      columns: {
+        id: true,
+        status: true,
+        pricePaid: true,
+        enrolledAt: true,
+        completedAt: true,
+      },
+      with: {
+        student: { columns: { id: true, name: true, email: true } },
+      },
+      where,
+      orderBy: desc(schema.enrollments.enrolledAt),
+      limit: limit + 1,
+    });
+
+    return cursorPage(enrollments, limit, 'enrolledAt');
+  }
+
+  async update(
+    id: number,
+    updateEnrollmentDto: UpdateEnrollmentDto,
+    session: UserSession,
+  ) {
+    const [enrollment] = await this.database
+      .select()
+      .from(schema.enrollments)
+      .where(eq(schema.enrollments.id, id))
+      .limit(1);
+
+    if (!enrollment) {
+      throw new NotFoundException();
+    }
+
+    if (
+      !this.authorizationService.isAdmin(session) &&
+      enrollment.studentId !== session.user.id
+    ) {
+      throw new ForbiddenException();
+    }
+
+    const [updated] = await this.database
+      .update(schema.enrollments)
+      .set({
+        status: updateEnrollmentDto.status,
+        ...(updateEnrollmentDto.status === 'completed'
+          ? { completedAt: new Date() }
+          : {}),
+      })
+      .where(eq(schema.enrollments.id, id))
+      .returning();
+
+    return updated;
+  }
+
+  async remove(id: number): Promise<{ success: boolean }> {
+    const [enrollment] = await this.database
+      .select()
+      .from(schema.enrollments)
+      .where(eq(schema.enrollments.id, id))
+      .limit(1);
+
+    if (!enrollment) {
+      throw new NotFoundException();
+    }
+
+    await this.database
+      .delete(schema.enrollments)
+      .where(eq(schema.enrollments.id, id));
+
+    return { success: true };
+  }
+}

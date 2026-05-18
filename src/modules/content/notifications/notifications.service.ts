@@ -1,0 +1,227 @@
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { UserSession } from '@thallesp/nestjs-better-auth';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
+import { schema } from '../../../common/database/schema';
+import { cursorPage } from '../../../common/utils/pagination.util';
+import { CursorPage } from '../../../common/dto/cursor-page.dto';
+import { AuthorizationService } from '../common/authorization.service';
+import { CreateNotificationDto } from './dto/create-notification.dto';
+import { UpdateNotificationDto } from './dto/update-notification.dto';
+
+interface NotificationsQueryParams {
+  userId?: string;
+  type?:
+    | 'announcement'
+    | 'review'
+    | 'enrollment'
+    | 'course_published'
+    | 'transaction_initiated'
+    | 'transaction_completed';
+  isRead?: boolean;
+  cursor?: string;
+  limit?: number;
+}
+
+import { Observable, Subject, filter, map } from 'rxjs';
+
+@Injectable()
+export class NotificationsService {
+  private readonly notificationSubject = new Subject<
+    typeof schema.notifications.$inferSelect
+  >();
+
+  constructor(
+    @Inject(DATABASE_CONNECTION)
+    private readonly database: NodePgDatabase<typeof schema>,
+    private readonly authorizationService: AuthorizationService,
+  ) {}
+
+  getSseStream(userId: string): Observable<MessageEvent> {
+    return this.notificationSubject.asObservable().pipe(
+      filter((notification) => notification.userId === userId),
+      map(
+        (notification) =>
+          ({
+            data: notification,
+          }) as MessageEvent,
+      ),
+    );
+  }
+
+  private broadcast(notification: typeof schema.notifications.$inferSelect) {
+    this.notificationSubject.next(notification);
+  }
+
+  async create(createNotificationDto: CreateNotificationDto) {
+    const [notification] = await this.database
+      .insert(schema.notifications)
+      .values(createNotificationDto)
+      .returning();
+
+    if (notification) {
+      this.broadcast(notification);
+    }
+
+    return notification;
+  }
+
+  async findAllForUser(
+    session: UserSession,
+    params: NotificationsQueryParams,
+  ): Promise<CursorPage<typeof schema.notifications.$inferSelect>> {
+    const { type, isRead, cursor, limit = 10 } = params;
+
+    const conditions: (SQL | undefined)[] = [
+      eq(schema.notifications.userId, session.user.id),
+    ];
+    if (type) conditions.push(eq(schema.notifications.type, type));
+    if (isRead !== undefined)
+      conditions.push(eq(schema.notifications.isRead, isRead));
+    if (cursor)
+      conditions.push(sql`${schema.notifications.createdAt} < ${cursor}`);
+    const whereCondition = and(...conditions);
+
+    const notifications = await this.database.query.notifications.findMany({
+      where: whereCondition,
+      orderBy: desc(schema.notifications.createdAt),
+      limit: limit + 1,
+    });
+
+    return cursorPage(notifications, limit, 'createdAt');
+  }
+
+  async findAllForAdmin(
+    params: NotificationsQueryParams,
+  ): Promise<CursorPage<typeof schema.notifications.$inferSelect>> {
+    const { userId, type, isRead, cursor, limit = 10 } = params;
+
+    const conditions: (SQL | undefined)[] = [];
+    if (userId) conditions.push(eq(schema.notifications.userId, userId));
+    if (type) conditions.push(eq(schema.notifications.type, type));
+    if (isRead !== undefined)
+      conditions.push(eq(schema.notifications.isRead, isRead));
+    if (cursor)
+      conditions.push(sql`${schema.notifications.createdAt} < ${cursor}`);
+    const whereCondition =
+      conditions.length > 0 ? and(...conditions) : undefined;
+
+    const notifications = await this.database.query.notifications.findMany({
+      where: whereCondition,
+      orderBy: desc(schema.notifications.createdAt),
+      limit: limit + 1,
+    });
+
+    return cursorPage(notifications, limit, 'createdAt');
+  }
+
+  async getUnreadCount(session: UserSession) {
+    const [result] = await this.database
+      .select({ count: sql<number>`count(*)` })
+      .from(schema.notifications)
+      .where(
+        and(
+          eq(schema.notifications.userId, session.user.id),
+          eq(schema.notifications.isRead, false),
+        ),
+      );
+
+    return { unreadCount: result?.count ?? 0 };
+  }
+
+  async findOneForUser(id: number, session: UserSession) {
+    const notification = await this.database.query.notifications.findFirst({
+      where: and(
+        eq(schema.notifications.id, id),
+        eq(schema.notifications.userId, session.user.id),
+      ),
+    });
+
+    if (!notification) {
+      throw new NotFoundException();
+    }
+
+    return notification;
+  }
+
+  async findOneForAdmin(id: number) {
+    const notification = await this.database.query.notifications.findFirst({
+      where: eq(schema.notifications.id, id),
+    });
+
+    if (!notification) {
+      throw new NotFoundException();
+    }
+
+    return notification;
+  }
+
+  async markAsRead(id: number, session: UserSession) {
+    await (this.authorizationService.isAdmin(session)
+      ? this.findOneForAdmin(id)
+      : this.findOneForUser(id, session));
+
+    const [updated] = await this.database
+      .update(schema.notifications)
+      .set({ isRead: true })
+      .where(eq(schema.notifications.id, id))
+      .returning();
+
+    return updated;
+  }
+
+  async markAllAsRead(session: UserSession) {
+    await this.database
+      .update(schema.notifications)
+      .set({ isRead: true })
+      .where(
+        and(
+          eq(schema.notifications.userId, session.user.id),
+          eq(schema.notifications.isRead, false),
+        ),
+      );
+
+    return { success: true };
+  }
+
+  async update(id: number, updateNotificationDto: UpdateNotificationDto) {
+    const [notification] = await this.database
+      .select()
+      .from(schema.notifications)
+      .where(eq(schema.notifications.id, id))
+      .limit(1);
+
+    if (!notification) {
+      throw new NotFoundException();
+    }
+
+    const [updated] = await this.database
+      .update(schema.notifications)
+      .set(updateNotificationDto)
+      .where(eq(schema.notifications.id, id))
+      .returning();
+
+    return updated;
+  }
+
+  async remove(id: number): Promise<{ success: boolean }> {
+    const [notification] = await this.database
+      .select()
+      .from(schema.notifications)
+      .where(eq(schema.notifications.id, id))
+      .limit(1);
+
+    if (!notification) {
+      throw new NotFoundException();
+    }
+
+    await this.database
+      .delete(schema.notifications)
+      .where(eq(schema.notifications.id, id))
+      .returning();
+
+    return { success: true };
+  }
+}

@@ -1,0 +1,69 @@
+import { relations } from 'drizzle-orm';
+import {
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  varchar,
+} from 'drizzle-orm/pg-core';
+import { user } from './auth';
+
+export const instructorProfiles = pgTable('instructor_profiles', {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  userId: text('user_id')
+    .notNull()
+    .unique()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  bio: text(),
+  qualifications: text(),
+  expertiseAreas: text('expertise_areas'),
+  yearsOfExperience: integer('years_of_experience'),
+  socialLinks: text('social_links'),
+  phoneNumber: text('phone_number'),
+  profileImage: text('profile_image'),
+  verificationStatus: text('verification_status').default('pending').notNull(),
+  rejectionReason: text('rejection_reason'),
+  verifiedAt: timestamp('verified_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const instructorDocuments = pgTable('instructor_documents', {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  profileId: integer('profile_id')
+    .notNull()
+    .references(() => instructorProfiles.id, { onDelete: 'cascade' }),
+  name: varchar({ length: 255 }).notNull(),
+  url: text().notNull(),
+  type: varchar({ length: 100 }).notNull(),
+  cloudinaryPublicId: text('cloudinary_public_id'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const instructorProfilesRelations = relations(
+  instructorProfiles,
+  ({ one, many }) => ({
+    user: one(user, {
+      fields: [instructorProfiles.userId],
+      references: [user.id],
+    }),
+    documents: many(instructorDocuments),
+  }),
+);
+
+export const instructorDocumentsRelations = relations(
+  instructorDocuments,
+  ({ one }) => ({
+    profile: one(instructorProfiles, {
+      fields: [instructorDocuments.profileId],
+      references: [instructorProfiles.id],
+    }),
+  }),
+);

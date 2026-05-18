@@ -1,0 +1,53 @@
+### Sign In
+POST http://localhost:3000/api/auth/sign-in/email HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "email": "nabin14@gmail.com",
+    "password": "password"
+}
+
+
+### Get Current Session
+GET http://localhost:3000/api/auth/get-session HTTP/1.1
+Origin: http://localhost:3000
+
+
+### Sign Out
+POST http://localhost:3000/api/auth/sign-out HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+### Get Announcements
+GET http://localhost:3000/instructors/courses/1/announcements HTTP/1.1
+Origin: http://localhost:3000
+
+### Create Announcement
+POST http://localhost:3000/instructors/courses/1/announcements HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "title": "Course Update",
+    "content": "We have added new lessons!",
+    "expiresAt": "2025-12-31T23:59:59Z"
+}
+
+### Get Announcement
+GET http://localhost:3000/instructors/courses/1/announcements/1 HTTP/1.1
+Origin: http://localhost:3000
+
+### Update Announcement
+PATCH http://localhost:3000/instructors/courses/1/announcements/1 HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "title": "Important Update",
+    "isPublished": true
+}
+
+### Delete Announcement
+DELETE http://localhost:3000/instructors/courses/1/announcements/1 HTTP/1.1
+Origin: http://localhost:3000

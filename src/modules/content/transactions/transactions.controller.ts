@@ -1,0 +1,122 @@
+import {
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  NotFoundException,
+  ForbiddenException,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+
+import { TransactionsService } from './transactions.service';
+import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
+import { TransactionsQueryDto } from './dto/transactions-query.dto';
+
+@Controller('transactions')
+export class TransactionsController {
+  constructor(
+    private readonly transactionsService: TransactionsService,
+    private readonly cloudinary: CloudinaryService,
+  ) {}
+
+  @Get()
+  @Roles(['admin'])
+  async findAll(@Query() query: TransactionsQueryDto) {
+    return this.transactionsService.findAllForAdmin({
+      status: query.status,
+      cursor: query.cursor,
+      limit: query.limit,
+    });
+  }
+
+  @Get('my')
+  async findMyTransactions(
+    @Session() session: UserSession,
+    @Query() query: TransactionsQueryDto,
+  ) {
+    return this.transactionsService.findAllForStudent(session, {
+      cursor: query.cursor,
+      limit: query.limit,
+    });
+  }
+
+  @Get(':id')
+  async findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    if (session.user.role === 'admin')
+      return this.transactionsService.findOneForAdmin(id);
+    if (session.user.role === 'instructor')
+      return this.transactionsService.findOneForInstructor(id, session);
+    return this.transactionsService.findOneForStudent(id, session);
+  }
+
+  @Post(':id/receipt')
+  @Roles(['student'])
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadReceipt(
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() file: Express.Multer.File,
+    @Session() session: UserSession,
+  ) {
+    const transaction = await this.transactionsService.findOneForAdmin(id);
+
+    if (transaction.studentId !== session.user.id) {
+      throw new ForbiddenException(
+        'You can only upload receipts for your own transactions',
+      );
+    }
+
+    const result = await this.cloudinary.upload(file, 'transaction-receipts', {
+      type: 'authenticated',
+    });
+
+    await this.transactionsService.updateReceipt(id, {
+      image: result.secureUrl,
+      cloudinaryPublicId: result.publicId,
+    });
+
+    return {
+      publicId: result.publicId,
+      url: result.secureUrl,
+    };
+  }
+
+  @Get(':id/receipt')
+  async getReceipt(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    const transaction = await this.transactionsService.findOneForAdmin(id);
+
+    const isStudent = transaction.studentId === session.user.id;
+    const isInstructor = transaction.course.teacherId === session.user.id;
+    const isAdmin = session.user.role === 'admin';
+
+    if (!isStudent && !isInstructor && !isAdmin) {
+      throw new NotFoundException('Transaction not found');
+    }
+
+    if (!transaction.cloudinaryPublicId) {
+      if (!transaction.image) {
+        throw new NotFoundException('No receipt uploaded');
+      }
+      return { url: transaction.image };
+    }
+
+    const signedUrl = this.cloudinary.signUrl(transaction.cloudinaryPublicId, {
+      expiresIn: 3600,
+    });
+
+    return {
+      url: signedUrl,
+      expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    };
+  }
+}

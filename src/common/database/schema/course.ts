@@ -1,0 +1,414 @@
+import { relations } from 'drizzle-orm';
+import {
+  boolean,
+  integer,
+  numeric,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  varchar,
+} from 'drizzle-orm/pg-core';
+import { user } from './auth';
+
+export const enrollmentStatusEnum = pgEnum('enrollment_status', [
+  'active',
+  'completed',
+  'cancelled',
+  'refunded',
+]);
+
+export const lessonTypeEnum = pgEnum('lesson_type', ['video', 'article']);
+
+export const courseLevelEnum = pgEnum('course_level', [
+  'beginner',
+  'intermediate',
+  'advanced',
+]);
+
+export const transactionStatusEnum = pgEnum('transaction_status', [
+  'pending',
+  'completed',
+  'failed',
+  'refunded',
+]);
+
+export const notificationTypeEnum = pgEnum('notification_type', [
+  'announcement',
+  'review',
+  'enrollment',
+  'course_published',
+  'transaction_initiated',
+  'transaction_completed',
+]);
+
+export const categories = pgTable('categories', {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  slug: varchar({ length: 255 }).notNull().unique(),
+  title: varchar({ length: 255 }).notNull(),
+  description: text(),
+  thumbnail: text(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const courses = pgTable('courses', {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  slug: varchar({ length: 255 }).notNull().unique(),
+  title: varchar({ length: 255 }).notNull(),
+  description: text().notNull(),
+  thumbnail: text(),
+
+  isFree: boolean('is_free').default(false).notNull(),
+  isPublished: boolean('is_published').default(false).notNull(),
+
+  price: numeric({ precision: 10, scale: 2 }),
+  discountedPrice: numeric('discounted_price', { precision: 10, scale: 2 }),
+
+  categoryId: integer('category_id').references(() => categories.id, {
+    onDelete: 'set null',
+  }),
+  isFeatured: boolean('is_featured').default(false).notNull(),
+  level: courseLevelEnum('level').notNull().default('beginner'),
+
+  promotionalVideo: text('promotional_video'),
+
+  teacherId: text('teacher_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const sections = pgTable(
+  'sections',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    courseId: integer('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+    slug: varchar({ length: 255 }).notNull(),
+    title: varchar({ length: 255 }).notNull(),
+    description: text(),
+    order: integer('order').notNull().default(0),
+
+    isFree: boolean('is_free').default(false).notNull(),
+    isPublished: boolean('is_published').default(false).notNull(),
+
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [uniqueIndex('uq_section_slug_course').on(t.courseId, t.slug)],
+);
+
+export const lessons = pgTable(
+  'lessons',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    sectionId: integer('section_id')
+      .notNull()
+      .references(() => sections.id, { onDelete: 'cascade' }),
+    slug: varchar({ length: 255 }).notNull(),
+    title: varchar({ length: 255 }).notNull(),
+    description: text(),
+    type: lessonTypeEnum('type').notNull().default('video'),
+
+    videoUrl: text('video_url'),
+    videoDuration: integer('video_duration'),
+    content: text(),
+
+    order: integer('order').notNull().default(0),
+    isFreePreview: boolean('is_free_preview').default(false).notNull(),
+    isPublished: boolean('is_published').default(false).notNull(),
+
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [uniqueIndex('uq_lesson_slug_section').on(t.sectionId, t.slug)],
+);
+
+export const transactions = pgTable('transactions', {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  studentId: text('student_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  courseId: integer('course_id')
+    .notNull()
+    .references(() => courses.id, { onDelete: 'cascade' }),
+  amount: numeric({ precision: 10, scale: 2 }).notNull(),
+  status: transactionStatusEnum('status').notNull().default('pending'),
+  image: text(),
+  cloudinaryPublicId: text('cloudinary_public_id'),
+  remarks: text(),
+  adminRemarks: text('admin_remarks'),
+  reviewedById: text('reviewed_by_id').references(() => user.id, {
+    onDelete: 'set null',
+  }),
+  reviewedAt: timestamp('reviewed_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const enrollments = pgTable(
+  'enrollments',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    courseId: integer('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+
+    status: enrollmentStatusEnum('status').notNull().default('active'),
+    pricePaid: numeric('price_paid', { precision: 10, scale: 2 }),
+
+    enrolledAt: timestamp('enrolled_at').defaultNow().notNull(),
+    completedAt: timestamp('completed_at'),
+  },
+  (t) => [
+    uniqueIndex('uq_enrollment_student_course').on(t.studentId, t.courseId),
+  ],
+);
+
+export const lessonProgress = pgTable(
+  'lesson_progress',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    lessonId: integer('lesson_id')
+      .notNull()
+      .references(() => lessons.id, { onDelete: 'cascade' }),
+
+    isCompleted: boolean('is_completed').default(false).notNull(),
+    watchedSeconds: integer('watched_seconds').default(0).notNull(),
+    lastWatchedAt: timestamp('last_watched_at'),
+    completedAt: timestamp('completed_at'),
+  },
+  (t) => [
+    uniqueIndex('uq_progress_student_lesson').on(t.studentId, t.lessonId),
+  ],
+);
+
+export const reviews = pgTable(
+  'reviews',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    courseId: integer('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+
+    rating: integer().notNull(),
+    comment: text(),
+    isPublished: boolean('is_published').default(true).notNull(),
+
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [uniqueIndex('uq_review_student_course').on(t.studentId, t.courseId)],
+);
+
+export const wishlists = pgTable(
+  'wishlists',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    courseId: integer('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex('uq_wishlist_user_course').on(t.userId, t.courseId)],
+);
+
+export const notifications = pgTable('notifications', {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  type: notificationTypeEnum('type').notNull(),
+  relatedId: integer('related_id'),
+  message: text().notNull(),
+  isRead: boolean('is_read').default(false).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const courseResources = pgTable('course_resources', {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  courseId: integer('course_id')
+    .notNull()
+    .references(() => courses.id, { onDelete: 'cascade' }),
+  title: varchar({ length: 255 }).notNull(),
+  url: text().notNull(),
+  description: text(),
+  order: integer().notNull().default(0),
+  isFree: boolean('is_free').default(false).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const coursesRelations = relations(courses, ({ one, many }) => ({
+  teacher: one(user, {
+    fields: [courses.teacherId],
+    references: [user.id],
+  }),
+  category: one(categories, {
+    fields: [courses.categoryId],
+    references: [categories.id],
+  }),
+  sections: many(sections),
+  enrollments: many(enrollments),
+  reviews: many(reviews),
+  transactions: many(transactions),
+  resources: many(courseResources),
+}));
+
+export const courseResourcesRelations = relations(
+  courseResources,
+  ({ one }) => ({
+    course: one(courses, {
+      fields: [courseResources.courseId],
+      references: [courses.id],
+    }),
+  }),
+);
+
+export const categoriesRelations = relations(categories, ({ many }) => ({
+  courses: many(courses),
+}));
+
+export const sectionsRelations = relations(sections, ({ one, many }) => ({
+  course: one(courses, {
+    fields: [sections.courseId],
+    references: [courses.id],
+  }),
+  lessons: many(lessons),
+}));
+
+export const lessonsRelations = relations(lessons, ({ one, many }) => ({
+  section: one(sections, {
+    fields: [lessons.sectionId],
+    references: [sections.id],
+  }),
+  progress: many(lessonProgress),
+}));
+
+export const enrollmentsRelations = relations(enrollments, ({ one }) => ({
+  student: one(user, {
+    fields: [enrollments.studentId],
+    references: [user.id],
+  }),
+  course: one(courses, {
+    fields: [enrollments.courseId],
+    references: [courses.id],
+  }),
+}));
+
+export const lessonProgressRelations = relations(lessonProgress, ({ one }) => ({
+  student: one(user, {
+    fields: [lessonProgress.studentId],
+    references: [user.id],
+  }),
+  lesson: one(lessons, {
+    fields: [lessonProgress.lessonId],
+    references: [lessons.id],
+  }),
+}));
+
+export const reviewsRelations = relations(reviews, ({ one }) => ({
+  student: one(user, {
+    fields: [reviews.studentId],
+    references: [user.id],
+  }),
+  course: one(courses, {
+    fields: [reviews.courseId],
+    references: [courses.id],
+  }),
+}));
+
+export const transactionsRelations = relations(transactions, ({ one }) => ({
+  student: one(user, {
+    fields: [transactions.studentId],
+    references: [user.id],
+  }),
+  course: one(courses, {
+    fields: [transactions.courseId],
+    references: [courses.id],
+  }),
+  reviewedBy: one(user, {
+    fields: [transactions.reviewedById],
+    references: [user.id],
+  }),
+}));
+
+export const wishlistsRelations = relations(wishlists, ({ one }) => ({
+  user: one(user, {
+    fields: [wishlists.userId],
+    references: [user.id],
+  }),
+  course: one(courses, {
+    fields: [wishlists.courseId],
+    references: [courses.id],
+  }),
+}));
+
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  user: one(user, {
+    fields: [notifications.userId],
+    references: [user.id],
+  }),
+}));
+
+export const announcements = pgTable('announcements', {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  courseId: integer('course_id')
+    .notNull()
+    .references(() => courses.id, { onDelete: 'cascade' }),
+  title: varchar({ length: 255 }).notNull(),
+  content: text().notNull(),
+  isPublished: boolean('is_published').default(false).notNull(),
+  publishedAt: timestamp('published_at'),
+  expiresAt: timestamp('expires_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const announcementsRelations = relations(announcements, ({ one }) => ({
+  course: one(courses, {
+    fields: [announcements.courseId],
+    references: [courses.id],
+  }),
+}));

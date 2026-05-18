@@ -1,0 +1,160 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Body,
+  Param,
+  ParseIntPipe,
+  Query,
+} from '@nestjs/common';
+import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+
+import { InstructorOnboardingService } from './instructor-onboarding.service';
+import { InstructorDashboardService } from './instructor-dashboard.service';
+import { InstructorDocumentsService } from './documents/documents.service';
+import { CreateProfileDto } from './dto/create-profile.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { ReviewProfileDto } from './dto/review-profile.dto';
+import { ProfilesQueryDto } from './dto/profiles-query.dto';
+import { CoursesQueryDto } from '../admin/dto/courses-query.dto';
+import { EnrollmentsQueryDto } from '../admin/dto/enrollments-query.dto';
+import { RevenueQueryDto } from '../admin/dto/revenue-query.dto';
+import { SearchQueryDto } from '../../common/dto/pagination.dto';
+import { TransactionsQueryDto } from '../content/transactions/dto/transactions-query.dto';
+import { VerifyTransactionDto } from '../content/transactions/dto/verify-transaction.dto';
+import { TransactionsService } from '../content/transactions/transactions.service';
+import { CoursesService } from '../content/courses/courses.service';
+import { EnrollmentsService } from '../content/enrollments/enrollments.service';
+import { StudentsService } from '../content/students/students.service';
+
+@Controller('')
+export class InstructorController {
+  constructor(
+    private readonly onboardingService: InstructorOnboardingService,
+    private readonly dashboardService: InstructorDashboardService,
+    private readonly transactionsService: TransactionsService,
+    private readonly coursesService: CoursesService,
+    private readonly enrollmentsService: EnrollmentsService,
+    private readonly studentsService: StudentsService,
+    private readonly documentsService: InstructorDocumentsService,
+  ) {}
+
+  @Get('instructor/dashboard/overview')
+  @Roles(['instructor'])
+  async getOverview(@Session() session: UserSession) {
+    return this.dashboardService.getOverview(session);
+  }
+
+  @Get('instructor/dashboard/courses')
+  @Roles(['instructor'])
+  async getCourses(
+    @Session() session: UserSession,
+    @Query() query: CoursesQueryDto,
+  ) {
+    return this.coursesService.findAllForInstructor(session, query);
+  }
+
+  @Get('instructor/dashboard/students')
+  @Roles(['instructor'])
+  async getStudents(
+    @Session() session: UserSession,
+    @Query() query: SearchQueryDto,
+  ) {
+    return this.studentsService.findAllForInstructor(session, query);
+  }
+
+  @Get('instructor/dashboard/enrollments')
+  @Roles(['instructor'])
+  async getEnrollments(
+    @Session() session: UserSession,
+    @Query() query: EnrollmentsQueryDto,
+  ) {
+    return this.enrollmentsService.findAllForInstructor(session, query);
+  }
+
+  @Get('instructor/dashboard/transactions')
+  @Roles(['instructor'])
+  async getTransactions(
+    @Session() session: UserSession,
+    @Query() query: TransactionsQueryDto,
+  ) {
+    return this.transactionsService.findAllForInstructor(session, query);
+  }
+
+  @Get('instructor/dashboard/revenue')
+  @Roles(['instructor'])
+  async getRevenue(
+    @Session() session: UserSession,
+    @Query() query: RevenueQueryDto,
+  ) {
+    return this.dashboardService.getRevenue(session, query);
+  }
+
+  @Get('instructor/dashboard/documents')
+  @Roles(['instructor'])
+  async getDocuments(@Session() session: UserSession) {
+    return this.dashboardService.getDocuments(session);
+  }
+
+  @Patch('instructor/transactions/:id/verify')
+  @Roles(['instructor'])
+  async verifyTransaction(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: VerifyTransactionDto,
+    @Session() session: UserSession,
+  ) {
+    return this.transactionsService.verify(id, dto, session);
+  }
+
+  @Post('instructor/onboarding/profile')
+  @Roles(['user', 'instructor'])
+  async createProfile(
+    @Body() dto: CreateProfileDto,
+    @Session() session: UserSession,
+  ) {
+    return this.onboardingService.createProfile(session, dto);
+  }
+
+  @Get('instructor/onboarding/profile')
+  @Roles(['user', 'instructor'])
+  async getProfile(@Session() session: UserSession) {
+    return this.onboardingService.getProfile(session);
+  }
+
+  @Patch('instructor/onboarding/profile')
+  @Roles(['user', 'instructor'])
+  async updateProfile(
+    @Body() dto: UpdateProfileDto,
+    @Session() session: UserSession,
+  ) {
+    return this.onboardingService.updateProfile(session, dto);
+  }
+
+  @Post('instructor/onboarding/profile/submit')
+  @Roles(['user', 'instructor'])
+  async submitForReview(@Session() session: UserSession) {
+    return this.onboardingService.submitForReview(session);
+  }
+
+  @Get('admin/instructor/onboarding/profiles')
+  @Roles(['admin'])
+  async getProfilesForAdmin(@Query() query: ProfilesQueryDto) {
+    return this.onboardingService.getProfilesForAdmin(query);
+  }
+
+  @Get('admin/instructor/onboarding/profiles/:id')
+  @Roles(['admin'])
+  async getProfileById(@Param('id', ParseIntPipe) id: number) {
+    return this.onboardingService.getProfileById(id);
+  }
+
+  @Patch('admin/instructor/onboarding/profiles/:id/review')
+  @Roles(['admin'])
+  async reviewProfile(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReviewProfileDto,
+  ) {
+    return this.onboardingService.reviewProfile(id, dto);
+  }
+}

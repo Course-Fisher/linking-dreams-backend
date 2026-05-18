@@ -1,0 +1,44 @@
+### Sign In
+POST http://localhost:3000/api/auth/sign-in/email HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "email": "nabin14@gmail.com",
+    "password": "password"
+}
+
+
+### Get Current Session
+GET http://localhost:3000/api/auth/get-session HTTP/1.1
+Origin: http://localhost:3000
+
+
+### Sign Out
+POST http://localhost:3000/api/auth/sign-out HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+
+### All Courses
+GET http://localhost:3000/admin/courses HTTP/1.1
+Origin: http://localhost:3000
+
+###
+GET http://localhost:3000/admin/courses/1 HTTP/1.1
+Origin: http://localhost:3000
+
+###
+PATCH http://localhost:3000/admin/courses/1 HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "title": "Updated Title",
+    "isPublished": true,
+    "discountedPrice": 19.99
+}
+
+###
+DELETE http://localhost:3000/admin/courses/1 HTTP/1.1
+Origin: http://localhost:3000

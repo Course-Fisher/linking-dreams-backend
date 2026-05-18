@@ -1,0 +1,77 @@
+### Public
+GET http://localhost:3000/users/public HTTP/1.1
+
+### Optional
+GET http://localhost:3000/users/optional HTTP/1.1
+
+### Sign Up
+POST http://localhost:3000/api/auth/sign-up/email HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "name": "Nabin Dhami",
+    "email": "nabin14@gmail.com",
+    "password": "password",
+    "image": "https://example.com/image.png"
+}
+
+### Sign In
+POST http://localhost:3000/api/auth/sign-in/email HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "email": "nabin14@gmail.com",
+    "password": "password"
+}
+
+### Sign Out
+POST http://localhost:3000/api/auth/sign-out HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+
+
+
+### Get Current Session
+GET http://localhost:3000/api/auth/get-session HTTP/1.1
+Origin: http://localhost:3000
+
+### List All Active Sessions
+GET http://localhost:3000/api/auth/list-sessions HTTP/1.1
+Origin: http://localhost:3000
+
+### Update User Profile
+POST http://localhost:3000/api/auth/update-user HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "name": "Nabin D.",
+    "image": "https://new-image-url.com/avatar.png"
+}
+
+
+### Change Password (Logged In)
+POST http://localhost:3000/api/auth/change-password HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "newPassword": "newSecretPassword123",
+    "currentPassword": "password123"
+}
+
+### Forget Password (Sends Email)
+POST http://localhost:3000/api/auth/forget-password HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "email": "nabin@gmail.com",
+    "redirectTo": "http://localhost:3000/reset-password"
+}
+
+### ADMIN
+GET http://localhost:3000/users/dashboard HTTP/1.1

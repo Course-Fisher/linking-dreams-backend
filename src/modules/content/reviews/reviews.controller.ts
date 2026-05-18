@@ -1,0 +1,76 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+
+import { ReviewsService } from './reviews.service';
+import { CreateReviewDto } from './dto/create-review.dto';
+import { UpdateReviewDto } from './dto/update-review.dto';
+import { ReviewsQueryDto } from './dto/reviews-query.dto';
+
+@Controller('courses/:courseId/reviews')
+export class ReviewsController {
+  constructor(private readonly reviewsService: ReviewsService) {}
+
+  @Post()
+  create(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Body() createReviewDto: CreateReviewDto,
+    @Session() session: UserSession,
+  ) {
+    return this.reviewsService.create(courseId, createReviewDto, session);
+  }
+
+  @Get()
+  findAll(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Query() query: ReviewsQueryDto,
+  ) {
+    return this.reviewsService.findAllByCourse(courseId, {
+      studentId: String(query.studentId),
+      rating: query.rating,
+      isPublished: query.isPublished,
+      cursor: query.cursor,
+      limit: query.limit,
+    });
+  }
+
+  @Get(':id')
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    if (session.user.role === 'admin')
+      return this.reviewsService.findOneForAdmin(id);
+    if (session.user.role === 'instructor')
+      return this.reviewsService.findOneForInstructor(id, session);
+    return this.reviewsService.findOneForStudent(id);
+  }
+
+  @Patch(':id')
+  @Roles(['admin', 'instructor', 'student'])
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateReviewDto: UpdateReviewDto,
+    @Session() session: UserSession,
+  ) {
+    return this.reviewsService.update(id, updateReviewDto, session);
+  }
+
+  @Delete(':id')
+  @Roles(['admin', 'instructor', 'student'])
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    return this.reviewsService.remove(id, session);
+  }
+}

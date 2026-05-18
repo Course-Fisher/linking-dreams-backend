@@ -1,0 +1,66 @@
+import { Module } from '@nestjs/common';
+
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerModule } from '@nestjs/throttler';
+
+import { AuthModule } from '@thallesp/nestjs-better-auth';
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { admin } from 'better-auth/plugins';
+import { tanstackStartCookies } from 'better-auth/tanstack-start';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import { DATABASE_CONNECTION } from './common/database/database-connection';
+import { DatabaseModule } from './common/database/database.module';
+import { SharedModule } from './common/shared/shared.module';
+import { CloudinaryModule } from './common/cloudinary/cloudinary.module';
+
+import { ContentModule } from './modules/content/content.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { InstructorModule } from './modules/instructor/instructor.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+    }),
+    DatabaseModule,
+    SharedModule,
+    CloudinaryModule,
+
+    AuthModule.forRootAsync({
+      useFactory: (database: NodePgDatabase, config: ConfigService) => ({
+        auth: betterAuth({
+          database: drizzleAdapter(database, {
+            provider: 'pg',
+          }),
+          emailAndPassword: {
+            enabled: true,
+          },
+          plugins: [admin(), tanstackStartCookies()],
+          trustedOrigins: [config.getOrThrow('ADMIN_URL')],
+        }),
+      }),
+      inject: [DATABASE_CONNECTION, ConfigService],
+    }),
+
+    ScheduleModule.forRoot(),
+    EventEmitterModule.forRoot(),
+    ThrottlerModule.forRoot({
+      throttlers: [
+        {
+          ttl: 60000,
+          limit: 10,
+        },
+      ],
+    }),
+    ContentModule,
+    AdminModule,
+    InstructorModule,
+  ],
+  controllers: [],
+  providers: [],
+})
+export class AppModule {}

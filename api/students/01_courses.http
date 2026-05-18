@@ -1,0 +1,30 @@
+### Sign Up
+POST http://localhost:3000/api/auth/sign-up/email HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "name": "Nabin Dhami",
+    "email": "nabin14@gmail.com",
+    "password": "password"
+}
+
+### Sign In
+POST http://localhost:3000/api/auth/sign-in/email HTTP/1.1
+Content-Type: application/json
+Origin: http://localhost:3000
+
+{
+    "email": "nabin14@gmail.com",
+    "password": "password"
+}
+
+
+### List Published Courses
+GET http://localhost:3000/students/courses HTTP/1.1
+Origin: http://localhost:3000
+
+
+### Get Course Details
+GET http://localhost:3000/students/courses/updated-course HTTP/1.1
+Origin: http://localhost:3000

@@ -1,0 +1,362 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { UserSession } from '@thallesp/nestjs-better-auth';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
+import { schema } from '../../../common/database/schema';
+import { cursorPage } from '../../../common/utils/pagination.util';
+import { AuthorizationService } from '../common/authorization.service';
+import { VerifyTransactionDto } from './dto/verify-transaction.dto';
+
+type TransactionStatus = 'pending' | 'completed' | 'failed' | 'refunded';
+
+interface TransactionsQueryParams {
+  status?: TransactionStatus;
+  studentId?: string;
+  courseId?: number;
+  cursor?: string;
+  limit?: number;
+}
+
+const FULL_TRANSACTION_COLUMNS = {
+  id: schema.transactions.id,
+  studentId: schema.transactions.studentId,
+  courseId: schema.transactions.courseId,
+  amount: schema.transactions.amount,
+  status: schema.transactions.status,
+  image: schema.transactions.image,
+  cloudinaryPublicId: schema.transactions.cloudinaryPublicId,
+  remarks: schema.transactions.remarks,
+  adminRemarks: schema.transactions.adminRemarks,
+  reviewedById: schema.transactions.reviewedById,
+  reviewedAt: schema.transactions.reviewedAt,
+  createdAt: schema.transactions.createdAt,
+  updatedAt: schema.transactions.updatedAt,
+  studentName: schema.user.name,
+  studentEmail: schema.user.email,
+  courseTitle: schema.courses.title,
+} as const;
+
+@Injectable()
+export class TransactionsService {
+  constructor(
+    @Inject(DATABASE_CONNECTION)
+    private readonly database: NodePgDatabase<typeof schema>,
+    private readonly authorizationService: AuthorizationService,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
+
+  private buildTransactionConditions(params: {
+    status?: TransactionStatus;
+    studentId?: string;
+    courseId?: number;
+    cursor?: string;
+  }): SQL | undefined {
+    const conditions: SQL[] = [];
+
+    if (params.status)
+      conditions.push(eq(schema.transactions.status, params.status));
+    if (params.studentId)
+      conditions.push(eq(schema.transactions.studentId, params.studentId));
+    if (params.courseId)
+      conditions.push(eq(schema.transactions.courseId, params.courseId));
+    if (params.cursor)
+      conditions.push(sql`${schema.transactions.createdAt} < ${params.cursor}`);
+
+    return conditions.length > 0 ? and(...conditions) : undefined;
+  }
+
+  async create(data: {
+    studentId: string;
+    courseId: number;
+    amount: string;
+    image?: string;
+    remarks?: string;
+  }) {
+    const [transaction] = await this.database
+      .insert(schema.transactions)
+      .values({
+        studentId: data.studentId,
+        courseId: data.courseId,
+        amount: data.amount,
+        image: data.image ?? null,
+        remarks: data.remarks ?? null,
+      })
+      .returning();
+
+    return transaction;
+  }
+
+  async updateReceipt(
+    id: number,
+    data: { image: string; cloudinaryPublicId: string },
+  ) {
+    const [updated] = await this.database
+      .update(schema.transactions)
+      .set({
+        image: data.image,
+        cloudinaryPublicId: data.cloudinaryPublicId,
+      })
+      .where(eq(schema.transactions.id, id))
+      .returning();
+
+    if (!updated) {
+      throw new NotFoundException('Transaction not found');
+    }
+
+    return updated;
+  }
+
+  async findAllForAdmin(params: TransactionsQueryParams) {
+    const { status, studentId, courseId, cursor, limit = 10 } = params;
+
+    const where = this.buildTransactionConditions({
+      status,
+      studentId,
+      courseId,
+      cursor,
+    });
+
+    const rows = await this.database.query.transactions.findMany({
+      columns: {
+        id: true,
+        studentId: true,
+        courseId: true,
+        amount: true,
+        status: true,
+        image: true,
+        cloudinaryPublicId: true,
+        remarks: true,
+        adminRemarks: true,
+        reviewedById: true,
+        reviewedAt: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      with: {
+        student: { columns: { name: true, email: true } },
+        course: { columns: { title: true } },
+      },
+      where,
+      orderBy: desc(schema.transactions.createdAt),
+      limit: limit + 1,
+    });
+
+    return cursorPage(rows, limit, 'createdAt');
+  }
+
+  async findAllForInstructor(
+    session: UserSession,
+    params: TransactionsQueryParams,
+  ) {
+    const { status, studentId, courseId, cursor, limit = 10 } = params;
+
+    const where = this.buildTransactionConditions({
+      status,
+      studentId,
+      courseId,
+      cursor,
+    });
+
+    const rows = await this.database
+      .select(FULL_TRANSACTION_COLUMNS)
+      .from(schema.transactions)
+      .innerJoin(schema.user, eq(schema.transactions.studentId, schema.user.id))
+      .innerJoin(
+        schema.courses,
+        eq(schema.transactions.courseId, schema.courses.id),
+      )
+      .where(and(where, eq(schema.courses.teacherId, session.user.id)))
+      .orderBy(desc(schema.transactions.createdAt))
+      .limit(limit + 1);
+
+    return cursorPage(rows, limit, 'createdAt');
+  }
+
+  async findAllForStudent(
+    session: UserSession,
+    params: { cursor?: string; limit?: number },
+  ) {
+    const { cursor, limit = 10 } = params;
+
+    const where = this.buildTransactionConditions({
+      studentId: session.user.id,
+      cursor,
+    });
+
+    const rows = await this.database.query.transactions.findMany({
+      columns: {
+        id: true,
+        courseId: true,
+        amount: true,
+        status: true,
+        image: true,
+        cloudinaryPublicId: true,
+        remarks: true,
+        adminRemarks: true,
+        reviewedAt: true,
+        createdAt: true,
+      },
+      with: {
+        course: { columns: { title: true } },
+      },
+      where,
+      orderBy: desc(schema.transactions.createdAt),
+      limit: limit + 1,
+    });
+
+    return cursorPage(rows, limit, 'createdAt');
+  }
+
+  async findOneForStudent(id: number, session: UserSession) {
+    const transaction = await this.database.query.transactions.findFirst({
+      columns: {
+        id: true,
+        courseId: true,
+        amount: true,
+        status: true,
+        image: true,
+        cloudinaryPublicId: true,
+        remarks: true,
+        adminRemarks: true,
+        reviewedAt: true,
+        createdAt: true,
+      },
+      with: {
+        course: { columns: { title: true } },
+      },
+      where: and(
+        eq(schema.transactions.id, id),
+        eq(schema.transactions.studentId, session.user.id),
+      ),
+    });
+
+    if (!transaction) {
+      throw new NotFoundException('Transaction not found');
+    }
+
+    return transaction;
+  }
+
+  async findOneForInstructor(id: number, session: UserSession) {
+    const [transaction] = await this.database
+      .select(FULL_TRANSACTION_COLUMNS)
+      .from(schema.transactions)
+      .innerJoin(schema.user, eq(schema.transactions.studentId, schema.user.id))
+      .innerJoin(
+        schema.courses,
+        eq(schema.transactions.courseId, schema.courses.id),
+      )
+      .where(
+        and(
+          eq(schema.transactions.id, id),
+          eq(schema.courses.teacherId, session.user.id),
+        ),
+      )
+      .limit(1);
+
+    if (!transaction) {
+      throw new NotFoundException('Transaction not found');
+    }
+
+    return transaction;
+  }
+
+  async findOneForAdmin(id: number) {
+    const transaction = await this.database.query.transactions.findFirst({
+      columns: {
+        id: true,
+        studentId: true,
+        courseId: true,
+        amount: true,
+        status: true,
+        image: true,
+        cloudinaryPublicId: true,
+        remarks: true,
+        adminRemarks: true,
+        reviewedById: true,
+        reviewedAt: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      with: {
+        student: { columns: { name: true, email: true } },
+        course: { columns: { title: true, teacherId: true } },
+      },
+      where: eq(schema.transactions.id, id),
+    });
+
+    if (!transaction) {
+      throw new NotFoundException('Transaction not found');
+    }
+
+    return transaction;
+  }
+
+  async verify(id: number, dto: VerifyTransactionDto, session: UserSession) {
+    const transaction = await this.findOneForAdmin(id);
+
+    if (transaction.status !== 'pending') {
+      throw new BadRequestException('Transaction is not in pending status');
+    }
+
+    if (
+      !this.authorizationService.isAdmin(session) &&
+      transaction.course.teacherId !== session.user.id
+    ) {
+      throw new ForbiddenException(
+        'You can only verify transactions for your own courses',
+      );
+    }
+
+    const [, [updated]] = await Promise.all([
+      dto.status === 'completed'
+        ? this.createEnrollment(transaction)
+        : Promise.resolve(null),
+      this.database
+        .update(schema.transactions)
+        .set({
+          status: dto.status,
+          adminRemarks: dto.adminRemarks ?? null,
+          reviewedById: session.user.id,
+          reviewedAt: new Date(),
+        })
+        .where(eq(schema.transactions.id, id))
+        .returning(),
+    ]);
+
+    this.eventEmitter.emit('transaction.verified', {
+      transactionId: id,
+      studentId: transaction.studentId,
+      courseTitle: transaction.course.title,
+      status: dto.status,
+    });
+
+    return updated;
+  }
+
+  private async createEnrollment(transaction: {
+    studentId: string;
+    courseId: number;
+    amount: string;
+  }): Promise<number> {
+    const [enrollment] = await this.database
+      .insert(schema.enrollments)
+      .values({
+        studentId: transaction.studentId,
+        courseId: transaction.courseId,
+        pricePaid: transaction.amount,
+      })
+      .returning();
+
+    return enrollment.id;
+  }
+}
