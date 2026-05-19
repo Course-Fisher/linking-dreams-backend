@@ -1,21 +1,9 @@
-import { IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsOptional, IsString } from 'class-validator';
 import { Type } from 'class-transformer';
 
-export class BannersQueryDto {
-  @IsOptional()
-  @IsInt()
-  @Type(() => Number)
-  limit?: number = 10;
+import { SearchQueryDto } from '../../../../common/dto/pagination.dto';
 
-  @IsOptional()
-  @IsInt()
-  @Type(() => Number)
-  cursor?: number;
-
-  @IsOptional()
-  @IsString()
-  search?: string;
-
+export class BannersQueryDto extends SearchQueryDto {
   @IsOptional()
   @IsString()
   category?: string;

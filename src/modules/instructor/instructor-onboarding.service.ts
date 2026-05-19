@@ -6,12 +6,12 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../common/database/database-connection';
 import { schema } from '../../common/database/schema';
-import { cursorPage } from '../../common/utils/pagination.util';
+import { paginate } from '../../common/utils/pagination.util';
 import { CloudinaryService } from '../../common/cloudinary/cloudinary.service';
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { ReviewProfileDto } from './dto/review-profile.dto';
@@ -106,23 +106,22 @@ export class InstructorOnboardingService {
 
   async getProfilesForAdmin(query: {
     status?: 'pending' | 'approved' | 'rejected';
-    cursor?: string;
+    page?: number;
     limit?: number;
   }) {
-    const { status, cursor, limit = 10 } = query;
+    const { status, page = 1, limit = 10 } = query;
+
+    const offset = (page - 1) * limit;
 
     const where: (SQL | undefined)[] = [];
     if (status) {
       where.push(eq(schema.instructorProfiles.verificationStatus, status));
     }
 
-    if (cursor) {
-      where.push(sql`${schema.instructorProfiles.id} < ${cursor}`);
-    }
-
     const profiles = await this.database.query.instructorProfiles.findMany({
       where: and(...where),
       limit: limit + 1,
+      offset,
       orderBy: [desc(schema.instructorProfiles.id)],
       with: {
         user: {
@@ -134,7 +133,7 @@ export class InstructorOnboardingService {
       },
     });
 
-    return cursorPage(profiles, limit, 'id');
+    return paginate(profiles, limit, page);
   }
 
   async getProfileById(id: number) {

@@ -5,8 +5,8 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
-import { cursorPage } from '../../../common/utils/pagination.util';
-import { CursorPage } from '../../../common/dto/cursor-page.dto';
+import { paginate } from '../../../common/utils/pagination.util';
+import { Page } from '../../../common/dto/cursor-page.dto';
 import { AuthorizationService } from '../common/authorization.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
@@ -21,7 +21,7 @@ interface NotificationsQueryParams {
     | 'transaction_initiated'
     | 'transaction_completed';
   isRead?: boolean;
-  cursor?: string;
+  page?: number;
   limit?: number;
 }
 
@@ -71,8 +71,10 @@ export class NotificationsService {
   async findAllForUser(
     session: UserSession,
     params: NotificationsQueryParams,
-  ): Promise<CursorPage<typeof schema.notifications.$inferSelect>> {
-    const { type, isRead, cursor, limit = 10 } = params;
+  ): Promise<Page<typeof schema.notifications.$inferSelect>> {
+    const { type, isRead, page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.notifications.userId, session.user.id),
@@ -80,31 +82,30 @@ export class NotificationsService {
     if (type) conditions.push(eq(schema.notifications.type, type));
     if (isRead !== undefined)
       conditions.push(eq(schema.notifications.isRead, isRead));
-    if (cursor)
-      conditions.push(sql`${schema.notifications.createdAt} < ${cursor}`);
     const whereCondition = and(...conditions);
 
     const notifications = await this.database.query.notifications.findMany({
       where: whereCondition,
       orderBy: desc(schema.notifications.createdAt),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(notifications, limit, 'createdAt');
+    return paginate(notifications, limit, page);
   }
 
   async findAllForAdmin(
     params: NotificationsQueryParams,
-  ): Promise<CursorPage<typeof schema.notifications.$inferSelect>> {
-    const { userId, type, isRead, cursor, limit = 10 } = params;
+  ): Promise<Page<typeof schema.notifications.$inferSelect>> {
+    const { userId, type, isRead, page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: (SQL | undefined)[] = [];
     if (userId) conditions.push(eq(schema.notifications.userId, userId));
     if (type) conditions.push(eq(schema.notifications.type, type));
     if (isRead !== undefined)
       conditions.push(eq(schema.notifications.isRead, isRead));
-    if (cursor)
-      conditions.push(sql`${schema.notifications.createdAt} < ${cursor}`);
     const whereCondition =
       conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -112,9 +113,10 @@ export class NotificationsService {
       where: whereCondition,
       orderBy: desc(schema.notifications.createdAt),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(notifications, limit, 'createdAt');
+    return paginate(notifications, limit, page);
   }
 
   async getUnreadCount(session: UserSession) {

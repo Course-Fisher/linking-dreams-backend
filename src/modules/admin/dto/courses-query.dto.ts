@@ -1,21 +1,11 @@
-import { IsOptional, IsString, IsBoolean } from 'class-validator';
-import { Type, Transform } from 'class-transformer';
+import { IsOptional, IsBoolean } from 'class-validator';
+import { Transform } from 'class-transformer';
 
-export class CoursesQueryDto {
-  @IsOptional()
-  @IsString()
-  search?: string;
+import { SearchQueryDto } from '../../../common/dto/pagination.dto';
 
+export class CoursesQueryDto extends SearchQueryDto {
   @IsOptional()
   @Transform(({ value }) => value === 'true')
   @IsBoolean()
   isPublished?: boolean;
-
-  @IsOptional()
-  @IsString()
-  cursor?: string;
-
-  @IsOptional()
-  @Type(() => Number)
-  limit?: number;
 }

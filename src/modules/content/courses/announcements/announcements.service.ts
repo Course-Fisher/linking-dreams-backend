@@ -1,11 +1,11 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, lt, type SQL } from 'drizzle-orm';
+import { and, desc, eq, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
 import { DATABASE_CONNECTION } from '../../../../common/database/database-connection';
 import { schema } from '../../../../common/database/schema';
-import { cursorPage } from '../../../../common/utils/pagination.util';
+import { paginate } from '../../../../common/utils/pagination.util';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -13,7 +13,7 @@ import { CourseOwnershipService } from '../../../../common/shared/course-ownersh
 
 interface AnnouncementsQueryParams {
   type?: 'announcement' | 'review' | 'enrollment' | 'course_published';
-  cursor?: string;
+  page?: number;
   limit?: number;
 }
 
@@ -74,22 +74,23 @@ export class AnnouncementsService {
   }
 
   async findAllByCourse(courseId: number, params: AnnouncementsQueryParams) {
-    const { cursor, limit = 10 } = params;
+    const { page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.announcements.courseId, courseId),
     ];
-    if (cursor)
-      conditions.push(lt(schema.announcements.createdAt, new Date(cursor)));
     const whereCondition = and(...conditions);
 
     const announcements = await this.database.query.announcements.findMany({
       where: whereCondition,
       orderBy: desc(schema.announcements.createdAt),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(announcements, limit, 'createdAt');
+    return paginate(announcements, limit, page);
   }
 
   async findOneForStudent(announcementId: number, courseId: number) {

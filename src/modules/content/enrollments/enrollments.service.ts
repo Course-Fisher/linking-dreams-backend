@@ -6,12 +6,12 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
-import { cursorPage } from '../../../common/utils/pagination.util';
+import { paginate } from '../../../common/utils/pagination.util';
 import { AuthorizationService } from '../common/authorization.service';
 import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
 import { TransactionsService } from '../transactions/transactions.service';
@@ -24,7 +24,7 @@ interface EnrollmentsQueryParams {
   studentId?: string;
   status?: 'active' | 'completed' | 'cancelled' | 'refunded';
   courseId?: number;
-  cursor?: string;
+  page?: number;
   limit?: number;
 }
 
@@ -43,7 +43,6 @@ export class EnrollmentsService {
     studentId?: number | string;
     status?: 'active' | 'completed' | 'cancelled' | 'refunded';
     courseId?: number;
-    cursor?: string;
   }): SQL | undefined {
     const conditions: SQL[] = [];
 
@@ -55,8 +54,6 @@ export class EnrollmentsService {
       conditions.push(eq(schema.enrollments.status, params.status));
     if (params.courseId !== undefined)
       conditions.push(eq(schema.enrollments.courseId, params.courseId));
-    if (params.cursor)
-      conditions.push(sql`${schema.enrollments.enrolledAt} < ${params.cursor}`);
 
     return conditions.length > 0 ? and(...conditions) : undefined;
   }
@@ -196,13 +193,13 @@ export class EnrollmentsService {
   }
 
   async findAllForAdmin(params: EnrollmentsQueryParams) {
-    const { studentId, status, courseId, cursor, limit = 10 } = params;
+    const { studentId, status, courseId, page = 1, limit = 10 } = params;
 
+    const offset = (page - 1) * limit;
     const where = this.buildEnrollmentConditions({
       studentId,
       status,
       courseId,
-      cursor,
     });
 
     const enrollments = await this.database.query.enrollments.findMany({
@@ -219,20 +216,21 @@ export class EnrollmentsService {
       where,
       orderBy: desc(schema.enrollments.enrolledAt),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(enrollments, limit, 'enrolledAt');
+    return paginate(enrollments, limit, page);
   }
 
   async findAllForStudent(
     session: UserSession,
-    params: { cursor?: string; limit?: number },
+    params: { page?: number; limit?: number },
   ) {
-    const { cursor, limit = 10 } = params;
+    const { page = 1, limit = 10 } = params;
 
+    const offset = (page - 1) * limit;
     const where = this.buildEnrollmentConditions({
       studentId: session.user.id,
-      cursor,
     });
 
     const enrollments = await this.database.query.enrollments.findMany({
@@ -249,9 +247,10 @@ export class EnrollmentsService {
       where,
       orderBy: desc(schema.enrollments.enrolledAt),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(enrollments, limit, 'enrolledAt');
+    return paginate(enrollments, limit, page);
   }
 
   async findAllForInstructor(
@@ -259,11 +258,13 @@ export class EnrollmentsService {
     params: {
       status?: 'active' | 'completed' | 'cancelled' | 'refunded';
       courseId?: number;
-      cursor?: string;
+      page?: number;
       limit?: number;
     },
   ) {
-    const { status, courseId, cursor, limit = 10 } = params;
+    const { status, courseId, page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.courses.teacherId, session.user.id),
@@ -271,8 +272,6 @@ export class EnrollmentsService {
 
     if (courseId) conditions.push(eq(schema.enrollments.courseId, courseId));
     if (status) conditions.push(eq(schema.enrollments.status, status));
-    if (cursor)
-      conditions.push(sql`${schema.enrollments.enrolledAt} < ${cursor}`);
 
     const rows = await this.database
       .select({
@@ -296,9 +295,10 @@ export class EnrollmentsService {
       .innerJoin(schema.user, eq(schema.enrollments.studentId, schema.user.id))
       .where(and(...conditions))
       .orderBy(desc(schema.enrollments.enrolledAt))
-      .limit(limit + 1);
+      .limit(limit + 1)
+      .offset(offset);
 
-    return cursorPage(rows, limit, 'enrolledAt');
+    return paginate(rows, limit, page);
   }
 
   async findOneForStudent(id: number, session: UserSession) {
@@ -418,11 +418,11 @@ export class EnrollmentsService {
       session,
     );
 
-    const { status, cursor, limit = 10 } = params;
+    const { status, page = 1, limit = 10 } = params;
+    const offset = (page - 1) * limit;
     const where = this.buildEnrollmentConditions({
       courseId,
       status,
-      cursor,
     });
 
     const enrollments = await this.database.query.enrollments.findMany({
@@ -439,20 +439,21 @@ export class EnrollmentsService {
       where,
       orderBy: desc(schema.enrollments.enrolledAt),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(enrollments, limit, 'enrolledAt');
+    return paginate(enrollments, limit, page);
   }
 
   async findAllEnrollmentsForCourse(
     courseId: number,
     params: EnrollmentsQueryParams,
   ) {
-    const { status, cursor, limit = 10 } = params;
+    const { status, page = 1, limit = 10 } = params;
+    const offset = (page - 1) * limit;
     const where = this.buildEnrollmentConditions({
       courseId,
       status,
-      cursor,
     });
 
     const enrollments = await this.database.query.enrollments.findMany({
@@ -469,9 +470,10 @@ export class EnrollmentsService {
       where,
       orderBy: desc(schema.enrollments.enrolledAt),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(enrollments, limit, 'enrolledAt');
+    return paginate(enrollments, limit, page);
   }
 
   async update(

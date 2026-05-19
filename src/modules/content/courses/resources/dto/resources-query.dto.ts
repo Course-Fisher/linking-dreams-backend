@@ -1,13 +1,3 @@
-import { IsNumber, IsOptional, IsString } from 'class-validator';
-import { Type } from 'class-transformer';
+import { PaginationQueryDto } from '../../../../../common/dto/pagination.dto';
 
-export class ResourcesQueryDto {
-  @IsOptional()
-  @IsString()
-  cursor?: string;
-
-  @IsOptional()
-  @IsNumber()
-  @Type(() => Number)
-  limit?: number;
-}
+export class ResourcesQueryDto extends PaginationQueryDto {}

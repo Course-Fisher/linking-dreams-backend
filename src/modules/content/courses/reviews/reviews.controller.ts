@@ -38,7 +38,7 @@ export class ReviewsController {
       studentId: String(query.studentId),
       rating: query.rating,
       isPublished: query.isPublished,
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }

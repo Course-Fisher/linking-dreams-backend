@@ -6,12 +6,12 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../../common/database/database-connection';
 import { schema } from '../../../../common/database/schema';
-import { cursorPage } from '../../../../common/utils/pagination.util';
+import { paginate } from '../../../../common/utils/pagination.util';
 import { AuthorizationService } from '../../common/authorization.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
@@ -20,7 +20,7 @@ interface ReviewsQueryParams {
   studentId?: string;
   rating?: number;
   isPublished?: boolean;
-  cursor?: string;
+  page?: number;
   limit?: number;
 }
 
@@ -76,7 +76,9 @@ export class ReviewsService {
   }
 
   async findAllByCourse(courseId: number, params: ReviewsQueryParams) {
-    const { studentId, rating, isPublished, cursor, limit = 10 } = params;
+    const { studentId, rating, isPublished, page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.reviews.courseId, courseId),
@@ -85,7 +87,6 @@ export class ReviewsService {
     if (rating) conditions.push(eq(schema.reviews.rating, rating));
     if (isPublished !== undefined)
       conditions.push(eq(schema.reviews.isPublished, isPublished));
-    if (cursor) conditions.push(sql`${schema.reviews.createdAt} < ${cursor}`);
     const whereCondition = and(...conditions);
 
     const reviews = await this.database.query.reviews.findMany({
@@ -103,9 +104,10 @@ export class ReviewsService {
       where: whereCondition,
       orderBy: desc(schema.reviews.createdAt),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(reviews, limit, 'createdAt');
+    return paginate(reviews, limit, page);
   }
 
   async findOneForStudent(id: number) {

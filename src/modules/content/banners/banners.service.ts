@@ -1,8 +1,9 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, gt, ilike } from 'drizzle-orm';
+import { and, desc, eq, ilike } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { CursorPage } from '../../../common/dto/cursor-page.dto';
+import { Page } from '../../../common/dto/cursor-page.dto';
+import { paginate } from '../../../common/utils/pagination.util';
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
 import { BannersQueryDto } from './dto/banners-query.dto';
@@ -26,52 +27,50 @@ export class BannersService {
 
   async findAllForUser(
     query: BannersQueryDto,
-  ): Promise<CursorPage<typeof schema.banners.$inferSelect>> {
-    const { limit = 10, cursor, search, category } = query;
+  ): Promise<Page<typeof schema.banners.$inferSelect>> {
+    const { limit = 10, page = 1, search, category } = query;
+
+    const offset = (page - 1) * limit;
 
     const where = and(
       eq(schema.banners.isPublished, true),
-      cursor ? gt(schema.banners.id, cursor) : undefined,
       category ? eq(schema.banners.category, category) : undefined,
       search ? ilike(schema.banners.title, `%${search}%`) : undefined,
     );
 
-    return this.paginate(where, limit);
+    const items = await this.database.query.banners.findMany({
+      where,
+      limit: limit + 1,
+      offset,
+      orderBy: [desc(schema.banners.order), schema.banners.id],
+    });
+
+    return paginate(items, limit, page);
   }
 
   async findAllForAdmin(
     query: BannersQueryDto,
-  ): Promise<CursorPage<typeof schema.banners.$inferSelect>> {
-    const { limit = 10, cursor, search, category, isPublished } = query;
+  ): Promise<Page<typeof schema.banners.$inferSelect>> {
+    const { limit = 10, page = 1, search, category, isPublished } = query;
+
+    const offset = (page - 1) * limit;
 
     const where = and(
       isPublished !== undefined
         ? eq(schema.banners.isPublished, isPublished)
         : undefined,
-      cursor ? gt(schema.banners.id, cursor) : undefined,
       category ? eq(schema.banners.category, category) : undefined,
       search ? ilike(schema.banners.title, `%${search}%`) : undefined,
     );
 
-    return this.paginate(where, limit);
-  }
-
-  private async paginate(
-    where: ReturnType<typeof and>,
-    limit: number,
-  ): Promise<CursorPage<typeof schema.banners.$inferSelect>> {
     const items = await this.database.query.banners.findMany({
       where,
       limit: limit + 1,
+      offset,
       orderBy: [desc(schema.banners.order), schema.banners.id],
     });
 
-    const hasMore = items.length > limit;
-    const data = hasMore ? items.slice(0, -1) : items;
-    const nextCursor: string | null =
-      hasMore && data.length > 0 ? String(data[data.length - 1].id) : null;
-
-    return { data, nextCursor, hasMore };
+    return paginate(items, limit, page);
   }
 
   async findOneForStudent(id: number) {

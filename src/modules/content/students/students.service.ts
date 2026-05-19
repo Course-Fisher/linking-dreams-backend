@@ -5,7 +5,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
-import { cursorPage } from '../../../common/utils/pagination.util';
+import { paginate } from '../../../common/utils/pagination.util';
 import { SearchQueryDto } from '../../../common/dto/pagination.dto';
 import { AuthorizationService } from '../common/authorization.service';
 
@@ -26,7 +26,9 @@ export class StudentsService {
   ) {}
 
   async findAllForAdmin(params: SearchQueryDto) {
-    const { search, cursor, limit = 10 } = params;
+    const { search, page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: SQL[] = [eq(schema.user.role, 'student')];
     if (search) {
@@ -35,22 +37,22 @@ export class StudentsService {
         sql`(${schema.user.name} ILIKE ${pattern} OR ${schema.user.email} ILIKE ${pattern})`,
       );
     }
-    if (cursor) {
-      conditions.push(sql`${schema.user.createdAt} < ${cursor}`);
-    }
 
     const rows = await this.database
       .select(STUDENT_FIELDS)
       .from(schema.user)
       .where(and(...conditions))
       .orderBy(desc(schema.user.createdAt))
-      .limit(limit + 1);
+      .limit(limit + 1)
+      .offset(offset);
 
-    return cursorPage(rows, limit, 'createdAt');
+    return paginate(rows, limit, page);
   }
 
   async findAllForInstructor(session: UserSession, params: SearchQueryDto) {
-    const { search, cursor, limit = 10 } = params;
+    const { search, page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: SQL[] = [eq(schema.courses.teacherId, session.user.id)];
     if (search) {
@@ -59,9 +61,6 @@ export class StudentsService {
         sql`(${schema.user.name} ILIKE ${pattern} OR ${schema.user.email} ILIKE ${pattern})`,
       );
     }
-    if (cursor) {
-      conditions.push(sql`${schema.user.createdAt} < ${cursor}`);
-    }
 
     const rows = await this.database
       .selectDistinct(STUDENT_FIELDS)
@@ -73,21 +72,21 @@ export class StudentsService {
       )
       .where(and(...conditions))
       .orderBy(desc(schema.user.createdAt))
-      .limit(limit + 1);
+      .limit(limit + 1)
+      .offset(offset);
 
-    return cursorPage(rows, limit, 'createdAt');
+    return paginate(rows, limit, page);
   }
 
   async findByCourseForAdmin(
     courseId: number,
-    params: { cursor?: string; limit?: number },
+    params: { page?: number; limit?: number },
   ) {
-    const { cursor, limit = 10 } = params;
+    const { page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: SQL[] = [eq(schema.enrollments.courseId, courseId)];
-    if (cursor) {
-      conditions.push(sql`${schema.user.createdAt} < ${cursor}`);
-    }
 
     const rows = await this.database
       .selectDistinct(STUDENT_FIELDS)
@@ -99,25 +98,25 @@ export class StudentsService {
       )
       .where(and(...conditions))
       .orderBy(desc(schema.user.createdAt))
-      .limit(limit + 1);
+      .limit(limit + 1)
+      .offset(offset);
 
-    return cursorPage(rows, limit, 'createdAt');
+    return paginate(rows, limit, page);
   }
 
   async findByCourseForInstructor(
     courseId: number,
     session: UserSession,
-    params: { cursor?: string; limit?: number },
+    params: { page?: number; limit?: number },
   ) {
-    const { cursor, limit = 10 } = params;
+    const { page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: SQL[] = [
       eq(schema.courses.teacherId, session.user.id),
       eq(schema.enrollments.courseId, courseId),
     ];
-    if (cursor) {
-      conditions.push(sql`${schema.user.createdAt} < ${cursor}`);
-    }
 
     const rows = await this.database
       .selectDistinct(STUDENT_FIELDS)
@@ -129,8 +128,9 @@ export class StudentsService {
       )
       .where(and(...conditions))
       .orderBy(desc(schema.user.createdAt))
-      .limit(limit + 1);
+      .limit(limit + 1)
+      .offset(offset);
 
-    return cursorPage(rows, limit, 'createdAt');
+    return paginate(rows, limit, page);
   }
 }

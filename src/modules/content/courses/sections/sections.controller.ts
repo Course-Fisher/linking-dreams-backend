@@ -38,7 +38,7 @@ export class SectionsController {
   ) {
     return this.sectionsService.findAllByCourse(courseId, {
       search: query.search,
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }

@@ -12,7 +12,7 @@ import slugify from 'slugify';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
-import { cursorPage } from '../../../common/utils/pagination.util';
+import { paginate } from '../../../common/utils/pagination.util';
 import { AuthorizationService } from '../common/authorization.service';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
@@ -20,7 +20,7 @@ import { UpdateCourseDto } from './dto/update-course.dto';
 interface CoursesQueryParams {
   search?: string;
   isPublished?: boolean;
-  cursor?: string;
+  page?: number;
   limit?: number;
   categoryId?: number;
   isFeatured?: boolean;
@@ -65,13 +65,15 @@ export class CoursesService {
   async findAllForStudent(params: CoursesQueryParams) {
     const {
       search,
-      cursor,
+      page = 1,
       limit = 10,
       categoryId,
       isFeatured,
       level,
       sortBy = 'newest',
     } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.courses.isPublished, true),
@@ -82,7 +84,6 @@ export class CoursesService {
     if (isFeatured !== undefined)
       conditions.push(eq(schema.courses.isFeatured, isFeatured));
     if (level) conditions.push(eq(schema.courses.level, level));
-    if (cursor) conditions.push(sql`${schema.courses.createdAt} < ${cursor}`);
     if (search)
       conditions.push(sql`${schema.courses.title} ILIKE ${'%' + search + '%'}`);
 
@@ -91,6 +92,7 @@ export class CoursesService {
     const courses = await this.database.query.courses.findMany({
       where: and(...conditions),
       limit: limit + 1,
+      offset,
       orderBy,
       columns: {
         id: true,
@@ -119,20 +121,22 @@ export class CoursesService {
       },
     });
 
-    return cursorPage(courses, limit, 'createdAt');
+    return paginate(courses, limit, page);
   }
 
   async findAllForInstructor(session: UserSession, params: CoursesQueryParams) {
     const {
       search,
       isPublished,
-      cursor,
+      page = 1,
       limit = 10,
       categoryId,
       isFeatured,
       level,
       sortBy = 'newest',
     } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.courses.teacherId, session.user.id),
@@ -145,7 +149,6 @@ export class CoursesService {
     if (level) conditions.push(eq(schema.courses.level, level));
     if (isPublished !== undefined)
       conditions.push(eq(schema.courses.isPublished, isPublished));
-    if (cursor) conditions.push(sql`${schema.courses.createdAt} < ${cursor}`);
     if (search)
       conditions.push(sql`${schema.courses.title} ILIKE ${'%' + search + '%'}`);
 
@@ -154,6 +157,7 @@ export class CoursesService {
     const courses = await this.database.query.courses.findMany({
       where: and(...conditions),
       limit: limit + 1,
+      offset,
       orderBy,
       columns: {
         id: true,
@@ -184,20 +188,22 @@ export class CoursesService {
       },
     });
 
-    return cursorPage(courses, limit, 'createdAt');
+    return paginate(courses, limit, page);
   }
 
   async findAllForAdmin(params: CoursesQueryParams) {
     const {
       search,
       isPublished,
-      cursor,
+      page = 1,
       limit = 10,
       categoryId,
       isFeatured,
       level,
       sortBy = 'newest',
     } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: (SQL | undefined)[] = [];
 
@@ -208,7 +214,6 @@ export class CoursesService {
     if (level) conditions.push(eq(schema.courses.level, level));
     if (isPublished !== undefined)
       conditions.push(eq(schema.courses.isPublished, isPublished));
-    if (cursor) conditions.push(sql`${schema.courses.createdAt} < ${cursor}`);
     if (search)
       conditions.push(sql`${schema.courses.title} ILIKE ${'%' + search + '%'}`);
 
@@ -218,6 +223,7 @@ export class CoursesService {
     const courses = await this.database.query.courses.findMany({
       where,
       limit: limit + 1,
+      offset,
       orderBy,
       columns: {
         id: true,
@@ -250,7 +256,7 @@ export class CoursesService {
       },
     });
 
-    return cursorPage(courses, limit, 'createdAt');
+    return paginate(courses, limit, page);
   }
 
   async findOneForStudent(id: number) {

@@ -55,7 +55,7 @@ export class AdminController {
   getTransactions(@Query() query: TransactionsQueryDto) {
     return this.transactionsService.findAllForAdmin({
       status: query.status,
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }
@@ -79,7 +79,7 @@ export class AdminTransactionController {
   async findAll(@Query() query: TransactionsQueryDto) {
     return this.transactionsService.findAllForAdmin({
       status: query.status,
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }

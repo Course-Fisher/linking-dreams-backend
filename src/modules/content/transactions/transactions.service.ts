@@ -6,13 +6,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
-import { cursorPage } from '../../../common/utils/pagination.util';
+import { paginate } from '../../../common/utils/pagination.util';
 import { AuthorizationService } from '../common/authorization.service';
 import { VerifyTransactionDto } from './dto/verify-transaction.dto';
 
@@ -22,7 +22,7 @@ interface TransactionsQueryParams {
   status?: TransactionStatus;
   studentId?: string;
   courseId?: number;
-  cursor?: string;
+  page?: number;
   limit?: number;
 }
 
@@ -58,7 +58,6 @@ export class TransactionsService {
     status?: TransactionStatus;
     studentId?: string;
     courseId?: number;
-    cursor?: string;
   }): SQL | undefined {
     const conditions: SQL[] = [];
 
@@ -68,8 +67,6 @@ export class TransactionsService {
       conditions.push(eq(schema.transactions.studentId, params.studentId));
     if (params.courseId)
       conditions.push(eq(schema.transactions.courseId, params.courseId));
-    if (params.cursor)
-      conditions.push(sql`${schema.transactions.createdAt} < ${params.cursor}`);
 
     return conditions.length > 0 ? and(...conditions) : undefined;
   }
@@ -116,13 +113,13 @@ export class TransactionsService {
   }
 
   async findAllForAdmin(params: TransactionsQueryParams) {
-    const { status, studentId, courseId, cursor, limit = 10 } = params;
+    const { status, studentId, courseId, page = 1, limit = 10 } = params;
 
+    const offset = (page - 1) * limit;
     const where = this.buildTransactionConditions({
       status,
       studentId,
       courseId,
-      cursor,
     });
 
     const rows = await this.database.query.transactions.findMany({
@@ -148,22 +145,23 @@ export class TransactionsService {
       where,
       orderBy: desc(schema.transactions.createdAt),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(rows, limit, 'createdAt');
+    return paginate(rows, limit, page);
   }
 
   async findAllForInstructor(
     session: UserSession,
     params: TransactionsQueryParams,
   ) {
-    const { status, studentId, courseId, cursor, limit = 10 } = params;
+    const { status, studentId, courseId, page = 1, limit = 10 } = params;
 
+    const offset = (page - 1) * limit;
     const where = this.buildTransactionConditions({
       status,
       studentId,
       courseId,
-      cursor,
     });
 
     const rows = await this.database
@@ -176,20 +174,21 @@ export class TransactionsService {
       )
       .where(and(where, eq(schema.courses.teacherId, session.user.id)))
       .orderBy(desc(schema.transactions.createdAt))
-      .limit(limit + 1);
+      .limit(limit + 1)
+      .offset(offset);
 
-    return cursorPage(rows, limit, 'createdAt');
+    return paginate(rows, limit, page);
   }
 
   async findAllForStudent(
     session: UserSession,
-    params: { cursor?: string; limit?: number },
+    params: { page?: number; limit?: number },
   ) {
-    const { cursor, limit = 10 } = params;
+    const { page = 1, limit = 10 } = params;
 
+    const offset = (page - 1) * limit;
     const where = this.buildTransactionConditions({
       studentId: session.user.id,
-      cursor,
     });
 
     const rows = await this.database.query.transactions.findMany({
@@ -211,9 +210,10 @@ export class TransactionsService {
       where,
       orderBy: desc(schema.transactions.createdAt),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(rows, limit, 'createdAt');
+    return paginate(rows, limit, page);
   }
 
   async findOneForStudent(id: number, session: UserSession) {

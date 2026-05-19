@@ -53,12 +53,12 @@ export class EnrollmentsController {
         studentId: query.studentId,
         status: query.status,
         courseId: query.courseId,
-        cursor: query.cursor,
+        page: query.page ?? 1,
         limit: query.limit,
       });
     return this.enrollmentsService.findAllForInstructor(session, {
       status: query.status,
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }
@@ -69,7 +69,7 @@ export class EnrollmentsController {
     @Query() query: PaginationQueryDto,
   ) {
     return this.enrollmentsService.findAllForStudent(session, {
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }

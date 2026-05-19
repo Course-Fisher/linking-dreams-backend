@@ -21,7 +21,7 @@ Origin: http://localhost:3000
 
 
 ### All Courses
-GET http://localhost:3000/admin/courses HTTP/1.1
+GET http://localhost:3000/courses HTTP/1.1
 Origin: http://localhost:3000
 
 ###

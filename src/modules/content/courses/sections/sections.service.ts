@@ -4,21 +4,21 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, count, eq, lt, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
 import { DATABASE_CONNECTION } from '../../../../common/database/database-connection';
 import { schema } from '../../../../common/database/schema';
-import { cursorPage } from '../../../../common/utils/pagination.util';
+import { paginate } from '../../../../common/utils/pagination.util';
 import { CourseOwnershipService } from '../../../../common/shared/course-ownership.service';
 import { CreateSectionDto } from './dto/create-section.dto';
 import { UpdateSectionDto } from './dto/update-section.dto';
 
 interface SectionsQueryParams {
   search?: string;
-  cursor?: string;
+  page?: number;
   limit?: number;
 }
 
@@ -74,7 +74,9 @@ export class SectionsService {
   }
 
   async findAllByCourse(courseId: number, params: SectionsQueryParams) {
-    const { search, cursor, limit = 10 } = params;
+    const { search, page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.sections.courseId, courseId),
@@ -84,9 +86,6 @@ export class SectionsService {
         sql`${schema.sections.title} ILIKE ${'%' + search + '%'}`,
       );
     }
-    if (cursor) {
-      conditions.push(lt(schema.sections.createdAt, new Date(cursor)));
-    }
 
     const whereCondition = and(...conditions);
 
@@ -94,9 +93,10 @@ export class SectionsService {
       where: whereCondition,
       orderBy: asc(schema.sections.order),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(sections, limit, 'createdAt');
+    return paginate(sections, limit, page);
   }
 
   async findOneForStudent(sectionId: number, courseId: number) {

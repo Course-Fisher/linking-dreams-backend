@@ -1,11 +1,11 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, count, eq, lt } from 'drizzle-orm';
+import { and, asc, count, eq, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../../common/database/database-connection';
 import { schema } from '../../../../common/database/schema';
-import { cursorPage } from '../../../../common/utils/pagination.util';
+import { paginate } from '../../../../common/utils/pagination.util';
 import { CourseOwnershipService } from '../../../../common/shared/course-ownership.service';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateResourceDto } from './dto/update-resource.dto';
@@ -21,9 +21,11 @@ export class ResourcesService {
   async findByCourseForStudent(
     courseId: number,
     session: UserSession,
-    params: { cursor?: string; limit?: number },
+    params: { page?: number; limit?: number },
   ) {
-    const { cursor, limit = 10 } = params;
+    const { page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
 
     const enrollment = await this.database.query.enrollments.findFirst({
       where: and(
@@ -33,27 +35,27 @@ export class ResourcesService {
       ),
     });
 
-    const conditions: any[] = [eq(schema.courseResources.courseId, courseId)];
+    const conditions: (SQL | undefined)[] = [
+      eq(schema.courseResources.courseId, courseId),
+    ];
     if (!enrollment) {
       conditions.push(eq(schema.courseResources.isFree, true));
-    }
-    if (cursor) {
-      conditions.push(lt(schema.courseResources.createdAt, new Date(cursor)));
     }
 
     const rows = await this.database.query.courseResources.findMany({
       where: and(...conditions),
       orderBy: asc(schema.courseResources.order),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(rows, limit, 'createdAt');
+    return paginate(rows, limit, page);
   }
 
   async findByCourseForInstructor(
     courseId: number,
     session: UserSession,
-    params: { cursor?: string; limit?: number },
+    params: { page?: number; limit?: number },
   ) {
     await this.courseOwnershipService.validateCourseOwnership(
       courseId,
@@ -64,22 +66,24 @@ export class ResourcesService {
 
   async findByCourseForAdmin(
     courseId: number,
-    params: { cursor?: string; limit?: number },
+    params: { page?: number; limit?: number },
   ) {
-    const { cursor, limit = 10 } = params;
+    const { page = 1, limit = 10 } = params;
 
-    const conditions: any[] = [eq(schema.courseResources.courseId, courseId)];
-    if (cursor) {
-      conditions.push(lt(schema.courseResources.createdAt, new Date(cursor)));
-    }
+    const offset = (page - 1) * limit;
+
+    const conditions: (SQL | undefined)[] = [
+      eq(schema.courseResources.courseId, courseId),
+    ];
 
     const rows = await this.database.query.courseResources.findMany({
       where: and(...conditions),
       orderBy: asc(schema.courseResources.order),
       limit: limit + 1,
+      offset,
     });
 
-    return cursorPage(rows, limit, 'createdAt');
+    return paginate(rows, limit, page);
   }
 
   async create(courseId: number, dto: CreateResourceDto, session: UserSession) {

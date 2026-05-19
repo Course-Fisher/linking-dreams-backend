@@ -5,18 +5,18 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
-import { cursorPage } from '../../../common/utils/pagination.util';
-import { CursorPage } from '../../../common/dto/cursor-page.dto';
+import { paginate } from '../../../common/utils/pagination.util';
+import { Page } from '../../../common/dto/cursor-page.dto';
 import { AuthorizationService } from '../common/authorization.service';
 
 interface WishlistsQueryParams {
   studentId?: string;
-  cursor?: string;
+  page?: number;
   limit?: number;
 }
 
@@ -31,30 +31,35 @@ export class WishlistsService {
   async findAllForUser(
     session: UserSession,
     params: WishlistsQueryParams,
-  ): Promise<CursorPage<typeof schema.wishlists.$inferSelect>> {
-    const { cursor, limit = 10 } = params;
+  ): Promise<Page<typeof schema.wishlists.$inferSelect>> {
+    const { page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
+
     const conditions: (SQL | undefined)[] = [
       eq(schema.wishlists.userId, session.user.id),
     ];
-    if (cursor) conditions.push(sql`${schema.wishlists.createdAt} < ${cursor}`);
 
     const rows = await this.database
       .select()
       .from(schema.wishlists)
       .where(and(...conditions))
       .orderBy(desc(schema.wishlists.createdAt))
-      .limit(limit + 1);
+      .limit(limit + 1)
+      .offset(offset);
 
-    return cursorPage(rows, limit, 'createdAt');
+    return paginate(rows, limit, page);
   }
 
   async findAllForAdmin(
     params: WishlistsQueryParams,
-  ): Promise<CursorPage<typeof schema.wishlists.$inferSelect>> {
-    const { studentId, cursor, limit = 10 } = params;
+  ): Promise<Page<typeof schema.wishlists.$inferSelect>> {
+    const { studentId, page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
+
     const conditions: (SQL | undefined)[] = [];
     if (studentId) conditions.push(eq(schema.wishlists.userId, studentId));
-    if (cursor) conditions.push(sql`${schema.wishlists.createdAt} < ${cursor}`);
 
     const whereCondition =
       conditions.length > 0 ? and(...conditions) : undefined;
@@ -64,9 +69,10 @@ export class WishlistsService {
       .from(schema.wishlists)
       .where(whereCondition)
       .orderBy(desc(schema.wishlists.createdAt))
-      .limit(limit + 1);
+      .limit(limit + 1)
+      .offset(offset);
 
-    return cursorPage(rows, limit, 'createdAt');
+    return paginate(rows, limit, page);
   }
 
   async create(courseId: number, session: UserSession) {

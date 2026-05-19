@@ -58,7 +58,7 @@ export class CoursesController {
       return this.coursesService.findAllForAdmin({
         search: query.search,
         isPublished: query.isPublished,
-        cursor: query.cursor,
+        page: query.page ?? 1,
         limit: query.limit,
         categoryId: query.categoryId,
         isFeatured: query.isFeatured,
@@ -69,7 +69,7 @@ export class CoursesController {
       return this.coursesService.findAllForInstructor(session, {
         search: query.search,
         isPublished: query.isPublished,
-        cursor: query.cursor,
+        page: query.page ?? 1,
         limit: query.limit,
         categoryId: query.categoryId,
         isFeatured: query.isFeatured,
@@ -78,7 +78,7 @@ export class CoursesController {
       });
     return this.coursesService.findAllForStudent({
       search: query.search,
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
       categoryId: query.categoryId,
       isFeatured: query.isFeatured,
@@ -128,12 +128,12 @@ export class CoursesController {
     if (this.authorizationService.isAdmin(session))
       return this.enrollmentsService.findAllForAdmin({
         courseId: id,
-        cursor: query.cursor,
+        page: query.page ?? 1,
         limit: query.limit,
       });
     return this.enrollmentsService.findAllForInstructor(session, {
       courseId: id,
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }
@@ -144,7 +144,7 @@ export class CoursesController {
     @Query() query: PaginationQueryDto,
   ) {
     return this.announcementsService.findAllByCourse(id, {
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }
@@ -155,7 +155,7 @@ export class CoursesController {
     @Query() query: PaginationQueryDto,
   ) {
     return this.reviewsService.findAllByCourse(id, {
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }
@@ -166,7 +166,7 @@ export class CoursesController {
     @Query() query: PaginationQueryDto,
   ) {
     return this.sectionsService.findAllByCourse(id, {
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }
@@ -180,11 +180,11 @@ export class CoursesController {
   ) {
     if (this.authorizationService.isAdmin(session))
       return this.studentsService.findByCourseForAdmin(id, {
-        cursor: query.cursor,
+        page: query.page ?? 1,
         limit: query.limit,
       });
     return this.studentsService.findByCourseForInstructor(id, session, {
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }
@@ -197,16 +197,16 @@ export class CoursesController {
   ) {
     if (this.authorizationService.isAdmin(session))
       return this.resourcesService.findByCourseForAdmin(id, {
-        cursor: query.cursor,
+        page: query.page ?? 1,
         limit: query.limit,
       });
     if (this.authorizationService.isInstructor(session))
       return this.resourcesService.findByCourseForInstructor(id, session, {
-        cursor: query.cursor,
+        page: query.page ?? 1,
         limit: query.limit,
       });
     return this.resourcesService.findByCourseForStudent(id, session, {
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }

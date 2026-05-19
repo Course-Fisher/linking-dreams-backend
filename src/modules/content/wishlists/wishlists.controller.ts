@@ -36,13 +36,13 @@ export class WishlistsController {
   ) {
     if (this.authorizationService.isAdmin(session)) {
       return this.wishlistsService.findAllForAdmin({
-        cursor: query.cursor,
+        page: query.page ?? 1,
         limit: query.limit,
         studentId: query.studentId ? String(query.studentId) : undefined,
       });
     }
     return this.wishlistsService.findAllForUser(session, {
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }

@@ -25,7 +25,7 @@ export class NotificationsController {
   constructor(
     private readonly notificationsService: NotificationsService,
     private readonly authorizationService: AuthorizationService,
-  ) { }
+  ) {}
 
   @Sse('stream')
   @Roles(['admin', 'instructor', 'student'])
@@ -49,13 +49,13 @@ export class NotificationsController {
         userId: query.studentId,
         type: query.type,
         isRead: query.isRead,
-        cursor: query.cursor,
+        page: query.page ?? 1,
         limit: query.limit,
       });
     return this.notificationsService.findAllForUser(session, {
       type: query.type,
       isRead: query.isRead,
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }

@@ -1,5 +1,6 @@
-export interface CursorPage<T> {
+export interface Page<T> {
   data: T[];
-  nextCursor: string | null;
+  page: number;
+  limit: number;
   hasMore: boolean;
 }

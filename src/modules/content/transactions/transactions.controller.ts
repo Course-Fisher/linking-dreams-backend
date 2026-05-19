@@ -29,7 +29,7 @@ export class TransactionsController {
   async findAll(@Query() query: TransactionsQueryDto) {
     return this.transactionsService.findAllForAdmin({
       status: query.status,
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }
@@ -40,7 +40,7 @@ export class TransactionsController {
     @Query() query: TransactionsQueryDto,
   ) {
     return this.transactionsService.findAllForStudent(session, {
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }

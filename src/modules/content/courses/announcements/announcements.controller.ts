@@ -40,7 +40,7 @@ export class AnnouncementsController {
   ) {
     return this.announcementsService.findAllByCourse(courseId, {
       type: query.type,
-      cursor: query.cursor,
+      page: query.page ?? 1,
       limit: query.limit,
     });
   }
