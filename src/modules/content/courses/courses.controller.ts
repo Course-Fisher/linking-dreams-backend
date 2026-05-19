@@ -13,19 +13,18 @@ import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { AuthorizationService } from '../common/authorization.service';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
-import { AnnouncementsService } from '../announcements/announcements.service';
+import { AnnouncementsService } from './announcements/announcements.service';
 import { EnrollmentsService } from '../enrollments/enrollments.service';
-import { ReviewsService } from '../reviews/reviews.service';
-import { SectionsService } from '../sections/sections.service';
+import { ReviewsService } from './reviews/reviews.service';
+import { SectionsService } from './sections/sections.service';
 import { StudentsService } from '../students/students.service';
-import { WishlistsService } from '../wishlists/wishlists.service';
-import { ResourcesService } from '../resources/resources.service';
+import { ResourcesService } from './resources/resources.service';
 import { CoursesService } from './courses.service';
 import { CoursesQueryDto } from './dto/courses-query.dto';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
-import { CreateResourceDto } from '../resources/dto/create-resource.dto';
-import { ResourcesQueryDto } from '../resources/dto/resources-query.dto';
+import { CreateResourceDto } from './resources/dto/create-resource.dto';
+import { ResourcesQueryDto } from './resources/dto/resources-query.dto';
 import { ReorderDto } from '../../../common/dto/reorder.dto';
 
 @Controller('courses')
@@ -36,7 +35,6 @@ export class CoursesController {
     private readonly announcementsService: AnnouncementsService,
     private readonly reviewsService: ReviewsService,
     private readonly sectionsService: SectionsService,
-    private readonly wishlistsService: WishlistsService,
     private readonly studentsService: StudentsService,
     private readonly authorizationService: AuthorizationService,
     private readonly resourcesService: ResourcesService,
@@ -168,25 +166,6 @@ export class CoursesController {
     @Query() query: PaginationQueryDto,
   ) {
     return this.sectionsService.findAllByCourse(id, {
-      cursor: query.cursor,
-      limit: query.limit,
-    });
-  }
-
-  @Get(':id/wishlists')
-  async findWishlists(
-    @Param('id', ParseIntPipe) id: number,
-    @Session() session: UserSession,
-    @Query() query: PaginationQueryDto,
-  ) {
-    if (this.authorizationService.isAdmin(session)) {
-      return this.wishlistsService.findAllForAdmin({
-        courseId: id,
-        cursor: query.cursor,
-        limit: query.limit,
-      });
-    }
-    return this.wishlistsService.findAllForUser(session, {
       cursor: query.cursor,
       limit: query.limit,
     });

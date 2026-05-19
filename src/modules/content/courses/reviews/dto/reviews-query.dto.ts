@@ -1,6 +1,6 @@
 import { IsOptional, IsInt, IsBoolean, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
-import { PaginationQueryDto } from '../../../../common/dto/pagination.dto';
+import { PaginationQueryDto } from '../../../../../common/dto/pagination.dto';
 
 export class ReviewsQueryDto extends PaginationQueryDto {
   @IsOptional()

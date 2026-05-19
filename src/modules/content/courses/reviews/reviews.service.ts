@@ -9,10 +9,10 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { cursorPage } from '../../../common/utils/pagination.util';
-import { AuthorizationService } from '../common/authorization.service';
+import { DATABASE_CONNECTION } from '../../../../common/database/database-connection';
+import { schema } from '../../../../common/database/schema';
+import { cursorPage } from '../../../../common/utils/pagination.util';
+import { AuthorizationService } from '../../common/authorization.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
 

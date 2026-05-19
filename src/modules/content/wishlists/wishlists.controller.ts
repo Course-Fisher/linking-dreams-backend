@@ -10,10 +10,11 @@ import {
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { AuthorizationService } from '../common/authorization.service';
+import { CreateWishlistDto } from './dto/create-wishlist.dto';
 import { WishlistsQueryDto } from './dto/wishlists-query.dto';
 import { WishlistsService } from './wishlists.service';
 
-@Controller('courses/:courseId/wishlists')
+@Controller('wishlists')
 export class WishlistsController {
   constructor(
     private readonly wishlistsService: WishlistsService,
@@ -22,23 +23,22 @@ export class WishlistsController {
 
   @Post()
   async create(
-    @Param('courseId', ParseIntPipe) courseId: number,
+    @Body() dto: CreateWishlistDto,
     @Session() session: UserSession,
   ) {
-    return this.wishlistsService.create(courseId, session);
+    return this.wishlistsService.create(dto.courseId, session);
   }
 
   @Get()
   async findAll(
-    @Param('courseId', ParseIntPipe) courseId: number,
     @Session() session: UserSession,
     @Query() query: WishlistsQueryDto,
   ) {
     if (this.authorizationService.isAdmin(session)) {
       return this.wishlistsService.findAllForAdmin({
-        ...query,
+        cursor: query.cursor,
+        limit: query.limit,
         studentId: query.studentId ? String(query.studentId) : undefined,
-        courseId,
       });
     }
     return this.wishlistsService.findAllForUser(session, {
@@ -49,10 +49,9 @@ export class WishlistsController {
 
   @Delete(':id')
   async remove(
-    @Param('courseId', ParseIntPipe) courseId: number,
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
-    return this.wishlistsService.remove(courseId, id, session);
+    return this.wishlistsService.remove(id, session);
   }
 }

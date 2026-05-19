@@ -16,7 +16,6 @@ import { AuthorizationService } from '../common/authorization.service';
 
 interface WishlistsQueryParams {
   studentId?: string;
-  courseId?: number;
   cursor?: string;
   limit?: number;
 }
@@ -52,10 +51,9 @@ export class WishlistsService {
   async findAllForAdmin(
     params: WishlistsQueryParams,
   ): Promise<CursorPage<typeof schema.wishlists.$inferSelect>> {
-    const { studentId, courseId, cursor, limit = 10 } = params;
+    const { studentId, cursor, limit = 10 } = params;
     const conditions: (SQL | undefined)[] = [];
     if (studentId) conditions.push(eq(schema.wishlists.userId, studentId));
-    if (courseId) conditions.push(eq(schema.wishlists.courseId, courseId));
     if (cursor) conditions.push(sql`${schema.wishlists.createdAt} < ${cursor}`);
 
     const whereCondition =
@@ -93,16 +91,11 @@ export class WishlistsService {
     return newWishlist;
   }
 
-  async remove(courseId: number, id: number, session: UserSession) {
+  async remove(id: number, session: UserSession) {
     const [wishlist] = await this.database
       .select()
       .from(schema.wishlists)
-      .where(
-        and(
-          eq(schema.wishlists.id, id),
-          eq(schema.wishlists.courseId, courseId),
-        ),
-      )
+      .where(eq(schema.wishlists.id, id))
       .limit(1);
     if (!wishlist) {
       throw new NotFoundException();

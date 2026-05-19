@@ -3,10 +3,10 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, asc, count, eq, lt } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { cursorPage } from '../../../common/utils/pagination.util';
-import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { DATABASE_CONNECTION } from '../../../../common/database/database-connection';
+import { schema } from '../../../../common/database/schema';
+import { cursorPage } from '../../../../common/utils/pagination.util';
+import { CourseOwnershipService } from '../../../../common/shared/course-ownership.service';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateResourceDto } from './dto/update-resource.dto';
 

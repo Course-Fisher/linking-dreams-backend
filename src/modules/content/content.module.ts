@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { CoursesModule } from './courses/courses.module';
-import { SectionsModule } from './sections/sections.module';
-import { LessonsModule } from './lessons/lessons.module';
-import { AnnouncementsModule } from './announcements/announcements.module';
-import { ReviewsModule } from './reviews/reviews.module';
+import { SectionsModule } from './courses/sections/sections.module';
+import { LessonsModule } from './courses/lessons/lessons.module';
+import { AnnouncementsModule } from './courses/announcements/announcements.module';
+import { ReviewsModule } from './courses/reviews/reviews.module';
 import { WishlistsModule } from './wishlists/wishlists.module';
 import { EnrollmentsModule } from './enrollments/enrollments.module';
 import { TransactionsModule } from './transactions/transactions.module';

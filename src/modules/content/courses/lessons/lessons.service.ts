@@ -4,10 +4,10 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { cursorPage } from '../../../common/utils/pagination.util';
-import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { DATABASE_CONNECTION } from '../../../../common/database/database-connection';
+import { schema } from '../../../../common/database/schema';
+import { cursorPage } from '../../../../common/utils/pagination.util';
+import { CourseOwnershipService } from '../../../../common/shared/course-ownership.service';
 import { CreateLessonDto } from './dto/create-lesson.dto';
 import { UpdateLessonDto } from './dto/update-lesson.dto';
 

@@ -14,8 +14,8 @@ import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { LessonsService } from './lessons.service';
 import { CreateLessonDto } from './dto/create-lesson.dto';
 import { UpdateLessonDto } from './dto/update-lesson.dto';
-import { SearchQueryDto } from '../../../common/dto/pagination.dto';
-import { ReorderDto } from '../../../common/dto/reorder.dto';
+import { SearchQueryDto } from '../../../../common/dto/pagination.dto';
+import { ReorderDto } from '../../../../common/dto/reorder.dto';
 
 @Controller('sections/:sectionId/lessons')
 export class LessonsController {

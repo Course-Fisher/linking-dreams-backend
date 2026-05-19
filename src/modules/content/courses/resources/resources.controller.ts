@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { Roles, type UserSession } from '@thallesp/nestjs-better-auth';
 
-import { AuthorizationService } from '../common/authorization.service';
+import { AuthorizationService } from '../../common/authorization.service';
 import { UpdateResourceDto } from './dto/update-resource.dto';
 import { ResourcesService } from './resources.service';
 
