@@ -25,7 +25,7 @@ export class NotificationsController {
   constructor(
     private readonly notificationsService: NotificationsService,
     private readonly authorizationService: AuthorizationService,
-  ) {}
+  ) { }
 
   @Sse('stream')
   @Roles(['admin', 'instructor', 'student'])

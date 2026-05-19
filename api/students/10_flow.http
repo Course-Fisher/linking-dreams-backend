@@ -1,7 +1,7 @@
 ### SIGN UP
-POST http://localhost:3000/api/auth/sign-up/email HTTP/1.1
+POST https://linking-dreams-backend.onrender.com/api/auth/sign-up/email HTTP/1.1
 Content-Type: application/json
-Origin: http://localhost:3000
+Origin: https://linking-dreams-backend.onrender.com
 
 {
     "name": "Nabin Dhami",
@@ -10,43 +10,75 @@ Origin: http://localhost:3000
 }
 
 ### SIGN IN
-POST http://localhost:3000/api/auth/sign-in/email HTTP/1.1
+POST https://linking-dreams-backend.onrender.com/api/auth/sign-in/email HTTP/1.1
 Content-Type: application/json
-Origin: http://localhost:3000
+Origin: https://linking-dreams-backend.onrender.com
 
 {
     "email": "nabin14@gmail.com",
     "password": "password"
 }
 
-### COURSES
-GET http://localhost:3000/courses HTTP/1.1
-Origin: http://localhost:3000
+### GET SESSION
+GET https://linking-dreams-backend.onrender.com/api/auth/get-session HTTP/1.1
+Origin: https://linking-dreams-backend.onrender.com
 
-### COURSE
-GET http://localhost:3000/courses/4 HTTP/1.1
-Origin: http://localhost:3000
+
+### SIGNOUT
+POST https://linking-dreams-backend.onrender.com/api/auth/sign-out HTTP/1.1
+Content-Type: application/json
+Origin: https://linking-dreams-backend.onrender.com
+
+### COURSES
+GET https://linking-dreams-backend.onrender.com/courses HTTP/1.1
+Origin: https://linking-dreams-backend.onrender.com
+
+### CATEGORIES
+GET https://linking-dreams-backend.onrender.com/categories HTTP/1.1
+Origin: https://linking-dreams-backend.onrender.com
+
+### COURSE DETAILS
+GET https://linking-dreams-backend.onrender.com/courses/4 HTTP/1.1
+Origin: https://linking-dreams-backend.onrender.com
 
 
 ### ENROLLMENT
-POST http://localhost:3000/enrollments/intent HTTP/1.1
+POST https://linking-dreams-backend.onrender.com/enrollments/intent HTTP/1.1
 Content-Type: application/json
-Origin: http://localhost:3000
+Origin: https://linking-dreams-backend.onrender.com
 
 {
     "courseId": 4
 }
 
 ### ENROLLMENT HISTORY
-GET http://localhost:3000/enrollments/history HTTP/1.1
+GET https://linking-dreams-backend.onrender.com/enrollments/history HTTP/1.1
 
 
 ### REVIEWS
-POST http://localhost:3000/courses/4/reviews HTTP/1.1
+POST https://linking-dreams-backend.onrender.com/courses/4/reviews HTTP/1.1
 Content-Type: application/json
-Origin: http://localhost:3000
+Origin: https://linking-dreams-backend.onrender.com
 
 {
     "rating": 5,
     "comment": "Great course!"
 }
+
+### BANNERS
+GET https://linking-dreams-backend.onrender.com/banners HTTP/1.1
+
+### NOTIFICATIONS
+GET https://linking-dreams-backend.onrender.com/notifications HTTP/1.1
+
+
+### NOTIFICATIONS
+GET https://linking-dreams-backend.onrender.com/notifications HTTP/1.1
+
+
+### WISHLISTS
+GET https://linking-dreams-backend.onrender.com/wishlists HTTP/1.1
+
+
+### REVIEWS
+GET https://linking-dreams-backend.onrender.com/reviews HTTP/1.1
