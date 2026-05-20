@@ -1,24 +1,24 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
   Body,
+  Controller,
+  Delete,
+  Get,
+  MessageEvent,
   Param,
   ParseIntPipe,
+  Patch,
+  Post,
   Query,
   Sse,
-  MessageEvent,
 } from '@nestjs/common';
 import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { Observable } from 'rxjs';
 
 import { AuthorizationService } from '../common/authorization.service';
-import { NotificationsService } from './notifications.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
-import { UpdateNotificationDto } from './dto/update-notification.dto';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
+import { UpdateNotificationDto } from './dto/update-notification.dto';
+import { NotificationsService } from './notifications.service';
 
 @Controller('notifications')
 export class NotificationsController {
@@ -28,7 +28,7 @@ export class NotificationsController {
   ) {}
 
   @Sse('stream')
-  @Roles(['admin', 'instructor', 'student'])
+  @Roles(['admin', 'instructor'])
   stream(@Session() session: UserSession): Observable<MessageEvent> {
     return this.notificationsService.getSseStream(session.user.id);
   }
@@ -61,7 +61,7 @@ export class NotificationsController {
   }
 
   @Get('unread')
-  @Roles(['admin', 'instructor', 'student'])
+  @Roles(['admin', 'instructor'])
   async getUnreadCount(@Session() session: UserSession) {
     return this.notificationsService.getUnreadCount(session);
   }
@@ -77,7 +77,7 @@ export class NotificationsController {
   }
 
   @Patch(':id/read')
-  @Roles(['admin', 'instructor', 'student'])
+  @Roles(['admin', 'instructor'])
   async markAsRead(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -86,7 +86,7 @@ export class NotificationsController {
   }
 
   @Patch('read-all')
-  @Roles(['admin', 'instructor', 'student'])
+  @Roles(['admin', 'instructor'])
   async markAllAsRead(@Session() session: UserSession) {
     return this.notificationsService.markAllAsRead(session);
   }

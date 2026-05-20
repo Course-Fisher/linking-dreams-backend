@@ -78,6 +78,7 @@ export class NotificationsService {
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.notifications.userId, session.user.id),
+      eq(schema.notifications.isRead, false),
     ];
     if (type) conditions.push(eq(schema.notifications.type, type));
     if (isRead !== undefined)
