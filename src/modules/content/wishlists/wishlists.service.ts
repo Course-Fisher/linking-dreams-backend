@@ -75,6 +75,87 @@ export class WishlistsService {
     return paginate(rows, limit, page);
   }
 
+  async findByCourseForAdmin(
+    courseId: number,
+    params: { page?: number; limit?: number },
+  ) {
+    const { page = 1, limit = 10 } = params;
+    const offset = (page - 1) * limit;
+
+    const rows = await this.database.query.wishlists.findMany({
+      columns: {
+        id: true,
+        userId: true,
+        courseId: true,
+        createdAt: true,
+      },
+      with: {
+        user: { columns: { id: true, name: true, email: true } },
+      },
+      where: eq(schema.wishlists.courseId, courseId),
+      orderBy: desc(schema.wishlists.createdAt),
+      limit: limit + 1,
+      offset,
+    });
+
+    const data = rows.map((row) => ({
+      id: row.id,
+      studentId: row.userId,
+      courseId: row.courseId,
+      student: row.user,
+      createdAt: row.createdAt,
+    }));
+
+    return paginate(data, limit, page);
+  }
+
+  async findByCourseForInstructor(
+    courseId: number,
+    session: UserSession,
+    params: { page?: number; limit?: number },
+  ) {
+    const { page = 1, limit = 10 } = params;
+    const offset = (page - 1) * limit;
+
+    const rows = await this.database
+      .select({
+        id: schema.wishlists.id,
+        userId: schema.wishlists.userId,
+        courseId: schema.wishlists.courseId,
+        createdAt: schema.wishlists.createdAt,
+        student: {
+          id: schema.user.id,
+          name: schema.user.name,
+          email: schema.user.email,
+        },
+      })
+      .from(schema.wishlists)
+      .innerJoin(schema.user, eq(schema.wishlists.userId, schema.user.id))
+      .innerJoin(
+        schema.courses,
+        eq(schema.wishlists.courseId, schema.courses.id),
+      )
+      .where(
+        and(
+          eq(schema.wishlists.courseId, courseId),
+          eq(schema.courses.teacherId, session.user.id),
+        ),
+      )
+      .orderBy(desc(schema.wishlists.createdAt))
+      .limit(limit + 1)
+      .offset(offset);
+
+    const data = rows.map((row) => ({
+      id: row.id,
+      studentId: row.userId,
+      courseId: row.courseId,
+      student: row.student,
+      createdAt: row.createdAt,
+    }));
+
+    return paginate(data, limit, page);
+  }
+
   async create(courseId: number, session: UserSession) {
     const existing = await this.database.query.wishlists.findFirst({
       where: and(

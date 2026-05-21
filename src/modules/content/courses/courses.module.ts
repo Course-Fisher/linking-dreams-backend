@@ -7,6 +7,7 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { SectionsModule } from './sections/sections.module';
 import { StudentsModule } from '../students/students.module';
 import { ResourcesModule } from './resources/resources.module';
+import { WishlistsModule } from '../wishlists/wishlists.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { ResourcesModule } from './resources/resources.module';
     SectionsModule,
     StudentsModule,
     ResourcesModule,
+    WishlistsModule,
   ],
   providers: [CoursesService],
   controllers: [CoursesController],

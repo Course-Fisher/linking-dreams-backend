@@ -18,6 +18,7 @@ import { EnrollmentsService } from '../enrollments/enrollments.service';
 import { ReviewsService } from './reviews/reviews.service';
 import { SectionsService } from './sections/sections.service';
 import { StudentsService } from '../students/students.service';
+import { WishlistsService } from '../wishlists/wishlists.service';
 import { ResourcesService } from './resources/resources.service';
 import { CoursesService } from './courses.service';
 import { CoursesQueryDto } from './dto/courses-query.dto';
@@ -36,6 +37,7 @@ export class CoursesController {
     private readonly reviewsService: ReviewsService,
     private readonly sectionsService: SectionsService,
     private readonly studentsService: StudentsService,
+    private readonly wishlistsService: WishlistsService,
     private readonly authorizationService: AuthorizationService,
     private readonly resourcesService: ResourcesService,
   ) {}
@@ -133,6 +135,24 @@ export class CoursesController {
       });
     return this.enrollmentsService.findAllForInstructor(session, {
       courseId: id,
+      page: query.page ?? 1,
+      limit: query.limit,
+    });
+  }
+
+  @Get(':id/wishlists')
+  @Roles(['admin', 'instructor'])
+  async findWishlists(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+    @Query() query: PaginationQueryDto,
+  ) {
+    if (this.authorizationService.isAdmin(session))
+      return this.wishlistsService.findByCourseForAdmin(id, {
+        page: query.page ?? 1,
+        limit: query.limit,
+      });
+    return this.wishlistsService.findByCourseForInstructor(id, session, {
       page: query.page ?? 1,
       limit: query.limit,
     });
