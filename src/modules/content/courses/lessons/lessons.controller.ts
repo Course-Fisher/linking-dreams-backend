@@ -56,6 +56,16 @@ export class LessonsController {
     return this.lessonsService.findOneForStudent(id, sectionId);
   }
 
+  @Patch('reorder')
+  @Roles(['admin', 'instructor'])
+  async reorder(
+    @Param('sectionId', ParseIntPipe) sectionId: number,
+    @Body() reorderDto: ReorderDto,
+    @Session() session: UserSession,
+  ) {
+    return this.lessonsService.reorder(sectionId, reorderDto.orders, session);
+  }
+
   @Patch(':id')
   @Roles(['admin', 'instructor'])
   update(
@@ -75,15 +85,5 @@ export class LessonsController {
     @Session() session: UserSession,
   ) {
     return this.lessonsService.remove(id, sectionId, session);
-  }
-
-  @Patch('reorder')
-  @Roles(['admin', 'instructor'])
-  async reorder(
-    @Param('sectionId', ParseIntPipe) sectionId: number,
-    @Body() reorderDto: ReorderDto,
-    @Session() session: UserSession,
-  ) {
-    return this.lessonsService.reorder(sectionId, reorderDto.orders, session);
   }
 }

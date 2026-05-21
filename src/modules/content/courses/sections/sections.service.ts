@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, count, eq, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 import { UserSession } from '@thallesp/nestjs-better-auth';
@@ -96,7 +96,28 @@ export class SectionsService {
       offset,
     });
 
-    return paginate(sections, limit, page);
+    const sectionIds = sections.map((s) => s.id);
+    let lessonCountMap = new Map<number, number>();
+    if (sectionIds.length > 0) {
+      const lessonCounts = await this.database
+        .select({
+          sectionId: schema.lessons.sectionId,
+          count: count(schema.lessons.id),
+        })
+        .from(schema.lessons)
+        .where(inArray(schema.lessons.sectionId, sectionIds))
+        .groupBy(schema.lessons.sectionId);
+      lessonCountMap = new Map(lessonCounts.map((c) => [c.sectionId, c.count]));
+    }
+
+    return paginate(
+      sections.map((s) => ({
+        ...s,
+        lessonsCount: lessonCountMap.get(s.id) ?? 0,
+      })),
+      limit,
+      page,
+    );
   }
 
   async findOneForStudent(sectionId: number, courseId: number) {

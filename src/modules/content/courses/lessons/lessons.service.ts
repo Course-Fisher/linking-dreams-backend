@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, count, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 import { UserSession } from '@thallesp/nestjs-better-auth';
@@ -97,7 +97,7 @@ export class LessonsService {
 
     const lessons = await this.database.query.lessons.findMany({
       where: whereCondition,
-      orderBy: desc(schema.lessons.createdAt),
+      orderBy: asc(schema.lessons.order),
       limit: limit + 1,
       offset,
     });

@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 
@@ -121,7 +121,30 @@ export class CoursesService {
       },
     });
 
-    return paginate(courses, limit, page);
+    const studentCourseIds = courses.map((c) => c.id);
+    let studentCountMap = new Map<number, number>();
+    if (studentCourseIds.length > 0) {
+      const sectionCounts = await this.database
+        .select({
+          courseId: schema.sections.courseId,
+          count: count(schema.sections.id),
+        })
+        .from(schema.sections)
+        .where(inArray(schema.sections.courseId, studentCourseIds))
+        .groupBy(schema.sections.courseId);
+      studentCountMap = new Map(
+        sectionCounts.map((c) => [c.courseId, c.count]),
+      );
+    }
+
+    return paginate(
+      courses.map((c) => ({
+        ...c,
+        sectionsCount: studentCountMap.get(c.id) ?? 0,
+      })),
+      limit,
+      page,
+    );
   }
 
   async findAllForInstructor(session: UserSession, params: CoursesQueryParams) {
@@ -188,7 +211,30 @@ export class CoursesService {
       },
     });
 
-    return paginate(courses, limit, page);
+    const instructorCourseIds = courses.map((c) => c.id);
+    let instructorCountMap = new Map<number, number>();
+    if (instructorCourseIds.length > 0) {
+      const sectionCounts = await this.database
+        .select({
+          courseId: schema.sections.courseId,
+          count: count(schema.sections.id),
+        })
+        .from(schema.sections)
+        .where(inArray(schema.sections.courseId, instructorCourseIds))
+        .groupBy(schema.sections.courseId);
+      instructorCountMap = new Map(
+        sectionCounts.map((c) => [c.courseId, c.count]),
+      );
+    }
+
+    return paginate(
+      courses.map((c) => ({
+        ...c,
+        sectionsCount: instructorCountMap.get(c.id) ?? 0,
+      })),
+      limit,
+      page,
+    );
   }
 
   async findAllForAdmin(params: CoursesQueryParams) {
@@ -256,7 +302,28 @@ export class CoursesService {
       },
     });
 
-    return paginate(courses, limit, page);
+    const adminCourseIds = courses.map((c) => c.id);
+    let adminCountMap = new Map<number, number>();
+    if (adminCourseIds.length > 0) {
+      const sectionCounts = await this.database
+        .select({
+          courseId: schema.sections.courseId,
+          count: count(schema.sections.id),
+        })
+        .from(schema.sections)
+        .where(inArray(schema.sections.courseId, adminCourseIds))
+        .groupBy(schema.sections.courseId);
+      adminCountMap = new Map(sectionCounts.map((c) => [c.courseId, c.count]));
+    }
+
+    return paginate(
+      courses.map((c) => ({
+        ...c,
+        sectionsCount: adminCountMap.get(c.id) ?? 0,
+      })),
+      limit,
+      page,
+    );
   }
 
   async findOneForStudent(id: number) {
