@@ -136,34 +136,123 @@ export class InstructorDashboardService {
     const userId = session.user.id;
     const { range, from, to } = query;
 
-    let interval = sql`INTERVAL '30 days'`;
-    if (range === 'day') interval = sql`INTERVAL '1 day'`;
-    if (range === 'weekly') interval = sql`INTERVAL '7 days'`;
-    if (range === 'monthly') interval = sql`INTERVAL '30 days'`;
-    if (range === '3month') interval = sql`INTERVAL '90 days'`;
-
-    const where: (SQL | undefined)[] = [eq(schema.courses.teacherId, userId)];
+    let dateFilter: SQL | undefined;
 
     if (from && to) {
-      where.push(sql`enrolled_at BETWEEN ${from} AND ${to}`);
-    } else {
-      where.push(sql`enrolled_at > NOW() - ${interval}`);
+      dateFilter = and(
+        sql`${schema.enrollments.enrolledAt} >= ${from}`,
+        sql`${schema.enrollments.enrolledAt} <= ${to}`,
+      );
+    } else if (range) {
+      const now = new Date();
+      let startDate: Date;
+      switch (range) {
+        case 'day':
+          startDate = new Date(now.setHours(0, 0, 0, 0));
+          break;
+        case 'weekly':
+          startDate = new Date(now.setDate(now.getDate() - 7));
+          break;
+        case 'monthly':
+          startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+          break;
+        case '3month':
+          startDate = new Date(now.setMonth(now.getMonth() - 3));
+          break;
+      }
+      dateFilter = sql`${schema.enrollments.enrolledAt} >= ${startDate!.toISOString()}`;
     }
 
-    const revenueData = await this.database.execute(sql`
-      SELECT 
-        DATE_TRUNC('day', enrolled_at) as date,
-        SUM(price_paid::numeric) as revenue,
-        COUNT(e.id) as enrollments
-      FROM enrollments e
-      JOIN courses c ON e.course_id = c.id
-      WHERE c.teacher_id = ${userId}
-      AND ${and(...where)}
-      GROUP BY DATE_TRUNC('day', enrolled_at)
-      ORDER BY date ASC
-    `);
+    const whereCondition: SQL | undefined = dateFilter
+      ? and(eq(schema.courses.teacherId, userId), dateFilter)
+      : eq(schema.courses.teacherId, userId);
 
-    return revenueData.rows;
+    const totalRevenue = await this.database
+      .select({
+        total: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), '0')`,
+      })
+      .from(schema.enrollments)
+      .innerJoin(
+        schema.courses,
+        eq(schema.enrollments.courseId, schema.courses.id),
+      )
+      .where(whereCondition);
+
+    const byMonth = await this.database
+      .select({
+        month: sql<string>`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`,
+        amount: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), '0')`,
+      })
+      .from(schema.enrollments)
+      .innerJoin(
+        schema.courses,
+        eq(schema.enrollments.courseId, schema.courses.id),
+      )
+      .where(whereCondition)
+      .groupBy(sql`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`)
+      .orderBy(sql`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`);
+
+    const byCourseResult = await this.database
+      .select({
+        courseId: schema.courses.id,
+        courseTitle: schema.courses.title,
+        amount: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), '0')`,
+      })
+      .from(schema.enrollments)
+      .innerJoin(
+        schema.courses,
+        eq(schema.enrollments.courseId, schema.courses.id),
+      )
+      .where(whereCondition)
+      .groupBy(schema.courses.id)
+      .orderBy(sql`SUM(${schema.enrollments.pricePaid})`);
+
+    return {
+      total: totalRevenue[0]?.total || '0',
+      byMonth: byMonth.map((m) => ({ month: m.month, amount: m.amount })),
+      byCourse: byCourseResult.map((c) => ({
+        courseId: c.courseId,
+        courseTitle: c.courseTitle,
+        amount: c.amount,
+      })),
+    };
+  }
+
+  async getEnrollmentTrend(session: UserSession, query: RevenueQueryParams) {
+    const userId = session.user.id;
+    const { range, from, to } = query;
+
+    let dateFilter: SQL | undefined;
+
+    if (from && to) {
+      dateFilter = and(
+        sql`${schema.enrollments.enrolledAt} >= ${from}`,
+        sql`${schema.enrollments.enrolledAt} <= ${to}`,
+      );
+    } else {
+      const months = range === '3month' ? 3 : 6;
+      dateFilter = sql`${schema.enrollments.enrolledAt} >= NOW() - INTERVAL '${sql.raw(String(months))} months'`;
+    }
+
+    const trend = await this.database
+      .select({
+        month: sql<string>`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`,
+        count: sql<string>`COUNT(${schema.enrollments.id})::text`,
+      })
+      .from(schema.enrollments)
+      .innerJoin(
+        schema.courses,
+        eq(schema.enrollments.courseId, schema.courses.id),
+      )
+      .where(
+        dateFilter
+          ? and(eq(schema.courses.teacherId, userId), dateFilter)
+          : eq(schema.courses.teacherId, userId),
+      )
+      .groupBy(sql`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`)
+      .orderBy(sql`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`);
+
+    return trend.map((t) => ({ month: t.month, count: parseInt(t.count, 10) }));
   }
 
   async getDocuments(session: UserSession) {

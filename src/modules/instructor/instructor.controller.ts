@@ -91,6 +91,15 @@ export class InstructorController {
     return this.dashboardService.getRevenue(session, query);
   }
 
+  @Get('instructor/dashboard/enrollment-trend')
+  @Roles(['instructor'])
+  async getEnrollmentTrend(
+    @Session() session: UserSession,
+    @Query() query: RevenueQueryDto,
+  ) {
+    return this.dashboardService.getEnrollmentTrend(session, query);
+  }
+
   @Get('instructor/dashboard/documents')
   @Roles(['instructor'])
   async getDocuments(@Session() session: UserSession) {
