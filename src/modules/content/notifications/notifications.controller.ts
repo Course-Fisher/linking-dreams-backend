@@ -28,7 +28,6 @@ export class NotificationsController {
   ) {}
 
   @Sse('stream')
-  @Roles(['admin', 'instructor'])
   stream(@Session() session: UserSession): Observable<MessageEvent> {
     return this.notificationsService.getSseStream(session.user.id);
   }
@@ -61,7 +60,6 @@ export class NotificationsController {
   }
 
   @Get('unread')
-  @Roles(['admin', 'instructor'])
   async getUnreadCount(@Session() session: UserSession) {
     return this.notificationsService.getUnreadCount(session);
   }
@@ -77,7 +75,6 @@ export class NotificationsController {
   }
 
   @Patch(':id/read')
-  @Roles(['admin', 'instructor'])
   async markAsRead(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -86,7 +83,6 @@ export class NotificationsController {
   }
 
   @Patch('read-all')
-  @Roles(['admin', 'instructor'])
   async markAllAsRead(@Session() session: UserSession) {
     return this.notificationsService.markAllAsRead(session);
   }
