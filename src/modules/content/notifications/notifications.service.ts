@@ -1,7 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, MessageEvent, NotFoundException } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { interval, merge, Observable, Subject } from 'rxjs';
+import { map } from 'rxjs/operators';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
@@ -10,6 +12,8 @@ import { Page } from '../../../common/dto/cursor-page.dto';
 import { AuthorizationService } from '../common/authorization.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
+
+type Notification = typeof schema.notifications.$inferSelect;
 
 interface NotificationsQueryParams {
   userId?: string;
@@ -25,13 +29,9 @@ interface NotificationsQueryParams {
   limit?: number;
 }
 
-import { Observable, Subject, filter, map } from 'rxjs';
-
 @Injectable()
 export class NotificationsService {
-  private readonly notificationSubject = new Subject<
-    typeof schema.notifications.$inferSelect
-  >();
+  private readonly channels = new Map<string, Subject<Notification>>();
 
   constructor(
     @Inject(DATABASE_CONNECTION)
@@ -39,20 +39,33 @@ export class NotificationsService {
     private readonly authorizationService: AuthorizationService,
   ) {}
 
-  getSseStream(userId: string): Observable<MessageEvent> {
-    return this.notificationSubject.asObservable().pipe(
-      filter((notification) => notification.userId === userId),
-      map(
-        (notification) =>
-          ({
-            data: notification,
-          }) as MessageEvent,
-      ),
-    );
+  private getOrCreateChannel(userId: string): Subject<Notification> {
+    if (!this.channels.has(userId)) {
+      this.channels.set(userId, new Subject<Notification>());
+    }
+    return this.channels.get(userId)!;
   }
 
-  private broadcast(notification: typeof schema.notifications.$inferSelect) {
-    this.notificationSubject.next(notification);
+  getSseStream(userId: string): Observable<MessageEvent> {
+    const channel = this.getOrCreateChannel(userId);
+
+    const notifications$ = channel.asObservable().pipe(
+      map((notification) => ({
+        data: notification,
+        type: 'notification',
+      }) as MessageEvent),
+    );
+
+    const heartbeat$ = interval(25_000).pipe(
+      map(() => ({ data: '', type: 'heartbeat' }) as MessageEvent),
+    );
+
+    return merge(notifications$, heartbeat$);
+  }
+
+  private broadcast(notification: Notification): void {
+    const channel = this.channels.get(notification.userId);
+    channel?.next(notification);
   }
 
   async create(createNotificationDto: CreateNotificationDto) {
@@ -71,14 +84,13 @@ export class NotificationsService {
   async findAllForUser(
     session: UserSession,
     params: NotificationsQueryParams,
-  ): Promise<Page<typeof schema.notifications.$inferSelect>> {
+  ): Promise<Page<Notification>> {
     const { type, isRead, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.notifications.userId, session.user.id),
-      eq(schema.notifications.isRead, false),
     ];
     if (type) conditions.push(eq(schema.notifications.type, type));
     if (isRead !== undefined)
@@ -97,7 +109,7 @@ export class NotificationsService {
 
   async findAllForAdmin(
     params: NotificationsQueryParams,
-  ): Promise<Page<typeof schema.notifications.$inferSelect>> {
+  ): Promise<Page<Notification>> {
     const { userId, type, isRead, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
@@ -222,8 +234,7 @@ export class NotificationsService {
 
     await this.database
       .delete(schema.notifications)
-      .where(eq(schema.notifications.id, id))
-      .returning();
+      .where(eq(schema.notifications.id, id));
 
     return { success: true };
   }
