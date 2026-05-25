@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -30,6 +31,7 @@ export class ReviewsService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly authorizationService: AuthorizationService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async create(
@@ -71,6 +73,25 @@ export class ReviewsService {
         comment: createReviewDto.comment,
       })
       .returning();
+
+    try {
+      const course = await this.database.query.courses.findFirst({
+        where: eq(schema.courses.id, courseId),
+        columns: { teacherId: true, title: true },
+      });
+
+      if (newReview && course) {
+        this.eventEmitter.emit('review.created', {
+          reviewId: newReview.id,
+          courseId,
+          studentName: session.user.name,
+          rating: newReview.rating,
+          teacherId: course.teacherId,
+          courseTitle: course.title,
+        });
+      }
+    } catch {
+    }
 
     return newReview;
   }
