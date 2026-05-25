@@ -102,4 +102,21 @@ export class NotificationsListener {
       message: `Your payment for "${payload.courseTitle}" has been ${payload.status}.`,
     });
   }
+
+  @OnEvent('review.created')
+  async handleReviewCreated(payload: {
+    reviewId: number;
+    courseId: number;
+    studentName: string;
+    rating: number;
+    teacherId: string;
+    courseTitle: string;
+  }) {
+    await this.notificationsService.create({
+      userId: payload.teacherId,
+      type: 'review',
+      relatedId: payload.reviewId,
+      message: `${payload.studentName} left a ${payload.rating}-star review on "${payload.courseTitle}"`,
+    });
+  }
 }
