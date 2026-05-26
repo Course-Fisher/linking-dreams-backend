@@ -10,8 +10,9 @@ import {
   Post,
   Query,
   Sse,
+  UseGuards,
 } from '@nestjs/common';
-import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { AuthGuard, Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { Observable } from 'rxjs';
 
 import { AuthorizationService } from '../common/authorization.service';
@@ -21,6 +22,7 @@ import { UpdateNotificationDto } from './dto/update-notification.dto';
 import { NotificationsService } from './notifications.service';
 
 @Controller('notifications')
+@UseGuards(AuthGuard)
 export class NotificationsController {
   constructor(
     private readonly notificationsService: NotificationsService,

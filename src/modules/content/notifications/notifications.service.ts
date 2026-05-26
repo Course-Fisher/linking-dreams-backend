@@ -3,7 +3,7 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { interval, merge, Observable, Subject } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { map, finalize } from 'rxjs/operators';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
@@ -60,7 +60,11 @@ export class NotificationsService {
       map(() => ({ data: '', type: 'heartbeat' }) as MessageEvent),
     );
 
-    return merge(notifications$, heartbeat$);
+    return merge(notifications$, heartbeat$).pipe(
+      finalize(() => {
+        this.channels.delete(userId);
+      }),
+    );
   }
 
   private broadcast(notification: Notification): void {
