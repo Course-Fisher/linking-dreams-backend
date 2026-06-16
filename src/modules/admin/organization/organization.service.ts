@@ -22,6 +22,32 @@ interface OrganizationApi {
   addMember: (args: {
     body: { organizationId: string; userId: string; role: string };
   }) => Promise<unknown>;
+  updateMemberRole: (args: {
+    body: { organizationId: string; memberId: string; role: string };
+  }) => Promise<unknown>;
+  removeMember: (args: {
+    body: { organizationId: string; memberIdOrEmail: string };
+  }) => Promise<unknown>;
+  listOrgRoles: (args: {
+    query: { organizationId: string };
+  }) => Promise<unknown>;
+  createOrgRole: (args: {
+    body: {
+      organizationId: string;
+      role: string;
+      permission: Record<string, string[]>;
+    };
+  }) => Promise<unknown>;
+  updateOrgRole: (args: {
+    body: {
+      organizationId: string;
+      roleId: string;
+      data: { permission: Record<string, string[]> };
+    };
+  }) => Promise<unknown>;
+  deleteOrgRole: (args: {
+    body: { organizationId: string; roleId: string };
+  }) => Promise<unknown>;
 }
 
 @Injectable()
@@ -70,5 +96,61 @@ export class OrganizationService implements OnApplicationBootstrap {
         body: { organizationId, userId: admin.id, role: 'owner' },
       });
     }
+  }
+
+  async listMembers() {
+    const organization = await this.getOrCreatePlatformOrganization();
+    return this.authService.api.listMembers({
+      query: { organizationId: organization.id },
+    });
+  }
+
+  async addMember(userId: string, role = 'member') {
+    const organization = await this.getOrCreatePlatformOrganization();
+    return this.authService.api.addMember({
+      body: { organizationId: organization.id, userId, role },
+    });
+  }
+
+  async updateMemberRole(memberId: string, role: string) {
+    const organization = await this.getOrCreatePlatformOrganization();
+    return this.authService.api.updateMemberRole({
+      body: { organizationId: organization.id, memberId, role },
+    });
+  }
+
+  async removeMember(memberId: string) {
+    const organization = await this.getOrCreatePlatformOrganization();
+    return this.authService.api.removeMember({
+      body: { organizationId: organization.id, memberIdOrEmail: memberId },
+    });
+  }
+
+  async listRoles() {
+    const organization = await this.getOrCreatePlatformOrganization();
+    return this.authService.api.listOrgRoles({
+      query: { organizationId: organization.id },
+    });
+  }
+
+  async createRole(name: string, permission: Record<string, string[]>) {
+    const organization = await this.getOrCreatePlatformOrganization();
+    return this.authService.api.createOrgRole({
+      body: { organizationId: organization.id, role: name, permission },
+    });
+  }
+
+  async updateRole(roleId: string, permission: Record<string, string[]>) {
+    const organization = await this.getOrCreatePlatformOrganization();
+    return this.authService.api.updateOrgRole({
+      body: { organizationId: organization.id, roleId, data: { permission } },
+    });
+  }
+
+  async deleteRole(roleId: string) {
+    const organization = await this.getOrCreatePlatformOrganization();
+    return this.authService.api.deleteOrgRole({
+      body: { organizationId: organization.id, roleId },
+    });
   }
 }
