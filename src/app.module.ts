@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { eq } from 'drizzle-orm';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -17,6 +18,7 @@ import { DATABASE_CONNECTION } from './common/database/database-connection';
 import { DatabaseModule } from './common/database/database.module';
 import { SharedModule } from './common/shared/shared.module';
 import { CloudinaryModule } from './common/cloudinary/cloudinary.module';
+import { schema } from './common/database/schema';
 
 import { ContentModule } from './modules/content/content.module';
 import { AdminModule } from './modules/admin/admin.module';
@@ -48,8 +50,36 @@ import { InstructorModule } from './modules/instructor/instructor.module';
               roles: { owner: ownerRole, member: memberRole },
               dynamicAccessControl: { enabled: true },
               teams: { enabled: false },
+              schema: {
+                organization: {
+                  additionalFields: {
+                    kind: {
+                      type: 'string',
+                      defaultValue: 'instructor',
+                      input: false,
+                    },
+                  },
+                },
+              },
             }),
           ],
+          databaseHooks: {
+            session: {
+              create: {
+                before: async (session) => {
+                  const firstMembership = await database.query.member.findFirst({
+                    where: eq(schema.member.userId, session.userId),
+                  });
+                  return {
+                    data: {
+                      ...session,
+                      activeOrganizationId: firstMembership?.organizationId,
+                    },
+                  };
+                },
+              },
+            },
+          },
           trustedOrigins: [config.getOrThrow('ADMIN_URL')],
         }),
       }),
