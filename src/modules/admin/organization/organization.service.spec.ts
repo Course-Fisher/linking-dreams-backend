@@ -5,6 +5,7 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
 import { Test } from '@nestjs/testing';
 import { AuthService } from '@thallesp/nestjs-better-auth';
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
+import { schema } from '../../../common/database/schema';
 import { OrganizationService } from './organization.service';
 
 describe('OrganizationService', () => {
@@ -21,18 +22,48 @@ describe('OrganizationService', () => {
     deleteOrgRole: jest.fn(),
   };
 
+  let createdOrganization: { id: string; slug: string } | undefined;
+  const insertedMembers: Array<{
+    id: string;
+    organizationId: string;
+    userId: string;
+    role: string;
+  }> = [];
+
   const database = {
     query: {
-      user: {
-        findMany: jest.fn(),
-      },
+      organization: { findFirst: jest.fn() },
+      member: { findMany: jest.fn() },
+      user: { findMany: jest.fn() },
     },
+    insert: jest.fn((table: unknown) => ({
+      values: jest.fn((values: Record<string, unknown>) => {
+        if (table === schema.organization) {
+          createdOrganization = values as { id: string; slug: string };
+          return {
+            returning: jest.fn().mockResolvedValue([createdOrganization]),
+          };
+        }
+        insertedMembers.push(
+          values as {
+            id: string;
+            organizationId: string;
+            userId: string;
+            role: string;
+          },
+        );
+        return Promise.resolve(undefined);
+      }),
+    })),
   };
 
   let service: OrganizationService;
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    insertedMembers.length = 0;
+    createdOrganization = undefined;
+
     const moduleRef = await Test.createTestingModule({
       providers: [
         OrganizationService,
@@ -45,40 +76,37 @@ describe('OrganizationService', () => {
   });
 
   it('creates the platform organization when it does not exist', async () => {
-    authApi.listOrganizations.mockResolvedValue([]);
-    authApi.createOrganization.mockResolvedValue({
-      id: 'org_1',
-      slug: 'platform',
-    });
-    authApi.listMembers.mockResolvedValue({ members: [] });
+    database.query.organization.findFirst.mockResolvedValue(undefined);
+    database.query.member.findMany.mockResolvedValue([]);
     database.query.user.findMany.mockResolvedValue([]);
 
     await service.onApplicationBootstrap();
 
-    expect(authApi.createOrganization).toHaveBeenCalledWith({
-      body: { name: 'Platform', slug: 'platform' },
-    });
+    expect(database.insert).toHaveBeenCalledWith(schema.organization);
+    expect(createdOrganization?.slug).toBe('platform');
   });
 
   it('does not recreate the platform organization when it already exists', async () => {
-    authApi.listOrganizations.mockResolvedValue([
-      { id: 'org_1', slug: 'platform' },
-    ]);
-    authApi.listMembers.mockResolvedValue({ members: [] });
+    database.query.organization.findFirst.mockResolvedValue({
+      id: 'org_1',
+      slug: 'platform',
+    });
+    database.query.member.findMany.mockResolvedValue([]);
     database.query.user.findMany.mockResolvedValue([]);
 
     await service.onApplicationBootstrap();
 
-    expect(authApi.createOrganization).not.toHaveBeenCalled();
+    expect(database.insert).not.toHaveBeenCalledWith(schema.organization);
   });
 
   it('promotes existing admin users with no membership to owner', async () => {
-    authApi.listOrganizations.mockResolvedValue([
-      { id: 'org_1', slug: 'platform' },
-    ]);
-    authApi.listMembers.mockResolvedValue({
-      members: [{ userId: 'user_already_member' }],
+    database.query.organization.findFirst.mockResolvedValue({
+      id: 'org_1',
+      slug: 'platform',
     });
+    database.query.member.findMany.mockResolvedValue([
+      { userId: 'user_already_member' },
+    ]);
     database.query.user.findMany.mockResolvedValue([
       { id: 'user_already_member', role: 'admin' },
       { id: 'user_new_admin', role: 'admin' },
@@ -86,13 +114,11 @@ describe('OrganizationService', () => {
 
     await service.onApplicationBootstrap();
 
-    expect(authApi.addMember).toHaveBeenCalledTimes(1);
-    expect(authApi.addMember).toHaveBeenCalledWith({
-      body: {
-        organizationId: 'org_1',
-        userId: 'user_new_admin',
-        role: 'owner',
-      },
+    expect(insertedMembers).toHaveLength(1);
+    expect(insertedMembers[0]).toMatchObject({
+      organizationId: 'org_1',
+      userId: 'user_new_admin',
+      role: 'owner',
     });
   });
 });
