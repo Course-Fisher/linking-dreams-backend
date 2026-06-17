@@ -7,7 +7,12 @@ import {
   ParseIntPipe,
   Query,
 } from '@nestjs/common';
-import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  MemberHasPermission,
+  Roles,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 import { AdminService } from './admin.service';
 import { CoursesQueryDto } from './dto/courses-query.dto';
 import { EnrollmentsQueryDto } from './dto/enrollments-query.dto';
@@ -76,6 +81,7 @@ export class AdminTransactionController {
   constructor(private readonly transactionsService: TransactionsService) {}
 
   @Get()
+  @MemberHasPermission({ permissions: { transactions: ['read'] } })
   async findAll(@Query() query: TransactionsQueryDto) {
     return this.transactionsService.findAllForAdmin({
       status: query.status,
@@ -85,11 +91,13 @@ export class AdminTransactionController {
   }
 
   @Get(':id')
+  @MemberHasPermission({ permissions: { transactions: ['read'] } })
   async findOne(@Param('id', ParseIntPipe) id: number) {
     return this.transactionsService.findOneForAdmin(id);
   }
 
   @Patch(':id/verify')
+  @MemberHasPermission({ permissions: { transactions: ['update'] } })
   async verify(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: VerifyTransactionDto,

@@ -9,7 +9,12 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  MemberHasPermission,
+  Roles,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 
 import { ReviewsService } from './reviews.service';
 import { CreateReviewDto } from './dto/create-review.dto';
@@ -56,6 +61,7 @@ export class ReviewsController {
   }
 
   @Patch(':id')
+  @MemberHasPermission({ permissions: { reviews: ['update'] } })
   @Roles(['admin', 'instructor', 'student'])
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -66,6 +72,7 @@ export class ReviewsController {
   }
 
   @Delete(':id')
+  @MemberHasPermission({ permissions: { reviews: ['delete'] } })
   @Roles(['admin', 'instructor', 'student'])
   remove(
     @Param('id', ParseIntPipe) id: number,

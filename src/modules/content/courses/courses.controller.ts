@@ -9,7 +9,12 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  MemberHasPermission,
+  Roles,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 
 import { AuthorizationService } from '../common/authorization.service';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
@@ -102,6 +107,7 @@ export class CoursesController {
   }
 
   @Patch(':id')
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
   @Roles(['admin', 'instructor'])
   async update(
     @Param('id', ParseIntPipe) id: number,
@@ -112,6 +118,7 @@ export class CoursesController {
   }
 
   @Delete(':id')
+  @MemberHasPermission({ permissions: { courses: ['delete'] } })
   @Roles(['admin', 'instructor'])
   async remove(
     @Param('id', ParseIntPipe) id: number,
@@ -121,6 +128,7 @@ export class CoursesController {
   }
 
   @Get(':id/enrollments')
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   @Roles(['admin', 'instructor'])
   async findEnrollments(
     @Param('id', ParseIntPipe) id: number,
@@ -141,6 +149,7 @@ export class CoursesController {
   }
 
   @Get(':id/wishlists')
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   @Roles(['admin', 'instructor'])
   async findWishlists(
     @Param('id', ParseIntPipe) id: number,
@@ -192,6 +201,7 @@ export class CoursesController {
   }
 
   @Get(':id/students')
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   @Roles(['admin', 'instructor'])
   async findStudents(
     @Param('id', ParseIntPipe) id: number,
@@ -232,6 +242,7 @@ export class CoursesController {
   }
 
   @Post(':id/resources')
+  @MemberHasPermission({ permissions: { courses: ['create'] } })
   @Roles(['admin', 'instructor'])
   async createResource(
     @Param('id', ParseIntPipe) id: number,
@@ -242,6 +253,7 @@ export class CoursesController {
   }
 
   @Patch(':id/resources/reorder')
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
   @Roles(['admin', 'instructor'])
   async reorderResources(
     @Param('id', ParseIntPipe) id: number,

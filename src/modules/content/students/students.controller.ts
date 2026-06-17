@@ -1,5 +1,10 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  MemberHasPermission,
+  Roles,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 
 import { StudentsService } from './students.service';
 import { AuthorizationService } from '../common/authorization.service';
@@ -13,6 +18,7 @@ export class StudentsController {
   ) {}
 
   @Get()
+  @MemberHasPermission({ permissions: { students: ['read'] } })
   @Roles(['admin', 'instructor'])
   async findAll(
     @Session() session: UserSession,

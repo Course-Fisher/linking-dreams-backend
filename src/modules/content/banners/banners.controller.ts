@@ -9,7 +9,12 @@ import {
   ParseIntPipe,
   Query,
 } from '@nestjs/common';
-import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  MemberHasPermission,
+  Roles,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 
 import { AuthorizationService } from '../common/authorization.service';
 import { BannersService } from './banners.service';
@@ -25,6 +30,7 @@ export class BannersController {
   ) {}
 
   @Post()
+  @MemberHasPermission({ permissions: { banners: ['create'] } })
   @Roles(['admin'])
   async create(@Body() createBannerDto: CreateBannerDto) {
     return this.bannersService.create(createBannerDto);
@@ -53,6 +59,7 @@ export class BannersController {
   }
 
   @Patch(':id')
+  @MemberHasPermission({ permissions: { banners: ['update'] } })
   @Roles(['admin'])
   async update(
     @Param('id', ParseIntPipe) id: number,
@@ -62,6 +69,7 @@ export class BannersController {
   }
 
   @Delete(':id')
+  @MemberHasPermission({ permissions: { banners: ['delete'] } })
   @Roles(['admin'])
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.bannersService.remove(id);
