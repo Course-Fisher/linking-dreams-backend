@@ -8,7 +8,12 @@ import {
   ParseIntPipe,
   Query,
 } from '@nestjs/common';
-import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  MemberHasPermission,
+  Roles,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 
 import { InstructorOnboardingService } from './instructor-onboarding.service';
 import { InstructorDashboardService } from './instructor-dashboard.service';
@@ -147,18 +152,21 @@ export class InstructorController {
   }
 
   @Get('admin/instructor/onboarding/profiles')
+  @MemberHasPermission({ permissions: { instructors: ['read'] } })
   @Roles(['admin'])
   async getProfilesForAdmin(@Query() query: ProfilesQueryDto) {
     return this.onboardingService.getProfilesForAdmin(query);
   }
 
   @Get('admin/instructor/onboarding/profiles/:id')
+  @MemberHasPermission({ permissions: { instructors: ['read'] } })
   @Roles(['admin'])
   async getProfileById(@Param('id', ParseIntPipe) id: number) {
     return this.onboardingService.getProfileById(id);
   }
 
   @Patch('admin/instructor/onboarding/profiles/:id/review')
+  @MemberHasPermission({ permissions: { instructors: ['update'] } })
   @Roles(['admin'])
   async reviewProfile(
     @Param('id', ParseIntPipe) id: number,

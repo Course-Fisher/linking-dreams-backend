@@ -11,7 +11,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
-import { AuthGuard, Roles } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  MemberHasPermission,
+  Roles,
+} from '@thallesp/nestjs-better-auth';
 
 import { AnnouncementsService } from './announcements.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
@@ -63,6 +67,7 @@ export class AnnouncementsController {
   }
 
   @Patch(':id')
+  @MemberHasPermission({ permissions: { announcements: ['update'] } })
   @Roles(['admin', 'instructor'])
   update(
     @Param('courseId', ParseIntPipe) courseId: number,
@@ -74,6 +79,7 @@ export class AnnouncementsController {
   }
 
   @Delete(':id')
+  @MemberHasPermission({ permissions: { announcements: ['delete'] } })
   @Roles(['admin', 'instructor'])
   remove(
     @Param('courseId', ParseIntPipe) courseId: number,

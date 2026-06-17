@@ -11,7 +11,12 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  MemberHasPermission,
+  Roles,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 
 import { TransactionsService } from './transactions.service';
 import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
@@ -25,6 +30,7 @@ export class TransactionsController {
   ) {}
 
   @Get()
+  @MemberHasPermission({ permissions: { transactions: ['read'] } })
   @Roles(['admin'])
   async findAll(@Query() query: TransactionsQueryDto) {
     return this.transactionsService.findAllForAdmin({
