@@ -43,6 +43,15 @@ import { OrganizationModule } from './modules/organization/organization.module';
           emailAndPassword: {
             enabled: true,
           },
+          user: {
+            additionalFields: {
+              accountType: {
+                type: 'string',
+                required: false,
+                input: true,
+              },
+            },
+          },
           plugins: [
             admin(),
             tanstackStartCookies(),
@@ -65,6 +74,21 @@ import { OrganizationModule } from './modules/organization/organization.module';
             }),
           ],
           databaseHooks: {
+            user: {
+              create: {
+                before: async (user) => {
+                  const { accountType, ...rest } = user as typeof user & {
+                    accountType?: string;
+                  };
+
+                  if (rest.role || accountType !== 'instructor') {
+                    return { data: rest };
+                  }
+
+                  return { data: { ...rest, role: 'instructor' } };
+                },
+              },
+            },
             session: {
               create: {
                 before: async (session) => {
