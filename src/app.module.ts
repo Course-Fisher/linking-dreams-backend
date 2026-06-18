@@ -82,6 +82,13 @@ import { OrganizationModule } from './modules/organization/organization.module';
             },
           },
           trustedOrigins: [config.getOrThrow('ADMIN_URL')],
+          advanced: {
+            defaultCookieAttributes: {
+              sameSite: 'none',
+              secure: true,
+              partitioned: true,
+            },
+          },
         }),
       }),
       inject: [DATABASE_CONNECTION, ConfigService],
