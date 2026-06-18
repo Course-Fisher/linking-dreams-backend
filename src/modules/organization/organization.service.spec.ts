@@ -4,8 +4,8 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
 
 import { Test } from '@nestjs/testing';
 import { AuthService } from '@thallesp/nestjs-better-auth';
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
+import { DATABASE_CONNECTION } from '../../common/database/database-connection';
+import { schema } from '../../common/database/schema';
 import { OrganizationService } from './organization.service';
 
 describe('OrganizationService', () => {
@@ -22,7 +22,7 @@ describe('OrganizationService', () => {
     deleteOrgRole: jest.fn(),
   };
 
-  let createdOrganization: { id: string; slug: string } | undefined;
+  let createdOrganization: { id: string; slug: string; kind?: string } | undefined;
   const insertedMembers: Array<{
     id: string;
     organizationId: string;
@@ -39,7 +39,7 @@ describe('OrganizationService', () => {
     insert: jest.fn((table: unknown) => ({
       values: jest.fn((values: Record<string, unknown>) => {
         if (table === schema.organization) {
-          createdOrganization = values as { id: string; slug: string };
+          createdOrganization = values as { id: string; slug: string; kind?: string };
           return {
             returning: jest.fn().mockResolvedValue([createdOrganization]),
           };
@@ -84,6 +84,7 @@ describe('OrganizationService', () => {
 
     expect(database.insert).toHaveBeenCalledWith(schema.organization);
     expect(createdOrganization?.slug).toBe('platform');
+    expect(createdOrganization?.kind).toBe('platform');
   });
 
   it('does not recreate the platform organization when it already exists', async () => {
@@ -119,6 +120,47 @@ describe('OrganizationService', () => {
       organizationId: 'org_1',
       userId: 'user_new_admin',
       role: 'owner',
+    });
+  });
+
+  describe('getCurrentOrganization', () => {
+    it('returns the platform resource list for a platform org', async () => {
+      database.query.organization.findFirst.mockResolvedValue({
+        id: 'org_1',
+        name: 'Platform',
+        slug: 'platform',
+        kind: 'platform',
+      });
+
+      const result = await service.getCurrentOrganization({
+        activeOrganizationId: 'org_1',
+      });
+
+      expect(result.kind).toBe('platform');
+      expect(result.resources).toContain('banners');
+      expect(result.resources).toContain('courses');
+    });
+
+    it('returns the instructor resource subset for an instructor org', async () => {
+      database.query.organization.findFirst.mockResolvedValue({
+        id: 'org_2',
+        name: 'Instructor 1',
+        slug: 'instructor-1',
+        kind: 'instructor',
+      });
+
+      const result = await service.getCurrentOrganization({
+        activeOrganizationId: 'org_2',
+      });
+
+      expect(result.kind).toBe('instructor');
+      expect(result.resources).toEqual([
+        'courses',
+        'students',
+        'transactions',
+        'reviews',
+        'announcements',
+      ]);
     });
   });
 });

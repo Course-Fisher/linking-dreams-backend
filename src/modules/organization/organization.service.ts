@@ -1,23 +1,36 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  OnApplicationBootstrap,
+} from '@nestjs/common';
 import { AuthService } from '@thallesp/nestjs-better-auth';
 import { eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
+import { DATABASE_CONNECTION } from '../../common/database/database-connection';
+import { schema } from '../../common/database/schema';
 
 const PLATFORM_ORG_SLUG = 'platform';
 const PLATFORM_ORG_NAME = 'Platform';
 
+const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
+  platform: [
+    'courses',
+    'categories',
+    'banners',
+    'announcements',
+    'transactions',
+    'instructors',
+    'students',
+    'reviews',
+    'organization',
+  ],
+  instructor: ['courses', 'students', 'transactions', 'reviews', 'announcements'],
+};
+
 interface OrganizationApi {
-  listOrganizations: (args: {
-    headers: Headers;
-  }) => Promise<Array<{ id: string; slug: string }>>;
-  createOrganization: (args: {
-    headers: Headers;
-    body: { name: string; slug: string };
-  }) => Promise<{ id: string; slug: string }>;
   listMembers: (args: {
     headers: Headers;
     query: { organizationId: string };
@@ -87,6 +100,7 @@ export class OrganizationService implements OnApplicationBootstrap {
         id: randomUUID(),
         name: PLATFORM_ORG_NAME,
         slug: PLATFORM_ORG_SLUG,
+        kind: 'platform',
       })
       .returning();
     return created;
@@ -118,57 +132,78 @@ export class OrganizationService implements OnApplicationBootstrap {
     }
   }
 
-  private async getPlatformOrganization(headers: Headers) {
-    const organizations = await this.authService.api.listOrganizations({
-      headers,
-    });
-    const existing = organizations.find(
-      (org) => org.slug === PLATFORM_ORG_SLUG,
-    );
-    if (existing) {
-      return existing;
+  private async getActiveOrganization(session: { activeOrganizationId?: string }) {
+    if (!session.activeOrganizationId) {
+      throw new ForbiddenException('No active organization for this session');
     }
-
-    return this.authService.api.createOrganization({
-      headers,
-      body: { name: PLATFORM_ORG_NAME, slug: PLATFORM_ORG_SLUG },
+    const organization = await this.database.query.organization.findFirst({
+      where: eq(schema.organization.id, session.activeOrganizationId),
     });
+    if (!organization) {
+      throw new ForbiddenException('Active organization not found');
+    }
+    return organization;
   }
 
-  async listMembers(headers: Headers) {
-    const organization = await this.getPlatformOrganization(headers);
+  async getCurrentOrganization(session: { activeOrganizationId?: string }) {
+    const organization = await this.getActiveOrganization(session);
+    return {
+      id: organization.id,
+      name: organization.name,
+      slug: organization.slug,
+      kind: organization.kind,
+      resources: ORG_KIND_RESOURCES[organization.kind] ?? [],
+    };
+  }
+
+  async listMembers(headers: Headers, session: { activeOrganizationId?: string }) {
+    const organization = await this.getActiveOrganization(session);
     return this.authService.api.listMembers({
       headers,
       query: { organizationId: organization.id },
     });
   }
 
-  async addMember(headers: Headers, userId: string, role = 'member') {
-    const organization = await this.getPlatformOrganization(headers);
+  async addMember(
+    headers: Headers,
+    session: { activeOrganizationId?: string },
+    userId: string,
+    role = 'member',
+  ) {
+    const organization = await this.getActiveOrganization(session);
     return this.authService.api.addMember({
       headers,
       body: { organizationId: organization.id, userId, role },
     });
   }
 
-  async updateMemberRole(headers: Headers, memberId: string, role: string) {
-    const organization = await this.getPlatformOrganization(headers);
+  async updateMemberRole(
+    headers: Headers,
+    session: { activeOrganizationId?: string },
+    memberId: string,
+    role: string,
+  ) {
+    const organization = await this.getActiveOrganization(session);
     return this.authService.api.updateMemberRole({
       headers,
       body: { organizationId: organization.id, memberId, role },
     });
   }
 
-  async removeMember(headers: Headers, memberId: string) {
-    const organization = await this.getPlatformOrganization(headers);
+  async removeMember(
+    headers: Headers,
+    session: { activeOrganizationId?: string },
+    memberId: string,
+  ) {
+    const organization = await this.getActiveOrganization(session);
     return this.authService.api.removeMember({
       headers,
       body: { organizationId: organization.id, memberIdOrEmail: memberId },
     });
   }
 
-  async listRoles(headers: Headers) {
-    const organization = await this.getPlatformOrganization(headers);
+  async listRoles(headers: Headers, session: { activeOrganizationId?: string }) {
+    const organization = await this.getActiveOrganization(session);
     return this.authService.api.listOrgRoles({
       headers,
       query: { organizationId: organization.id },
@@ -177,10 +212,11 @@ export class OrganizationService implements OnApplicationBootstrap {
 
   async createRole(
     headers: Headers,
+    session: { activeOrganizationId?: string },
     name: string,
     permission: Record<string, string[]>,
   ) {
-    const organization = await this.getPlatformOrganization(headers);
+    const organization = await this.getActiveOrganization(session);
     return this.authService.api.createOrgRole({
       headers,
       body: { organizationId: organization.id, role: name, permission },
@@ -189,18 +225,23 @@ export class OrganizationService implements OnApplicationBootstrap {
 
   async updateRole(
     headers: Headers,
+    session: { activeOrganizationId?: string },
     roleId: string,
     permission: Record<string, string[]>,
   ) {
-    const organization = await this.getPlatformOrganization(headers);
+    const organization = await this.getActiveOrganization(session);
     return this.authService.api.updateOrgRole({
       headers,
       body: { organizationId: organization.id, roleId, data: { permission } },
     });
   }
 
-  async deleteRole(headers: Headers, roleId: string) {
-    const organization = await this.getPlatformOrganization(headers);
+  async deleteRole(
+    headers: Headers,
+    session: { activeOrganizationId?: string },
+    roleId: string,
+  ) {
+    const organization = await this.getActiveOrganization(session);
     return this.authService.api.deleteOrgRole({
       headers,
       body: { organizationId: organization.id, roleId },

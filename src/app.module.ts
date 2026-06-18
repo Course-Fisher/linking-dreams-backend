@@ -23,6 +23,7 @@ import { schema } from './common/database/schema';
 import { ContentModule } from './modules/content/content.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { InstructorModule } from './modules/instructor/instructor.module';
+import { OrganizationModule } from './modules/organization/organization.module';
 
 @Module({
   imports: [
@@ -99,6 +100,7 @@ import { InstructorModule } from './modules/instructor/instructor.module';
     ContentModule,
     AdminModule,
     InstructorModule,
+    OrganizationModule,
   ],
   controllers: [],
   providers: [],
