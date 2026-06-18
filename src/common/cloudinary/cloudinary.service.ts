@@ -29,7 +29,9 @@ export class CloudinaryService {
         (error, result) => {
           if (error || !result)
             return reject(
-              error instanceof Error ? error : new Error('Upload failed'),
+              error instanceof Error
+                ? error
+                : new Error(error?.message ?? 'Upload failed'),
             );
           resolve({
             publicId: result.public_id,

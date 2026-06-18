@@ -13,6 +13,7 @@ import { DATABASE_CONNECTION } from '../../common/database/database-connection';
 import { schema } from '../../common/database/schema';
 import { paginate } from '../../common/utils/pagination.util';
 import { CloudinaryService } from '../../common/cloudinary/cloudinary.service';
+import { InstructorDocumentsService } from './documents/documents.service';
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { ReviewProfileDto } from './dto/review-profile.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -24,9 +25,33 @@ export class InstructorOnboardingService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
     private readonly cloudinary: CloudinaryService,
-  ) {}
+    private readonly documentsService: InstructorDocumentsService,
+  ) { }
 
-  async createProfile(session: UserSession, dto: CreateProfileDto) {
+  private async uploadDocuments(
+    profileId: number,
+    files: Express.Multer.File[],
+    labels: string[] = [],
+  ) {
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const result = await this.cloudinary.upload(file, 'instructor-documents', {
+        type: 'authenticated',
+      });
+      await this.documentsService.create(profileId, {
+        name: labels[i] || file.originalname,
+        url: result.secureUrl,
+        type: file.mimetype,
+        cloudinaryPublicId: result.publicId,
+      });
+    }
+  }
+
+  async createProfile(
+    session: UserSession,
+    dto: CreateProfileDto,
+    files: Express.Multer.File[] = [],
+  ) {
     const userId = session.user.id;
 
     const existing = await this.database.query.instructorProfiles.findFirst({
@@ -38,11 +63,23 @@ export class InstructorOnboardingService {
       );
     }
 
-    await this.database.insert(schema.instructorProfiles).values({
-      userId,
-      phoneNumber: dto.phoneNumber,
-      profileImage: dto.profileImage,
-    });
+    const [profile] = await this.database
+      .insert(schema.instructorProfiles)
+      .values({
+        userId,
+        bio: dto.bio,
+        qualifications: dto.qualifications,
+        expertiseAreas: dto.expertiseAreas,
+        yearsOfExperience: dto.yearsOfExperience,
+        socialLinks: dto.socialLinks,
+        phoneNumber: dto.phoneNumber,
+        profileImage: dto.profileImage,
+      })
+      .returning();
+
+    if (files.length > 0) {
+      await this.uploadDocuments(profile.id, files, dto.documentLabels);
+    }
 
     return {
       message:
@@ -59,46 +96,42 @@ export class InstructorOnboardingService {
       },
     });
 
-    if (!profile) {
-      throw new NotFoundException('Instructor profile not found');
-    }
-
     return profile;
   }
 
-  async updateProfile(session: UserSession, dto: UpdateProfileDto) {
+  async updateProfile(
+    session: UserSession,
+    dto: UpdateProfileDto,
+    files: Express.Multer.File[] = [],
+  ) {
     const userId = session.user.id;
 
-    const [updated] = await this.database
-      .update(schema.instructorProfiles)
-      .set({
-        ...dto,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.instructorProfiles.userId, userId))
-      .returning();
-
-    if (!updated) {
+    const existing = await this.database.query.instructorProfiles.findFirst({
+      where: eq(schema.instructorProfiles.userId, userId),
+    });
+    if (!existing) {
       throw new NotFoundException('Instructor profile not found');
     }
 
-    return updated;
-  }
-
-  async submitForReview(session: UserSession) {
-    const userId = session.user.id;
+    const isResubmission = existing.verificationStatus === 'rejected';
+    const { documentLabels, ...profileFields } = dto;
 
     const [updated] = await this.database
       .update(schema.instructorProfiles)
       .set({
-        verificationStatus: 'pending',
+        ...profileFields,
+        ...(isResubmission && {
+          verificationStatus: 'pending',
+          rejectionReason: null,
+          verifiedAt: null,
+        }),
         updatedAt: new Date(),
       })
       .where(eq(schema.instructorProfiles.userId, userId))
       .returning();
 
-    if (!updated) {
-      throw new NotFoundException('Instructor profile not found');
+    if (files.length > 0) {
+      await this.uploadDocuments(updated.id, files, documentLabels);
     }
 
     return updated;

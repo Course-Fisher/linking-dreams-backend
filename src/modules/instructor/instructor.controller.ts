@@ -7,7 +7,10 @@ import {
   Param,
   ParseIntPipe,
   Query,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import {
   MemberHasPermission,
   Roles,
@@ -43,7 +46,7 @@ export class InstructorController {
     private readonly enrollmentsService: EnrollmentsService,
     private readonly studentsService: StudentsService,
     private readonly documentsService: InstructorDocumentsService,
-  ) {}
+  ) { }
 
   @Get('instructor/dashboard/overview')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
@@ -106,7 +109,6 @@ export class InstructorController {
   }
 
   @Get('instructor/dashboard/documents')
-  @Roles(['instructor'])
   async getDocuments(@Session() session: UserSession) {
     return this.dashboardService.getDocuments(session);
   }
@@ -123,11 +125,13 @@ export class InstructorController {
 
   @Post('instructor/onboarding/profile')
   @Roles(['user', 'instructor'])
+  @UseInterceptors(FilesInterceptor('documents', 10))
   async createProfile(
     @Body() dto: CreateProfileDto,
+    @UploadedFiles() documents: Express.Multer.File[],
     @Session() session: UserSession,
   ) {
-    return this.onboardingService.createProfile(session, dto);
+    return this.onboardingService.createProfile(session, dto, documents);
   }
 
   @Get('instructor/onboarding/profile')
@@ -138,17 +142,13 @@ export class InstructorController {
 
   @Patch('instructor/onboarding/profile')
   @Roles(['user', 'instructor'])
+  @UseInterceptors(FilesInterceptor('documents', 10))
   async updateProfile(
     @Body() dto: UpdateProfileDto,
+    @UploadedFiles() documents: Express.Multer.File[],
     @Session() session: UserSession,
   ) {
-    return this.onboardingService.updateProfile(session, dto);
-  }
-
-  @Post('instructor/onboarding/profile/submit')
-  @Roles(['user', 'instructor'])
-  async submitForReview(@Session() session: UserSession) {
-    return this.onboardingService.submitForReview(session);
+    return this.onboardingService.updateProfile(session, dto, documents);
   }
 
   @Get('admin/instructor/onboarding/profiles')
