@@ -20,6 +20,7 @@ import {
 
 import { TransactionsService } from './transactions.service';
 import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
+import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { TransactionsQueryDto } from './dto/transactions-query.dto';
 
 @Controller('transactions')
@@ -27,6 +28,7 @@ export class TransactionsController {
   constructor(
     private readonly transactionsService: TransactionsService,
     private readonly cloudinary: CloudinaryService,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   @Get()
@@ -58,7 +60,7 @@ export class TransactionsController {
   ) {
     if (session.user.role === 'admin')
       return this.transactionsService.findOneForAdmin(id);
-    if (session.user.role === 'instructor')
+    if (await this.instructorContext.tryResolveInstructorId(session))
       return this.transactionsService.findOneForInstructor(id, session);
     return this.transactionsService.findOneForStudent(id, session);
   }
@@ -102,7 +104,8 @@ export class TransactionsController {
     const transaction = await this.transactionsService.findOneForAdmin(id);
 
     const isStudent = transaction.studentId === session.user.id;
-    const isInstructor = transaction.course.teacherId === session.user.id;
+    const instructorId = await this.instructorContext.tryResolveInstructorId(session);
+    const isInstructor = instructorId !== null && transaction.course.teacherId === instructorId;
     const isAdmin = session.user.role === 'admin';
 
     if (!isStudent && !isInstructor && !isAdmin) {

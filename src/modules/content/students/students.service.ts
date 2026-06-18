@@ -8,6 +8,7 @@ import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
 import { SearchQueryDto } from '../../../common/dto/pagination.dto';
 import { AuthorizationService } from '../common/authorization.service';
+import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 
 const STUDENT_FIELDS = {
   id: schema.user.id,
@@ -23,6 +24,7 @@ export class StudentsService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly authorizationService: AuthorizationService,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   async findAllForAdmin(params: SearchQueryDto) {
@@ -53,8 +55,9 @@ export class StudentsService {
     const { search, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
+    const instructorId = await this.instructorContext.resolveInstructorId(session);
 
-    const conditions: SQL[] = [eq(schema.courses.teacherId, session.user.id)];
+    const conditions: SQL[] = [eq(schema.courses.teacherId, instructorId)];
     if (search) {
       const pattern = `%${search}%`;
       conditions.push(
@@ -112,9 +115,10 @@ export class StudentsService {
     const { page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
+    const instructorId = await this.instructorContext.resolveInstructorId(session);
 
     const conditions: SQL[] = [
-      eq(schema.courses.teacherId, session.user.id),
+      eq(schema.courses.teacherId, instructorId),
       eq(schema.enrollments.courseId, courseId),
     ];
 

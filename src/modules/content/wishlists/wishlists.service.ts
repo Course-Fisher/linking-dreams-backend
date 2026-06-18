@@ -13,6 +13,7 @@ import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
 import { Page } from '../../../common/dto/cursor-page.dto';
 import { AuthorizationService } from '../common/authorization.service';
+import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 
 interface WishlistsQueryParams {
   studentId?: string;
@@ -26,6 +27,7 @@ export class WishlistsService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly authorizationService: AuthorizationService,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   async findAllForUser(
@@ -116,6 +118,7 @@ export class WishlistsService {
   ) {
     const { page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
+    const instructorId = await this.instructorContext.resolveInstructorId(session);
 
     const rows = await this.database
       .select({
@@ -138,7 +141,7 @@ export class WishlistsService {
       .where(
         and(
           eq(schema.wishlists.courseId, courseId),
-          eq(schema.courses.teacherId, session.user.id),
+          eq(schema.courses.teacherId, instructorId),
         ),
       )
       .orderBy(desc(schema.wishlists.createdAt))

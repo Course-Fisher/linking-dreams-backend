@@ -46,13 +46,13 @@ export class InstructorController {
   ) {}
 
   @Get('instructor/dashboard/overview')
-  @Roles(['instructor'])
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   async getOverview(@Session() session: UserSession) {
     return this.dashboardService.getOverview(session);
   }
 
   @Get('instructor/dashboard/courses')
-  @Roles(['instructor'])
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   async getCourses(
     @Session() session: UserSession,
     @Query() query: CoursesQueryDto,
@@ -61,7 +61,7 @@ export class InstructorController {
   }
 
   @Get('instructor/dashboard/students')
-  @Roles(['instructor'])
+  @MemberHasPermission({ permissions: { students: ['read'] } })
   async getStudents(
     @Session() session: UserSession,
     @Query() query: SearchQueryDto,
@@ -70,7 +70,7 @@ export class InstructorController {
   }
 
   @Get('instructor/dashboard/enrollments')
-  @Roles(['instructor'])
+  @MemberHasPermission({ permissions: { students: ['read'] } })
   async getEnrollments(
     @Session() session: UserSession,
     @Query() query: EnrollmentsQueryDto,
@@ -79,7 +79,7 @@ export class InstructorController {
   }
 
   @Get('instructor/dashboard/transactions')
-  @Roles(['instructor'])
+  @MemberHasPermission({ permissions: { transactions: ['read'] } })
   async getTransactions(
     @Session() session: UserSession,
     @Query() query: TransactionsQueryDto,
@@ -88,7 +88,7 @@ export class InstructorController {
   }
 
   @Get('instructor/dashboard/revenue')
-  @Roles(['instructor'])
+  @MemberHasPermission({ permissions: { transactions: ['read'] } })
   async getRevenue(
     @Session() session: UserSession,
     @Query() query: RevenueQueryDto,
@@ -97,7 +97,7 @@ export class InstructorController {
   }
 
   @Get('instructor/dashboard/enrollment-trend')
-  @Roles(['instructor'])
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   async getEnrollmentTrend(
     @Session() session: UserSession,
     @Query() query: RevenueQueryDto,
@@ -112,7 +112,7 @@ export class InstructorController {
   }
 
   @Patch('instructor/transactions/:id/verify')
-  @Roles(['instructor'])
+  @MemberHasPermission({ permissions: { transactions: ['update'] } })
   async verifyTransaction(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: VerifyTransactionDto,

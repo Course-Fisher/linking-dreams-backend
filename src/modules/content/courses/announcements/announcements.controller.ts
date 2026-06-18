@@ -14,10 +14,10 @@ import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import {
   AuthGuard,
   MemberHasPermission,
-  Roles,
 } from '@thallesp/nestjs-better-auth';
 
 import { AnnouncementsService } from './announcements.service';
+import { InstructorContextService } from '../../../../common/shared/instructor-context.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 import { AnnouncementsQueryDto } from './dto/announcements-query.dto';
@@ -25,10 +25,13 @@ import { AnnouncementsQueryDto } from './dto/announcements-query.dto';
 @Controller('courses/:courseId/announcements')
 @UseGuards(AuthGuard)
 export class AnnouncementsController {
-  constructor(private readonly announcementsService: AnnouncementsService) {}
+  constructor(
+    private readonly announcementsService: AnnouncementsService,
+    private readonly instructorContext: InstructorContextService,
+  ) {}
 
   @Post()
-  @Roles(['instructor'])
+  @MemberHasPermission({ permissions: { announcements: ['create'] } })
   create(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() createDto: CreateAnnouncementDto,
@@ -50,14 +53,14 @@ export class AnnouncementsController {
   }
 
   @Get(':id')
-  findOne(
+  async findOne(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
     if (session.user.role === 'admin')
       return this.announcementsService.findOneForAdmin(id, courseId);
-    if (session.user.role === 'instructor')
+    if (await this.instructorContext.tryResolveInstructorId(session))
       return this.announcementsService.findOneForInstructor(
         id,
         courseId,
@@ -68,7 +71,6 @@ export class AnnouncementsController {
 
   @Patch(':id')
   @MemberHasPermission({ permissions: { announcements: ['update'] } })
-  @Roles(['admin', 'instructor'])
   update(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -80,7 +82,6 @@ export class AnnouncementsController {
 
   @Delete(':id')
   @MemberHasPermission({ permissions: { announcements: ['delete'] } })
-  @Roles(['admin', 'instructor'])
   remove(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Param('id', ParseIntPipe) id: number,

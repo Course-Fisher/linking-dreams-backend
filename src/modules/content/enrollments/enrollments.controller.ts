@@ -9,9 +9,10 @@ import {
   ParseIntPipe,
   Query,
 } from '@nestjs/common';
-import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { MemberHasPermission, Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { AuthorizationService } from '../common/authorization.service';
+import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { EnrollmentsService } from './enrollments.service';
 import { CreateEnrollmentDto } from './dto/create-enrollment.dto';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
@@ -24,6 +25,7 @@ export class EnrollmentsController {
   constructor(
     private readonly enrollmentsService: EnrollmentsService,
     private readonly authorizationService: AuthorizationService,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   @Post('intent')
@@ -43,7 +45,7 @@ export class EnrollmentsController {
   }
 
   @Get()
-  @Roles(['admin', 'instructor'])
+  @MemberHasPermission({ permissions: { students: ['read'] } })
   async findAll(
     @Session() session: UserSession,
     @Query() query: EnrollmentsQueryDto,
@@ -81,7 +83,7 @@ export class EnrollmentsController {
   ) {
     if (this.authorizationService.isAdmin(session))
       return this.enrollmentsService.findOneForAdmin(id);
-    if (this.authorizationService.isInstructor(session))
+    if (await this.instructorContext.tryResolveInstructorId(session))
       return this.enrollmentsService.findOneForInstructor(id, session);
     return this.enrollmentsService.findOneForStudent(id, session);
   }

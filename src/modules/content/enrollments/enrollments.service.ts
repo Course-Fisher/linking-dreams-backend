@@ -14,6 +14,7 @@ import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
 import { AuthorizationService } from '../common/authorization.service';
 import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CreateEnrollmentDto } from './dto/create-enrollment.dto';
@@ -37,6 +38,7 @@ export class EnrollmentsService {
     private readonly courseOwnershipService: CourseOwnershipService,
     private readonly transactionsService: TransactionsService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   private buildEnrollmentConditions(params: {
@@ -266,8 +268,10 @@ export class EnrollmentsService {
 
     const offset = (page - 1) * limit;
 
+    const instructorId = await this.instructorContext.resolveInstructorId(session);
+
     const conditions: (SQL | undefined)[] = [
-      eq(schema.courses.teacherId, session.user.id),
+      eq(schema.courses.teacherId, instructorId),
     ];
 
     if (courseId) conditions.push(eq(schema.enrollments.courseId, courseId));
@@ -325,6 +329,7 @@ export class EnrollmentsService {
   }
 
   async findOneForInstructor(id: number, session: UserSession) {
+    const instructorId = await this.instructorContext.resolveInstructorId(session);
     const [enrollment] = await this.database
       .select({
         id: schema.enrollments.id,
@@ -349,7 +354,7 @@ export class EnrollmentsService {
       .where(
         and(
           eq(schema.enrollments.id, id),
-          eq(schema.courses.teacherId, session.user.id),
+          eq(schema.courses.teacherId, instructorId),
         ),
       )
       .limit(1);

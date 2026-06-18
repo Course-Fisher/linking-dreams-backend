@@ -9,7 +9,8 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { MemberHasPermission, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { InstructorContextService } from '../../../../common/shared/instructor-context.service';
 
 import { SectionsService } from './sections.service';
 import { CreateSectionDto } from './dto/create-section.dto';
@@ -19,10 +20,13 @@ import { ReorderDto } from '../../../../common/dto/reorder.dto';
 
 @Controller('courses/:courseId/sections')
 export class SectionsController {
-  constructor(private readonly sectionsService: SectionsService) {}
+  constructor(
+    private readonly sectionsService: SectionsService,
+    private readonly instructorContext: InstructorContextService,
+  ) {}
 
   @Post()
-  @Roles(['instructor'])
+  @MemberHasPermission({ permissions: { courses: ['create'] } })
   create(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() createSectionDto: CreateSectionDto,
@@ -44,20 +48,20 @@ export class SectionsController {
   }
 
   @Get(':id')
-  findOne(
+  async findOne(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
     if (session.user.role === 'admin')
       return this.sectionsService.findOneForAdmin(id, courseId);
-    if (session.user.role === 'instructor')
+    if (await this.instructorContext.tryResolveInstructorId(session))
       return this.sectionsService.findOneForInstructor(id, courseId, session);
     return this.sectionsService.findOneForStudent(id, courseId);
   }
 
   @Patch('reorder')
-  @Roles(['admin', 'instructor'])
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
   async reorder(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() reorderDto: ReorderDto,
@@ -67,7 +71,7 @@ export class SectionsController {
   }
 
   @Patch(':id')
-  @Roles(['admin', 'instructor'])
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
   update(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -78,7 +82,7 @@ export class SectionsController {
   }
 
   @Delete(':id')
-  @Roles(['admin', 'instructor'])
+  @MemberHasPermission({ permissions: { courses: ['delete'] } })
   remove(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Param('id', ParseIntPipe) id: number,

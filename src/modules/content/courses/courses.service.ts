@@ -14,6 +14,7 @@ import { DATABASE_CONNECTION } from '../../../common/database/database-connectio
 import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
 import { AuthorizationService } from '../common/authorization.service';
+import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 
@@ -35,6 +36,7 @@ export class CoursesService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly authorizationService: AuthorizationService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   async create(createCourseDto: CreateCourseDto, session: UserSession) {
@@ -53,7 +55,7 @@ export class CoursesService {
       .values({
         ...createCourseDto,
         slug,
-        teacherId: session.user.id,
+        teacherId: await this.instructorContext.resolveInstructorId(session),
         price: createCourseDto.price?.toString(),
         discountedPrice: createCourseDto.discountedPrice?.toString(),
       })
@@ -161,8 +163,10 @@ export class CoursesService {
 
     const offset = (page - 1) * limit;
 
+    const instructorId = await this.instructorContext.resolveInstructorId(session);
+
     const conditions: (SQL | undefined)[] = [
-      eq(schema.courses.teacherId, session.user.id),
+      eq(schema.courses.teacherId, instructorId),
     ];
 
     if (categoryId !== undefined)
@@ -368,10 +372,11 @@ export class CoursesService {
   }
 
   async findOneForInstructor(id: number, session: UserSession) {
+    const instructorId = await this.instructorContext.resolveInstructorId(session);
     const course = await this.database.query.courses.findFirst({
       where: and(
         eq(schema.courses.id, id),
-        eq(schema.courses.teacherId, session.user.id),
+        eq(schema.courses.teacherId, instructorId),
       ),
       columns: {
         id: true,
@@ -471,8 +476,11 @@ export class CoursesService {
     if (!existingCourse) throw new NotFoundException();
 
     const isAdmin = this.authorizationService.isAdmin(session);
+    const instructorId = isAdmin
+      ? null
+      : await this.instructorContext.tryResolveInstructorId(session);
 
-    if (!isAdmin && existingCourse.teacherId !== session.user.id) {
+    if (!isAdmin && existingCourse.teacherId !== instructorId) {
       throw new NotFoundException();
     }
 
@@ -482,7 +490,7 @@ export class CoursesService {
           verificationStatus: schema.instructorProfiles.verificationStatus,
         })
         .from(schema.instructorProfiles)
-        .where(eq(schema.instructorProfiles.userId, session.user.id))
+        .where(eq(schema.instructorProfiles.userId, instructorId!))
         .limit(1);
 
       if (!profile || profile.verificationStatus !== 'approved') {
@@ -552,10 +560,12 @@ export class CoursesService {
 
     if (!existingCourse) throw new NotFoundException();
 
-    if (
-      !this.authorizationService.isAdmin(session) &&
-      existingCourse.teacherId !== session.user.id
-    ) {
+    const isAdmin = this.authorizationService.isAdmin(session);
+    const instructorId = isAdmin
+      ? null
+      : await this.instructorContext.tryResolveInstructorId(session);
+
+    if (!isAdmin && existingCourse.teacherId !== instructorId) {
       throw new NotFoundException();
     }
 

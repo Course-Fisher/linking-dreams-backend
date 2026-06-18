@@ -14,6 +14,7 @@ import { DATABASE_CONNECTION } from '../../../../common/database/database-connec
 import { schema } from '../../../../common/database/schema';
 import { paginate } from '../../../../common/utils/pagination.util';
 import { AuthorizationService } from '../../common/authorization.service';
+import { InstructorContextService } from '../../../../common/shared/instructor-context.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
 
@@ -32,6 +33,7 @@ export class ReviewsService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly authorizationService: AuthorizationService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   async create(
@@ -175,7 +177,8 @@ export class ReviewsService {
       where: eq(schema.courses.id, review.courseId),
       columns: { teacherId: true },
     });
-    if (!course || course.teacherId !== session.user.id) {
+    const instructorId = await this.instructorContext.tryResolveInstructorId(session);
+    if (!course || instructorId === null || course.teacherId !== instructorId) {
       throw new NotFoundException();
     }
 
@@ -276,7 +279,7 @@ export class ReviewsService {
     const isOwner = review[0].studentId === session.user.id;
     const isAdminOrInstructor =
       this.authorizationService.isAdmin(session) ||
-      this.authorizationService.isInstructor(session);
+      (await this.instructorContext.tryResolveInstructorId(session)) !== null;
 
     if (!isOwner && !isAdminOrInstructor) {
       throw new ForbiddenException('You can only modify your own reviews');

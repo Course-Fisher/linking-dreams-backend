@@ -6,6 +6,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '../../common/database/database-connection';
 import { schema } from '../../common/database/schema';
 import { CloudinaryService } from '../../common/cloudinary/cloudinary.service';
+import { InstructorContextService } from '../../common/shared/instructor-context.service';
 import { InstructorDocumentsService } from './documents/documents.service';
 interface RevenueQueryParams {
   range?: 'day' | 'weekly' | 'monthly' | '3month';
@@ -20,10 +21,11 @@ export class InstructorDashboardService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly cloudinary: CloudinaryService,
     private readonly documentsService: InstructorDocumentsService,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   async getOverview(session: UserSession) {
-    const userId = session.user.id;
+    const userId = await this.instructorContext.resolveInstructorId(session);
 
     const [
       totalCourses,
@@ -133,7 +135,7 @@ export class InstructorDashboardService {
   }
 
   async getRevenue(session: UserSession, query: RevenueQueryParams) {
-    const userId = session.user.id;
+    const userId = await this.instructorContext.resolveInstructorId(session);
     const { range, from, to } = query;
 
     let dateFilter: SQL | undefined;
@@ -219,7 +221,7 @@ export class InstructorDashboardService {
   }
 
   async getEnrollmentTrend(session: UserSession, query: RevenueQueryParams) {
-    const userId = session.user.id;
+    const userId = await this.instructorContext.resolveInstructorId(session);
     const { range, from, to } = query;
 
     let dateFilter: SQL | undefined;

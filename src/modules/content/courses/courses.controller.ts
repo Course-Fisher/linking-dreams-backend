@@ -11,12 +11,12 @@ import {
 } from '@nestjs/common';
 import {
   MemberHasPermission,
-  Roles,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
 import { AuthorizationService } from '../common/authorization.service';
+import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { AnnouncementsService } from './announcements/announcements.service';
 import { EnrollmentsService } from '../enrollments/enrollments.service';
@@ -45,10 +45,11 @@ export class CoursesController {
     private readonly wishlistsService: WishlistsService,
     private readonly authorizationService: AuthorizationService,
     private readonly resourcesService: ResourcesService,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   @Post()
-  @Roles(['instructor'])
+  @MemberHasPermission({ permissions: { courses: ['create'] } })
   async create(
     @Body() createCourseDto: CreateCourseDto,
     @Session() session: UserSession,
@@ -72,7 +73,7 @@ export class CoursesController {
         level: query.level,
         sortBy: query.sortBy,
       });
-    if (this.authorizationService.isInstructor(session))
+    if (await this.instructorContext.tryResolveInstructorId(session))
       return this.coursesService.findAllForInstructor(session, {
         search: query.search,
         isPublished: query.isPublished,
@@ -101,14 +102,13 @@ export class CoursesController {
   ) {
     if (this.authorizationService.isAdmin(session))
       return this.coursesService.findOneForAdmin(id);
-    if (this.authorizationService.isInstructor(session))
+    if (await this.instructorContext.tryResolveInstructorId(session))
       return this.coursesService.findOneForInstructor(id, session);
     return this.coursesService.findOneForStudent(id);
   }
 
   @Patch(':id')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
-  @Roles(['admin', 'instructor'])
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateCourseDto: UpdateCourseDto,
@@ -119,7 +119,6 @@ export class CoursesController {
 
   @Delete(':id')
   @MemberHasPermission({ permissions: { courses: ['delete'] } })
-  @Roles(['admin', 'instructor'])
   async remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -129,7 +128,6 @@ export class CoursesController {
 
   @Get(':id/enrollments')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  @Roles(['admin', 'instructor'])
   async findEnrollments(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -150,7 +148,6 @@ export class CoursesController {
 
   @Get(':id/wishlists')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  @Roles(['admin', 'instructor'])
   async findWishlists(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -202,7 +199,6 @@ export class CoursesController {
 
   @Get(':id/students')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  @Roles(['admin', 'instructor'])
   async findStudents(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -230,7 +226,7 @@ export class CoursesController {
         page: query.page ?? 1,
         limit: query.limit,
       });
-    if (this.authorizationService.isInstructor(session))
+    if (await this.instructorContext.tryResolveInstructorId(session))
       return this.resourcesService.findByCourseForInstructor(id, session, {
         page: query.page ?? 1,
         limit: query.limit,
@@ -243,7 +239,6 @@ export class CoursesController {
 
   @Post(':id/resources')
   @MemberHasPermission({ permissions: { courses: ['create'] } })
-  @Roles(['admin', 'instructor'])
   async createResource(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateResourceDto,
@@ -254,7 +249,6 @@ export class CoursesController {
 
   @Patch(':id/resources/reorder')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
-  @Roles(['admin', 'instructor'])
   async reorderResources(
     @Param('id', ParseIntPipe) id: number,
     @Body() reorderDto: ReorderDto,

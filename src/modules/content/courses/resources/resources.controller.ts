@@ -8,7 +8,8 @@ import {
   Patch,
   Session,
 } from '@nestjs/common';
-import { Roles, type UserSession } from '@thallesp/nestjs-better-auth';
+import { MemberHasPermission, type UserSession } from '@thallesp/nestjs-better-auth';
+import { InstructorContextService } from '../../../../common/shared/instructor-context.service';
 
 import { AuthorizationService } from '../../common/authorization.service';
 import { UpdateResourceDto } from './dto/update-resource.dto';
@@ -19,6 +20,7 @@ export class ResourcesController {
   constructor(
     private readonly resourcesService: ResourcesService,
     private readonly authorizationService: AuthorizationService,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   @Get(':id')
@@ -28,13 +30,13 @@ export class ResourcesController {
   ) {
     if (this.authorizationService.isAdmin(session))
       return this.resourcesService.findOneForAdmin(id);
-    if (this.authorizationService.isInstructor(session))
+    if (await this.instructorContext.tryResolveInstructorId(session))
       return this.resourcesService.findOneForInstructor(id, session);
     return this.resourcesService.findOneForStudent(id);
   }
 
   @Patch(':id')
-  @Roles(['admin', 'instructor'])
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateResourceDto,
@@ -44,7 +46,7 @@ export class ResourcesController {
   }
 
   @Delete(':id')
-  @Roles(['admin', 'instructor'])
+  @MemberHasPermission({ permissions: { courses: ['delete'] } })
   async remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,

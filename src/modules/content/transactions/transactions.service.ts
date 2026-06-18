@@ -14,6 +14,7 @@ import { DATABASE_CONNECTION } from '../../../common/database/database-connectio
 import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
 import { AuthorizationService } from '../common/authorization.service';
+import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { VerifyTransactionDto } from './dto/verify-transaction.dto';
 
 type TransactionStatus = 'pending' | 'completed' | 'failed' | 'refunded';
@@ -52,6 +53,7 @@ export class TransactionsService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly authorizationService: AuthorizationService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   private buildTransactionConditions(params: {
@@ -163,6 +165,7 @@ export class TransactionsService {
       studentId,
       courseId,
     });
+    const instructorId = await this.instructorContext.resolveInstructorId(session);
 
     const rows = await this.database
       .select(FULL_TRANSACTION_COLUMNS)
@@ -172,7 +175,7 @@ export class TransactionsService {
         schema.courses,
         eq(schema.transactions.courseId, schema.courses.id),
       )
-      .where(and(where, eq(schema.courses.teacherId, session.user.id)))
+      .where(and(where, eq(schema.courses.teacherId, instructorId)))
       .orderBy(desc(schema.transactions.createdAt))
       .limit(limit + 1)
       .offset(offset);
@@ -247,6 +250,7 @@ export class TransactionsService {
   }
 
   async findOneForInstructor(id: number, session: UserSession) {
+    const instructorId = await this.instructorContext.resolveInstructorId(session);
     const [transaction] = await this.database
       .select(FULL_TRANSACTION_COLUMNS)
       .from(schema.transactions)
@@ -258,7 +262,7 @@ export class TransactionsService {
       .where(
         and(
           eq(schema.transactions.id, id),
-          eq(schema.courses.teacherId, session.user.id),
+          eq(schema.courses.teacherId, instructorId),
         ),
       )
       .limit(1);
@@ -308,10 +312,12 @@ export class TransactionsService {
       throw new BadRequestException('Transaction is not in pending status');
     }
 
-    if (
-      !this.authorizationService.isAdmin(session) &&
-      transaction.course.teacherId !== session.user.id
-    ) {
+    const isAdmin = this.authorizationService.isAdmin(session);
+    const instructorId = isAdmin
+      ? null
+      : await this.instructorContext.tryResolveInstructorId(session);
+
+    if (!isAdmin && transaction.course.teacherId !== instructorId) {
       throw new ForbiddenException(
         'You can only verify transactions for your own courses',
       );

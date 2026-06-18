@@ -1,7 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import {
   MemberHasPermission,
-  Roles,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
@@ -19,7 +18,6 @@ export class StudentsController {
 
   @Get()
   @MemberHasPermission({ permissions: { students: ['read'] } })
-  @Roles(['admin', 'instructor'])
   async findAll(
     @Session() session: UserSession,
     @Query() query: SearchQueryDto,
