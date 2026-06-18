@@ -7,6 +7,7 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
+import { organization } from './organization';
 
 export const instructorProfiles = pgTable('instructor_profiles', {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -14,6 +15,9 @@ export const instructorProfiles = pgTable('instructor_profiles', {
     .notNull()
     .unique()
     .references(() => user.id, { onDelete: 'cascade' }),
+  organizationId: text('organization_id')
+    .unique()
+    .references(() => organization.id),
   bio: text(),
   qualifications: text(),
   expertiseAreas: text('expertise_areas'),
@@ -53,6 +57,10 @@ export const instructorProfilesRelations = relations(
     user: one(user, {
       fields: [instructorProfiles.userId],
       references: [user.id],
+    }),
+    organization: one(organization, {
+      fields: [instructorProfiles.organizationId],
+      references: [organization.id],
     }),
     documents: many(instructorDocuments),
   }),
