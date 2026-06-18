@@ -35,7 +35,7 @@ import { OrganizationModule } from './modules/organization/organization.module';
     CloudinaryModule,
 
     AuthModule.forRootAsync({
-      useFactory: (database: NodePgDatabase, config: ConfigService) => ({
+      useFactory: (database: NodePgDatabase<typeof schema>, config: ConfigService) => ({
         auth: betterAuth({
           database: drizzleAdapter(database, {
             provider: 'pg',
