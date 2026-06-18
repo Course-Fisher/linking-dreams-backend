@@ -89,7 +89,7 @@ export class EnrollmentsController {
   }
 
   @Patch(':id')
-  @Roles(['admin', 'student'])
+  @Roles(['admin', 'user'])
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateEnrollmentDto: UpdateEnrollmentDto,

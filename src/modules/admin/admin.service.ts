@@ -33,7 +33,7 @@ export class AdminService {
       this.database
         .select({ count: count() })
         .from(schema.user)
-        .where(eq(schema.user.role, 'student')),
+        .where(eq(schema.user.role, 'user')),
       this.database.select({ count: count() }).from(schema.enrollments),
       this.database
         .select({

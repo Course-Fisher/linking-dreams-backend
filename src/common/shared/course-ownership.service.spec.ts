@@ -50,28 +50,28 @@ describe('CourseOwnershipService', () => {
   it('throws NotFoundException when the course does not exist', async () => {
     mockCourseRow(undefined);
     await expect(
-      service.validateCourseOwnership(1, makeSession('student')),
+      service.validateCourseOwnership(1, makeSession('user')),
     ).rejects.toThrow(NotFoundException);
   });
 
   it('returns true when the resolved instructor owns the course', async () => {
     mockCourseRow({ teacherId: 'instructor-1' });
     instructorContext.tryResolveInstructorId.mockResolvedValue('instructor-1');
-    const result = await service.validateCourseOwnership(1, makeSession('student'));
+    const result = await service.validateCourseOwnership(1, makeSession('user'));
     expect(result).toBe(true);
   });
 
   it('returns false when the resolved instructor does not own the course', async () => {
     mockCourseRow({ teacherId: 'someone-else' });
     instructorContext.tryResolveInstructorId.mockResolvedValue('instructor-1');
-    const result = await service.validateCourseOwnership(1, makeSession('student'));
+    const result = await service.validateCourseOwnership(1, makeSession('user'));
     expect(result).toBe(false);
   });
 
   it('returns false when the caller has no resolvable instructor context', async () => {
     mockCourseRow({ teacherId: 'instructor-1' });
     instructorContext.tryResolveInstructorId.mockResolvedValue(null);
-    const result = await service.validateCourseOwnership(1, makeSession('student'));
+    const result = await service.validateCourseOwnership(1, makeSession('user'));
     expect(result).toBe(false);
   });
 });

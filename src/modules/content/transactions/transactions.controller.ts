@@ -66,7 +66,7 @@ export class TransactionsController {
   }
 
   @Post(':id/receipt')
-  @Roles(['student'])
+  @Roles(['user'])
   @UseInterceptors(FileInterceptor('file'))
   async uploadReceipt(
     @Param('id', ParseIntPipe) id: number,

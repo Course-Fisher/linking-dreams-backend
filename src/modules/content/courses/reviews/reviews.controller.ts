@@ -66,7 +66,7 @@ export class ReviewsController {
 
   @Patch(':id')
   @MemberHasPermission({ permissions: { reviews: ['update'] } })
-  @Roles(['admin', 'instructor', 'student'])
+  @Roles(['admin', 'instructor', 'user'])
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateReviewDto: UpdateReviewDto,
@@ -77,7 +77,7 @@ export class ReviewsController {
 
   @Delete(':id')
   @MemberHasPermission({ permissions: { reviews: ['delete'] } })
-  @Roles(['admin', 'instructor', 'student'])
+  @Roles(['admin', 'instructor', 'user'])
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,

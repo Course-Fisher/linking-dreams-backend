@@ -32,7 +32,7 @@ export class StudentsService {
 
     const offset = (page - 1) * limit;
 
-    const conditions: SQL[] = [eq(schema.user.role, 'student')];
+    const conditions: SQL[] = [eq(schema.user.role, 'user')];
     if (search) {
       const pattern = `%${search}%`;
       conditions.push(

@@ -12,7 +12,7 @@ export class AuthorizationService {
   }
 
   isStudent(session: UserSession): boolean {
-    return session.user.role === 'student';
+    return session.user.role === 'user';
   }
 
   canAccessAll(session: UserSession): boolean {
