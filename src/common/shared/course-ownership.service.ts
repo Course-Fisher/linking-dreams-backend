@@ -6,6 +6,7 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { DATABASE_CONNECTION } from '../database/database-connection';
 import { schema } from '../database/schema';
 import { AuthorizationService } from '../../modules/content/common/authorization.service';
+import { InstructorContextService } from './instructor-context.service';
 
 @Injectable()
 export class CourseOwnershipService {
@@ -13,6 +14,7 @@ export class CourseOwnershipService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly authorizationService: AuthorizationService,
+    private readonly instructorContext: InstructorContextService,
   ) {}
 
   async validateCourseOwnership(
@@ -28,7 +30,9 @@ export class CourseOwnershipService {
       .limit(1);
 
     if (!course) throw new NotFoundException('Course not found');
-    return course.teacherId === session.user.id;
+
+    const instructorId = await this.instructorContext.tryResolveInstructorId(session);
+    return instructorId !== null && course.teacherId === instructorId;
   }
 
   async validateSectionOwnership(
@@ -43,6 +47,8 @@ export class CourseOwnershipService {
     });
 
     if (!section) throw new NotFoundException('Section not found');
-    return section.course.teacherId === session.user.id;
+
+    const instructorId = await this.instructorContext.tryResolveInstructorId(session);
+    return instructorId !== null && section.course.teacherId === instructorId;
   }
 }
