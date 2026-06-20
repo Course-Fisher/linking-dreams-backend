@@ -77,15 +77,11 @@ import { OrganizationModule } from './modules/organization/organization.module';
             user: {
               create: {
                 before: async (user) => {
-                  const { accountType, ...rest } = user as typeof user & {
-                    accountType?: string;
-                  };
-
-                  if (rest.role || accountType !== 'instructor') {
-                    return { data: rest };
+                  if (user.role || user.accountType !== 'instructor') {
+                    return { data: user };
                   }
 
-                  return { data: { ...rest, role: 'instructor' } };
+                  return { data: { ...user, role: 'instructor' } };
                 },
               },
             },
