@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { eq } from 'drizzle-orm';
-import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 
@@ -13,7 +13,7 @@ import { admin, organization } from 'better-auth/plugins';
 import { tanstackStartCookies } from 'better-auth/tanstack-start';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { ac, ownerRole, memberRole } from './config/auth';
+import { ac, ownerRole, memberRole, instructorOwnerRole } from './config/auth';
 import { DATABASE_CONNECTION } from './common/database/database-connection';
 import { DatabaseModule } from './common/database/database.module';
 import { SharedModule } from './common/shared/shared.module';
@@ -38,7 +38,6 @@ import { OrganizationModule } from './modules/organization/organization.module';
       useFactory: (
         database: NodePgDatabase<typeof schema>,
         config: ConfigService,
-        eventEmitter: EventEmitter2,
       ) => ({
         auth: betterAuth({
           database: drizzleAdapter(database, {
@@ -56,12 +55,25 @@ import { OrganizationModule } from './modules/organization/organization.module';
               },
             },
           },
+          session: {
+            additionalFields: {
+              activeOrganizationKind: {
+                type: 'string',
+                required: false,
+                input: false,
+              },
+            },
+          },
           plugins: [
             admin(),
             tanstackStartCookies(),
             organization({
               ac,
-              roles: { owner: ownerRole, member: memberRole },
+              roles: {
+                owner: ownerRole,
+                member: memberRole,
+                'instructor-owner': instructorOwnerRole,
+              },
               dynamicAccessControl: { enabled: true },
               teams: { enabled: false },
               schema: {
@@ -78,34 +90,48 @@ import { OrganizationModule } from './modules/organization/organization.module';
             }),
           ],
           databaseHooks: {
-            user: {
-              create: {
-                before: async (user) => {
-                  if (user.accountType !== 'instructor') {
-                    return { data: user };
-                  }
-
-                  return { data: { ...user, role: 'instructor' } };
-                },
-                after: async (user) => {
-                  eventEmitter.emit('user.signed_up', {
-                    userId: user.id,
-                    name: user.name,
-                    role: user.role,
-                  });
-                },
-              },
-            },
             session: {
               create: {
                 before: async (session) => {
-                  const firstMembership = await database.query.member.findFirst({
-                    where: eq(schema.member.userId, session.userId),
-                  });
+                  const firstMembership = await database.query.member.findFirst(
+                    {
+                      where: eq(schema.member.userId, session.userId),
+                    },
+                  );
+                  const organization = firstMembership
+                    ? await database.query.organization.findFirst({
+                        where: eq(
+                          schema.organization.id,
+                          firstMembership.organizationId,
+                        ),
+                        columns: { kind: true },
+                      })
+                    : null;
                   return {
                     data: {
                       ...session,
                       activeOrganizationId: firstMembership?.organizationId,
+                      activeOrganizationKind: organization?.kind,
+                    },
+                  };
+                },
+              },
+              update: {
+                before: async (sessionUpdate) => {
+                  const activeOrganizationId =
+                    sessionUpdate.activeOrganizationId as string | undefined;
+                  if (!activeOrganizationId) {
+                    return { data: sessionUpdate };
+                  }
+                  const organization =
+                    await database.query.organization.findFirst({
+                      where: eq(schema.organization.id, activeOrganizationId),
+                      columns: { kind: true },
+                    });
+                  return {
+                    data: {
+                      ...sessionUpdate,
+                      activeOrganizationKind: organization?.kind,
                     },
                   };
                 },
@@ -122,7 +148,7 @@ import { OrganizationModule } from './modules/organization/organization.module';
           },
         }),
       }),
-      inject: [DATABASE_CONNECTION, ConfigService, EventEmitter2],
+      inject: [DATABASE_CONNECTION, ConfigService],
     }),
 
     ScheduleModule.forRoot(),
