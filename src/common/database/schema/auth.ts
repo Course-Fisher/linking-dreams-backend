@@ -37,6 +37,7 @@ export const session = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     impersonatedBy: text('impersonated_by'),
     activeOrganizationId: text('active_organization_id'),
+    activeOrganizationKind: text('active_organization_kind'),
   },
   (table) => [index('session_userId_idx').on(table.userId)],
 );

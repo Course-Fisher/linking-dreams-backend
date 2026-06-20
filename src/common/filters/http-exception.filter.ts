@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { APIError } from 'better-auth';
 import { Response } from 'express';
 
 @Catch()
@@ -27,6 +28,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
           ? exceptionResponse
           : (exceptionResponse as { message: string }).message ||
             exception.message;
+    } else if (exception instanceof APIError) {
+      status = exception.statusCode;
+      message = exception.body?.message ?? exception.message;
     } else if (exception instanceof Error) {
       message = exception.message;
       this.logger.error(exception.message, exception.stack);

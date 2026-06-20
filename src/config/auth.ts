@@ -13,6 +13,8 @@ const statement = {
   students: ['create', 'read', 'update', 'delete'],
   reviews: ['create', 'read', 'update', 'delete'],
   organization: ['read', 'manage'],
+  notifications: ['create', 'update', 'delete'],
+  ac: ['create', 'read', 'update', 'delete'],
 } as const;
 
 export const ac = createAccessControl(statement);
@@ -27,6 +29,18 @@ export const ownerRole = ac.newRole({
   students: ['create', 'read', 'update', 'delete'],
   reviews: ['create', 'read', 'update', 'delete'],
   organization: ['read', 'manage'],
+  notifications: ['create', 'update', 'delete'],
+  ac: ['create', 'read', 'update', 'delete'],
+});
+
+export const instructorOwnerRole = ac.newRole({
+  courses: ['create', 'read', 'update', 'delete'],
+  students: ['read'],
+  transactions: ['read', 'update'],
+  reviews: ['read', 'update', 'delete'],
+  announcements: ['create', 'read', 'update', 'delete'],
+  notifications: ['create', 'update', 'delete'],
+  ac: ['read'],
 });
 
 export const memberRole = ac.newRole({
@@ -39,4 +53,5 @@ export const memberRole = ac.newRole({
   students: ['read'],
   reviews: ['read'],
   organization: ['read'],
+  ac: ['read'],
 });
