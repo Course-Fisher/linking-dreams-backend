@@ -1,4 +1,9 @@
-import { Inject, Injectable, MessageEvent, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  MessageEvent,
+  NotFoundException,
+} from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -23,7 +28,8 @@ interface NotificationsQueryParams {
     | 'enrollment'
     | 'course_published'
     | 'transaction_initiated'
-    | 'transaction_completed';
+    | 'transaction_completed'
+    | 'welcome';
   isRead?: boolean;
   page?: number;
   limit?: number;
@@ -53,11 +59,11 @@ export class NotificationsService {
       map((notification) => ({
         data: notification,
         type: 'notification',
-      }) as MessageEvent),
+      })),
     );
 
     const heartbeat$ = interval(25_000).pipe(
-      map(() => ({ data: '', type: 'heartbeat' }) as MessageEvent),
+      map(() => ({ data: '', type: 'heartbeat' })),
     );
 
     return merge(notifications$, heartbeat$).pipe(
@@ -83,6 +89,19 @@ export class NotificationsService {
     }
 
     return notification;
+  }
+
+  async notifyAdmins(
+    notification: Pick<CreateNotificationDto, 'type' | 'message' | 'relatedId'>,
+  ) {
+    const admins = await this.database.query.user.findMany({
+      where: eq(schema.user.role, 'admin'),
+      columns: { id: true },
+    });
+
+    await Promise.all(
+      admins.map((admin) => this.create({ ...notification, userId: admin.id })),
+    );
   }
 
   async findAllForUser(

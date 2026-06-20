@@ -9,6 +9,7 @@ export enum NotificationType {
   COURSE_PUBLISHED = 'course_published',
   TRANSACTION_INITIATED = 'transaction_initiated',
   TRANSACTION_COMPLETED = 'transaction_completed',
+  WELCOME = 'welcome',
 }
 
 export class NotificationsQueryDto extends PaginationQueryDto {

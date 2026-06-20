@@ -41,6 +41,7 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'course_published',
   'transaction_initiated',
   'transaction_completed',
+  'welcome',
 ]);
 
 export const categories = pgTable('categories', {

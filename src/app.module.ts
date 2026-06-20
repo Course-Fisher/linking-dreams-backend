@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { eq } from 'drizzle-orm';
-import { EventEmitterModule } from '@nestjs/event-emitter';
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 
@@ -35,7 +35,11 @@ import { OrganizationModule } from './modules/organization/organization.module';
     CloudinaryModule,
 
     AuthModule.forRootAsync({
-      useFactory: (database: NodePgDatabase<typeof schema>, config: ConfigService) => ({
+      useFactory: (
+        database: NodePgDatabase<typeof schema>,
+        config: ConfigService,
+        eventEmitter: EventEmitter2,
+      ) => ({
         auth: betterAuth({
           database: drizzleAdapter(database, {
             provider: 'pg',
@@ -77,11 +81,18 @@ import { OrganizationModule } from './modules/organization/organization.module';
             user: {
               create: {
                 before: async (user) => {
-                  if (user.role || user.accountType !== 'instructor') {
+                  if (user.accountType !== 'instructor') {
                     return { data: user };
                   }
 
                   return { data: { ...user, role: 'instructor' } };
+                },
+                after: async (user) => {
+                  eventEmitter.emit('user.signed_up', {
+                    userId: user.id,
+                    name: user.name,
+                    role: user.role,
+                  });
                 },
               },
             },
@@ -111,7 +122,7 @@ import { OrganizationModule } from './modules/organization/organization.module';
           },
         }),
       }),
-      inject: [DATABASE_CONNECTION, ConfigService],
+      inject: [DATABASE_CONNECTION, ConfigService, EventEmitter2],
     }),
 
     ScheduleModule.forRoot(),

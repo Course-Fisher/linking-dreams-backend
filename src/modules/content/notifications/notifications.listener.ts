@@ -6,6 +6,31 @@ import { NotificationsService } from './notifications.service';
 export class NotificationsListener {
   constructor(private readonly notificationsService: NotificationsService) {}
 
+  @OnEvent('user.signed_up')
+  async handleUserSignedUp(payload: {
+    userId: string;
+    name: string;
+    role: string;
+  }) {
+    const messagesByRole: Record<string, string> = {
+      admin: `Welcome, ${payload.name}! Your admin account is ready.`,
+      instructor: `Welcome, ${payload.name}! Complete your instructor onboarding to start creating courses.`,
+      user: `Welcome, ${payload.name}! Glad to have you on Linking Dreams.`,
+    };
+    const message = messagesByRole[payload.role] ?? messagesByRole.user;
+
+    await this.notificationsService.create({
+      userId: payload.userId,
+      type: 'welcome',
+      message,
+    });
+
+    await this.notificationsService.notifyAdmins({
+      type: 'welcome',
+      message: `New ${payload.role} signed up: ${payload.name}`,
+    });
+  }
+
   @OnEvent('instructor.profile.approved')
   async handleInstructorApproved(payload: {
     userId: string;

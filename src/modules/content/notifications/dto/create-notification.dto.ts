@@ -11,7 +11,8 @@ export class CreateNotificationDto {
     | 'enrollment'
     | 'course_published'
     | 'transaction_initiated'
-    | 'transaction_completed';
+    | 'transaction_completed'
+    | 'welcome';
 
   @IsNumber()
   @IsOptional()
