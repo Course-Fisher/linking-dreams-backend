@@ -26,7 +26,7 @@ export class InstructorOnboardingService {
     private readonly eventEmitter: EventEmitter2,
     private readonly cloudinary: CloudinaryService,
     private readonly documentsService: InstructorDocumentsService,
-  ) { }
+  ) {}
 
   private async uploadDocuments(
     profileId: number,
@@ -35,9 +35,13 @@ export class InstructorOnboardingService {
   ) {
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      const result = await this.cloudinary.upload(file, 'instructor-documents', {
-        type: 'authenticated',
-      });
+      const result = await this.cloudinary.upload(
+        file,
+        'instructor-documents',
+        {
+          type: 'authenticated',
+        },
+      );
       await this.documentsService.create(profileId, {
         name: labels[i] || file.originalname,
         url: result.secureUrl,

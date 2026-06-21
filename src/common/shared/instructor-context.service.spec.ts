@@ -39,7 +39,9 @@ describe('InstructorContextService', () => {
 
   it('returns null when the active organization has no linked instructor profile', async () => {
     database.query.instructorProfiles.findFirst.mockResolvedValue(undefined);
-    const result = await service.tryResolveInstructorId(makeSession('org_platform'));
+    const result = await service.tryResolveInstructorId(
+      makeSession('org_platform'),
+    );
     expect(result).toBeNull();
   });
 
@@ -47,7 +49,9 @@ describe('InstructorContextService', () => {
     database.query.instructorProfiles.findFirst.mockResolvedValue({
       userId: 'instructor-1',
     });
-    const result = await service.tryResolveInstructorId(makeSession('org_instructor_1'));
+    const result = await service.tryResolveInstructorId(
+      makeSession('org_instructor_1'),
+    );
     expect(result).toBe('instructor-1');
   });
 
@@ -62,7 +66,9 @@ describe('InstructorContextService', () => {
     database.query.instructorProfiles.findFirst.mockResolvedValue({
       userId: 'instructor-1',
     });
-    const result = await service.resolveInstructorId(makeSession('org_instructor_1'));
+    const result = await service.resolveInstructorId(
+      makeSession('org_instructor_1'),
+    );
     expect(result).toBe('instructor-1');
   });
 });

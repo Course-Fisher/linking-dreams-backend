@@ -8,7 +8,10 @@ import {
   Patch,
   Session,
 } from '@nestjs/common';
-import { MemberHasPermission, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  MemberHasPermission,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 import { InstructorContextService } from '../../../../common/shared/instructor-context.service';
 
 import { AuthorizationService } from '../../common/authorization.service';

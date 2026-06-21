@@ -5,7 +5,15 @@ import { InstructorContextService } from './instructor-context.service';
 
 @Global()
 @Module({
-  providers: [AuthorizationService, CourseOwnershipService, InstructorContextService],
-  exports: [AuthorizationService, CourseOwnershipService, InstructorContextService],
+  providers: [
+    AuthorizationService,
+    CourseOwnershipService,
+    InstructorContextService,
+  ],
+  exports: [
+    AuthorizationService,
+    CourseOwnershipService,
+    InstructorContextService,
+  ],
 })
 export class SharedModule {}

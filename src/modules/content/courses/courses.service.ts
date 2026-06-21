@@ -163,7 +163,8 @@ export class CoursesService {
 
     const offset = (page - 1) * limit;
 
-    const instructorId = await this.instructorContext.resolveInstructorId(session);
+    const instructorId =
+      await this.instructorContext.resolveInstructorId(session);
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.courses.teacherId, instructorId),
@@ -372,7 +373,8 @@ export class CoursesService {
   }
 
   async findOneForInstructor(id: number, session: UserSession) {
-    const instructorId = await this.instructorContext.resolveInstructorId(session);
+    const instructorId =
+      await this.instructorContext.resolveInstructorId(session);
     const course = await this.database.query.courses.findFirst({
       where: and(
         eq(schema.courses.id, id),

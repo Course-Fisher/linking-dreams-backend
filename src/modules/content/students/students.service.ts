@@ -55,7 +55,8 @@ export class StudentsService {
     const { search, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
-    const instructorId = await this.instructorContext.resolveInstructorId(session);
+    const instructorId =
+      await this.instructorContext.resolveInstructorId(session);
 
     const conditions: SQL[] = [eq(schema.courses.teacherId, instructorId)];
     if (search) {
@@ -115,7 +116,8 @@ export class StudentsService {
     const { page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
-    const instructorId = await this.instructorContext.resolveInstructorId(session);
+    const instructorId =
+      await this.instructorContext.resolveInstructorId(session);
 
     const conditions: SQL[] = [
       eq(schema.courses.teacherId, instructorId),

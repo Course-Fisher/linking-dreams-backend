@@ -177,7 +177,8 @@ export class ReviewsService {
       where: eq(schema.courses.id, review.courseId),
       columns: { teacherId: true },
     });
-    const instructorId = await this.instructorContext.tryResolveInstructorId(session);
+    const instructorId =
+      await this.instructorContext.tryResolveInstructorId(session);
     if (!course || instructorId === null || course.teacherId !== instructorId) {
       throw new NotFoundException();
     }
