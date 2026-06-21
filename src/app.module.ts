@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { eq } from 'drizzle-orm';
-import { EventEmitterModule } from '@nestjs/event-emitter';
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 
@@ -38,6 +38,7 @@ import { OrganizationModule } from './modules/organization/organization.module';
       useFactory: (
         database: NodePgDatabase<typeof schema>,
         config: ConfigService,
+        eventEmitter: EventEmitter2,
       ) => ({
         auth: betterAuth({
           database: drizzleAdapter(database, {
@@ -90,6 +91,18 @@ import { OrganizationModule } from './modules/organization/organization.module';
             }),
           ],
           databaseHooks: {
+            user: {
+              create: {
+                after: (user) => {
+                  eventEmitter.emit('user.signed_up', {
+                    userId: user.id,
+                    name: user.name,
+                    role: user.role,
+                  });
+                  return Promise.resolve();
+                },
+              },
+            },
             session: {
               create: {
                 before: async (session) => {
@@ -148,7 +161,7 @@ import { OrganizationModule } from './modules/organization/organization.module';
           },
         }),
       }),
-      inject: [DATABASE_CONNECTION, ConfigService],
+      inject: [DATABASE_CONNECTION, ConfigService, EventEmitter2],
     }),
 
     ScheduleModule.forRoot(),

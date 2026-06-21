@@ -5,8 +5,9 @@ import {
   Injectable,
   OnApplicationBootstrap,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AuthService } from '@thallesp/nestjs-better-auth';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../common/database/database-connection';
@@ -27,7 +28,13 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
     'reviews',
     'organization',
   ],
-  instructor: ['courses', 'students', 'transactions', 'reviews', 'announcements'],
+  instructor: [
+    'courses',
+    'students',
+    'transactions',
+    'reviews',
+    'announcements',
+  ],
 };
 
 interface OrganizationApi {
@@ -77,13 +84,14 @@ interface OrganizationApi {
 export class OrganizationService implements OnApplicationBootstrap {
   constructor(
     private readonly authService: AuthService<{ api: OrganizationApi }>,
+    private readonly configService: ConfigService,
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
   ) {}
 
   async onApplicationBootstrap() {
     const organization = await this.getOrCreatePlatformOrganizationDirect();
-    await this.promoteAdminsWithoutMembershipDirect(organization.id);
+    await this.promoteConfiguredAdminsWithoutMembership(organization.id);
   }
 
   private async getOrCreatePlatformOrganizationDirect() {
@@ -106,13 +114,24 @@ export class OrganizationService implements OnApplicationBootstrap {
     return created;
   }
 
-  private async promoteAdminsWithoutMembershipDirect(organizationId: string) {
+  private async promoteConfiguredAdminsWithoutMembership(
+    organizationId: string,
+  ) {
+    const adminEmails = (this.configService.get<string>('ADMIN_EMAILS') ?? '')
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter((email) => email.length > 0);
+
+    if (adminEmails.length === 0) {
+      return;
+    }
+
     const [members, adminUsers] = await Promise.all([
       this.database.query.member.findMany({
         where: eq(schema.member.organizationId, organizationId),
       }),
       this.database.query.user.findMany({
-        where: eq(schema.user.role, 'admin'),
+        where: inArray(schema.user.email, adminEmails),
       }),
     ]);
 
@@ -132,7 +151,9 @@ export class OrganizationService implements OnApplicationBootstrap {
     }
   }
 
-  private async getActiveOrganization(session: { activeOrganizationId?: string }) {
+  private async getActiveOrganization(session: {
+    activeOrganizationId?: string;
+  }) {
     if (!session.activeOrganizationId) {
       throw new ForbiddenException('No active organization for this session');
     }
@@ -156,7 +177,10 @@ export class OrganizationService implements OnApplicationBootstrap {
     };
   }
 
-  async listMembers(headers: Headers, session: { activeOrganizationId?: string }) {
+  async listMembers(
+    headers: Headers,
+    session: { activeOrganizationId?: string },
+  ) {
     const organization = await this.getActiveOrganization(session);
     return this.authService.api.listMembers({
       headers,
@@ -202,7 +226,10 @@ export class OrganizationService implements OnApplicationBootstrap {
     });
   }
 
-  async listRoles(headers: Headers, session: { activeOrganizationId?: string }) {
+  async listRoles(
+    headers: Headers,
+    session: { activeOrganizationId?: string },
+  ) {
     const organization = await this.getActiveOrganization(session);
     return this.authService.api.listOrgRoles({
       headers,

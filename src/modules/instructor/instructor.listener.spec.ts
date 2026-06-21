@@ -23,7 +23,9 @@ describe('InstructorListener', () => {
       values: jest.fn((values: Record<string, unknown>) => {
         if (table === schema.organization) {
           createdOrganization = values as { id: string; kind?: string };
-          return { returning: jest.fn().mockResolvedValue([createdOrganization]) };
+          return {
+            returning: jest.fn().mockResolvedValue([createdOrganization]),
+          };
         }
         if (table === schema.member) {
           insertedMember = values;
@@ -51,14 +53,14 @@ describe('InstructorListener', () => {
     listener = moduleRef.get(InstructorListener);
   });
 
-  it('creates an organization, an owner member row, and links the profile', async () => {
+  it('creates an organization, an instructor-owner member row, and links the profile', async () => {
     await listener.handleProfileApproved({ userId: 'user-1', profileId: 42 });
 
     expect(createdOrganization).toBeDefined();
     expect(insertedMember).toMatchObject({
       organizationId: createdOrganization?.id,
       userId: 'user-1',
-      role: 'owner',
+      role: 'instructor-owner',
     });
     expect(updatedProfile).toMatchObject({
       organizationId: createdOrganization?.id,

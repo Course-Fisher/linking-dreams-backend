@@ -11,7 +11,6 @@ import {
 } from '@nestjs/common';
 import {
   MemberHasPermission,
-  Roles,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
@@ -31,7 +30,6 @@ export class BannersController {
 
   @Post()
   @MemberHasPermission({ permissions: { banners: ['create'] } })
-  @Roles(['admin'])
   async create(@Body() createBannerDto: CreateBannerDto) {
     return this.bannersService.create(createBannerDto);
   }
@@ -41,7 +39,7 @@ export class BannersController {
     @Query() query: BannersQueryDto,
     @Session() session?: UserSession,
   ) {
-    if (session?.user?.role === 'admin')
+    if (session && this.authorizationService.isAdmin(session))
       return this.bannersService.findAllForAdmin(query);
     return this.bannersService.findAllForUser(query);
   }
@@ -60,7 +58,6 @@ export class BannersController {
 
   @Patch(':id')
   @MemberHasPermission({ permissions: { banners: ['update'] } })
-  @Roles(['admin'])
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateBannerDto: UpdateBannerDto,
@@ -70,7 +67,6 @@ export class BannersController {
 
   @Delete(':id')
   @MemberHasPermission({ permissions: { banners: ['delete'] } })
-  @Roles(['admin'])
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.bannersService.remove(id);
   }

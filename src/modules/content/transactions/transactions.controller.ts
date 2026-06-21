@@ -13,7 +13,6 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   MemberHasPermission,
-  Roles,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
@@ -21,6 +20,7 @@ import {
 import { TransactionsService } from './transactions.service';
 import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
+import { AuthorizationService } from '../common/authorization.service';
 import { TransactionsQueryDto } from './dto/transactions-query.dto';
 
 @Controller('transactions')
@@ -29,12 +29,18 @@ export class TransactionsController {
     private readonly transactionsService: TransactionsService,
     private readonly cloudinary: CloudinaryService,
     private readonly instructorContext: InstructorContextService,
+    private readonly authorizationService: AuthorizationService,
   ) {}
 
   @Get()
   @MemberHasPermission({ permissions: { transactions: ['read'] } })
-  @Roles(['admin'])
-  async findAll(@Query() query: TransactionsQueryDto) {
+  async findAll(
+    @Query() query: TransactionsQueryDto,
+    @Session() session: UserSession,
+  ) {
+    if (!this.authorizationService.isAdmin(session)) {
+      throw new ForbiddenException();
+    }
     return this.transactionsService.findAllForAdmin({
       status: query.status,
       page: query.page ?? 1,
@@ -58,7 +64,7 @@ export class TransactionsController {
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
-    if (session.user.role === 'admin')
+    if (this.authorizationService.isAdmin(session))
       return this.transactionsService.findOneForAdmin(id);
     if (await this.instructorContext.tryResolveInstructorId(session))
       return this.transactionsService.findOneForInstructor(id, session);
@@ -66,7 +72,6 @@ export class TransactionsController {
   }
 
   @Post(':id/receipt')
-  @Roles(['user'])
   @UseInterceptors(FileInterceptor('file'))
   async uploadReceipt(
     @Param('id', ParseIntPipe) id: number,
@@ -104,9 +109,11 @@ export class TransactionsController {
     const transaction = await this.transactionsService.findOneForAdmin(id);
 
     const isStudent = transaction.studentId === session.user.id;
-    const instructorId = await this.instructorContext.tryResolveInstructorId(session);
-    const isInstructor = instructorId !== null && transaction.course.teacherId === instructorId;
-    const isAdmin = session.user.role === 'admin';
+    const instructorId =
+      await this.instructorContext.tryResolveInstructorId(session);
+    const isInstructor =
+      instructorId !== null && transaction.course.teacherId === instructorId;
+    const isAdmin = this.authorizationService.isAdmin(session);
 
     if (!isStudent && !isInstructor && !isAdmin) {
       throw new NotFoundException('Transaction not found');

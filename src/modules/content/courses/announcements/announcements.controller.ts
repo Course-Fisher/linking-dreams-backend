@@ -11,13 +11,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
-import {
-  AuthGuard,
-  MemberHasPermission,
-} from '@thallesp/nestjs-better-auth';
+import { AuthGuard, MemberHasPermission } from '@thallesp/nestjs-better-auth';
 
 import { AnnouncementsService } from './announcements.service';
 import { InstructorContextService } from '../../../../common/shared/instructor-context.service';
+import { AuthorizationService } from '../../common/authorization.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 import { AnnouncementsQueryDto } from './dto/announcements-query.dto';
@@ -28,6 +26,7 @@ export class AnnouncementsController {
   constructor(
     private readonly announcementsService: AnnouncementsService,
     private readonly instructorContext: InstructorContextService,
+    private readonly authorizationService: AuthorizationService,
   ) {}
 
   @Post()
@@ -58,7 +57,7 @@ export class AnnouncementsController {
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
-    if (session.user.role === 'admin')
+    if (this.authorizationService.isAdmin(session))
       return this.announcementsService.findOneForAdmin(id, courseId);
     if (await this.instructorContext.tryResolveInstructorId(session))
       return this.announcementsService.findOneForInstructor(

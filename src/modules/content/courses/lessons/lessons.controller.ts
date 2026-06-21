@@ -9,8 +9,13 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { MemberHasPermission, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  MemberHasPermission,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 import { InstructorContextService } from '../../../../common/shared/instructor-context.service';
+import { AuthorizationService } from '../../common/authorization.service';
 
 import { LessonsService } from './lessons.service';
 import { CreateLessonDto } from './dto/create-lesson.dto';
@@ -23,6 +28,7 @@ export class LessonsController {
   constructor(
     private readonly lessonsService: LessonsService,
     private readonly instructorContext: InstructorContextService,
+    private readonly authorizationService: AuthorizationService,
   ) {}
 
   @Post()
@@ -53,7 +59,7 @@ export class LessonsController {
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
-    if (session.user.role === 'admin')
+    if (this.authorizationService.isAdmin(session))
       return this.lessonsService.findOneForAdmin(id, sectionId);
     if (await this.instructorContext.tryResolveInstructorId(session))
       return this.lessonsService.findOneForInstructor(id, sectionId, session);

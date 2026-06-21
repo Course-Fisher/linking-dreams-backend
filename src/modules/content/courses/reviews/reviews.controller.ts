@@ -9,15 +9,11 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import {
-  MemberHasPermission,
-  Roles,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { ReviewsService } from './reviews.service';
 import { InstructorContextService } from '../../../../common/shared/instructor-context.service';
+import { AuthorizationService } from '../../common/authorization.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
 import { ReviewsQueryDto } from './dto/reviews-query.dto';
@@ -27,6 +23,7 @@ export class ReviewsController {
   constructor(
     private readonly reviewsService: ReviewsService,
     private readonly instructorContext: InstructorContextService,
+    private readonly authorizationService: AuthorizationService,
   ) {}
 
   @Post()
@@ -57,7 +54,7 @@ export class ReviewsController {
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
-    if (session.user.role === 'admin')
+    if (this.authorizationService.isAdmin(session))
       return this.reviewsService.findOneForAdmin(id);
     if (await this.instructorContext.tryResolveInstructorId(session))
       return this.reviewsService.findOneForInstructor(id, session);
@@ -65,8 +62,6 @@ export class ReviewsController {
   }
 
   @Patch(':id')
-  @MemberHasPermission({ permissions: { reviews: ['update'] } })
-  @Roles(['admin', 'instructor', 'user'])
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateReviewDto: UpdateReviewDto,
@@ -76,8 +71,6 @@ export class ReviewsController {
   }
 
   @Delete(':id')
-  @MemberHasPermission({ permissions: { reviews: ['delete'] } })
-  @Roles(['admin', 'instructor', 'user'])
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,

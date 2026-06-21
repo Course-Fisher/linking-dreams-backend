@@ -12,7 +12,12 @@ import {
   Sse,
   UseGuards,
 } from '@nestjs/common';
-import { AuthGuard, Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  MemberHasPermission,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 import { Observable } from 'rxjs';
 
 import { AuthorizationService } from '../common/authorization.service';
@@ -35,7 +40,7 @@ export class NotificationsController {
   }
 
   @Post()
-  @Roles(['admin', 'instructor'])
+  @MemberHasPermission({ permissions: { notifications: ['create'] } })
   async create(@Body() createNotificationDto: CreateNotificationDto) {
     return this.notificationsService.create(createNotificationDto);
   }
@@ -90,7 +95,7 @@ export class NotificationsController {
   }
 
   @Patch(':id')
-  @Roles(['admin', 'instructor'])
+  @MemberHasPermission({ permissions: { notifications: ['update'] } })
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateNotificationDto: UpdateNotificationDto,
@@ -99,7 +104,7 @@ export class NotificationsController {
   }
 
   @Delete(':id')
-  @Roles(['admin', 'instructor'])
+  @MemberHasPermission({ permissions: { notifications: ['delete'] } })
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.notificationsService.remove(id);
   }

@@ -1,18 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
+function getActiveOrganizationKind(session: UserSession): unknown {
+  return (session.session as Record<string, unknown>).activeOrganizationKind;
+}
+
 @Injectable()
 export class AuthorizationService {
   isAdmin(session: UserSession): boolean {
-    return session.user.role === 'admin';
+    return getActiveOrganizationKind(session) === 'platform';
   }
 
   isInstructor(session: UserSession): boolean {
-    return session.user.role === 'instructor';
-  }
-
-  isStudent(session: UserSession): boolean {
-    return session.user.role === 'user';
+    return getActiveOrganizationKind(session) === 'instructor';
   }
 
   canAccessAll(session: UserSession): boolean {

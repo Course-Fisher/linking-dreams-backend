@@ -9,7 +9,11 @@ import {
   ParseIntPipe,
   Query,
 } from '@nestjs/common';
-import { MemberHasPermission, Roles, Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  MemberHasPermission,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 
 import { AuthorizationService } from '../common/authorization.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
@@ -89,7 +93,6 @@ export class EnrollmentsController {
   }
 
   @Patch(':id')
-  @Roles(['admin', 'user'])
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateEnrollmentDto: UpdateEnrollmentDto,
@@ -99,7 +102,7 @@ export class EnrollmentsController {
   }
 
   @Delete(':id')
-  @Roles(['admin'])
+  @MemberHasPermission({ permissions: { students: ['delete'] } })
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.enrollmentsService.remove(id);
   }

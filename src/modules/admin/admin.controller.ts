@@ -6,14 +6,15 @@ import {
   Body,
   ParseIntPipe,
   Query,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
-  Roles,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { AdminService } from './admin.service';
+import { AuthorizationService } from '../content/common/authorization.service';
 import { CoursesQueryDto } from './dto/courses-query.dto';
 import { EnrollmentsQueryDto } from './dto/enrollments-query.dto';
 import { RevenueQueryDto } from './dto/revenue-query.dto';
@@ -26,7 +27,7 @@ import { EnrollmentsService } from '../content/enrollments/enrollments.service';
 import { StudentsService } from '../content/students/students.service';
 
 @Controller('admin/dashboard')
-@Roles(['admin'])
+@MemberHasPermission({ permissions: { organization: ['read'] } })
 export class AdminController {
   constructor(
     private readonly adminService: AdminService,
@@ -76,13 +77,21 @@ export class AdminController {
 }
 
 @Controller('admin/transactions')
-@Roles(['admin'])
 export class AdminTransactionController {
-  constructor(private readonly transactionsService: TransactionsService) {}
+  constructor(
+    private readonly transactionsService: TransactionsService,
+    private readonly authorizationService: AuthorizationService,
+  ) {}
 
   @Get()
   @MemberHasPermission({ permissions: { transactions: ['read'] } })
-  async findAll(@Query() query: TransactionsQueryDto) {
+  async findAll(
+    @Query() query: TransactionsQueryDto,
+    @Session() session: UserSession,
+  ) {
+    if (!this.authorizationService.isAdmin(session)) {
+      throw new ForbiddenException();
+    }
     return this.transactionsService.findAllForAdmin({
       status: query.status,
       page: query.page ?? 1,
@@ -92,7 +101,13 @@ export class AdminTransactionController {
 
   @Get(':id')
   @MemberHasPermission({ permissions: { transactions: ['read'] } })
-  async findOne(@Param('id', ParseIntPipe) id: number) {
+  async findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    if (!this.authorizationService.isAdmin(session)) {
+      throw new ForbiddenException();
+    }
     return this.transactionsService.findOneForAdmin(id);
   }
 
@@ -103,6 +118,9 @@ export class AdminTransactionController {
     @Body() dto: VerifyTransactionDto,
     @Session() session: UserSession,
   ) {
+    if (!this.authorizationService.isAdmin(session)) {
+      throw new ForbiddenException();
+    }
     return this.transactionsService.verify(id, dto, session);
   }
 }

@@ -8,7 +8,7 @@ import {
   Delete,
   ParseIntPipe,
 } from '@nestjs/common';
-import { MemberHasPermission, Roles } from '@thallesp/nestjs-better-auth';
+import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
 
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
@@ -20,7 +20,6 @@ export class CategoriesController {
 
   @Post()
   @MemberHasPermission({ permissions: { categories: ['create'] } })
-  @Roles(['admin'])
   async create(@Body() createCategoryDto: CreateCategoryDto) {
     return this.categoriesService.create(createCategoryDto);
   }
@@ -37,7 +36,6 @@ export class CategoriesController {
 
   @Patch(':id')
   @MemberHasPermission({ permissions: { categories: ['update'] } })
-  @Roles(['admin'])
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateCategoryDto: UpdateCategoryDto,
@@ -47,7 +45,6 @@ export class CategoriesController {
 
   @Delete(':id')
   @MemberHasPermission({ permissions: { categories: ['delete'] } })
-  @Roles(['admin'])
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.categoriesService.remove(id);
   }

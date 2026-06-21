@@ -13,7 +13,6 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import {
   MemberHasPermission,
-  Roles,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
@@ -46,7 +45,7 @@ export class InstructorController {
     private readonly enrollmentsService: EnrollmentsService,
     private readonly studentsService: StudentsService,
     private readonly documentsService: InstructorDocumentsService,
-  ) { }
+  ) {}
 
   @Get('instructor/dashboard/overview')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
@@ -124,7 +123,6 @@ export class InstructorController {
   }
 
   @Post('instructor/onboarding/profile')
-  @Roles(['user', 'instructor'])
   @UseInterceptors(FilesInterceptor('documents', 10))
   async createProfile(
     @Body() dto: CreateProfileDto,
@@ -135,13 +133,11 @@ export class InstructorController {
   }
 
   @Get('instructor/onboarding/profile')
-  @Roles(['user', 'instructor'])
   async getProfile(@Session() session: UserSession) {
     return this.onboardingService.getProfile(session);
   }
 
   @Patch('instructor/onboarding/profile')
-  @Roles(['user', 'instructor'])
   @UseInterceptors(FilesInterceptor('documents', 10))
   async updateProfile(
     @Body() dto: UpdateProfileDto,
@@ -153,21 +149,18 @@ export class InstructorController {
 
   @Get('admin/instructor/onboarding/profiles')
   @MemberHasPermission({ permissions: { instructors: ['read'] } })
-  @Roles(['admin'])
   async getProfilesForAdmin(@Query() query: ProfilesQueryDto) {
     return this.onboardingService.getProfilesForAdmin(query);
   }
 
   @Get('admin/instructor/onboarding/profiles/:id')
   @MemberHasPermission({ permissions: { instructors: ['read'] } })
-  @Roles(['admin'])
   async getProfileById(@Param('id', ParseIntPipe) id: number) {
     return this.onboardingService.getProfileById(id);
   }
 
   @Patch('admin/instructor/onboarding/profiles/:id/review')
   @MemberHasPermission({ permissions: { instructors: ['update'] } })
-  @Roles(['admin'])
   async reviewProfile(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ReviewProfileDto,

@@ -16,11 +16,6 @@ export class InstructorListener {
 
   @OnEvent('instructor.profile.approved')
   async handleProfileApproved(payload: { userId: string; profileId: number }) {
-    await this.database
-      .update(schema.user)
-      .set({ role: 'instructor' })
-      .where(eq(schema.user.id, payload.userId));
-
     const [organization] = await this.database
       .insert(schema.organization)
       .values({
@@ -34,7 +29,7 @@ export class InstructorListener {
       id: randomUUID(),
       organizationId: organization.id,
       userId: payload.userId,
-      role: 'owner',
+      role: 'instructor-owner',
     });
 
     await this.database

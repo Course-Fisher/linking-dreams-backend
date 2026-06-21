@@ -2,6 +2,7 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
   AuthService: class AuthService {},
 }));
 
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { AuthService } from '@thallesp/nestjs-better-auth';
 import { DATABASE_CONNECTION } from '../../common/database/database-connection';
@@ -22,7 +23,13 @@ describe('OrganizationService', () => {
     deleteOrgRole: jest.fn(),
   };
 
-  let createdOrganization: { id: string; slug: string; kind?: string } | undefined;
+  const configService = {
+    get: jest.fn(),
+  };
+
+  let createdOrganization:
+    | { id: string; slug: string; kind?: string }
+    | undefined;
   const insertedMembers: Array<{
     id: string;
     organizationId: string;
@@ -39,7 +46,11 @@ describe('OrganizationService', () => {
     insert: jest.fn((table: unknown) => ({
       values: jest.fn((values: Record<string, unknown>) => {
         if (table === schema.organization) {
-          createdOrganization = values as { id: string; slug: string; kind?: string };
+          createdOrganization = values as {
+            id: string;
+            slug: string;
+            kind?: string;
+          };
           return {
             returning: jest.fn().mockResolvedValue([createdOrganization]),
           };
@@ -63,12 +74,14 @@ describe('OrganizationService', () => {
     jest.clearAllMocks();
     insertedMembers.length = 0;
     createdOrganization = undefined;
+    configService.get.mockReturnValue('');
 
     const moduleRef = await Test.createTestingModule({
       providers: [
         OrganizationService,
         { provide: AuthService, useValue: { api: authApi } },
         { provide: DATABASE_CONNECTION, useValue: database },
+        { provide: ConfigService, useValue: configService },
       ],
     }).compile();
 
@@ -108,9 +121,12 @@ describe('OrganizationService', () => {
     database.query.member.findMany.mockResolvedValue([
       { userId: 'user_already_member' },
     ]);
+    configService.get.mockReturnValue(
+      'member@example.com,new-admin@example.com',
+    );
     database.query.user.findMany.mockResolvedValue([
-      { id: 'user_already_member', role: 'admin' },
-      { id: 'user_new_admin', role: 'admin' },
+      { id: 'user_already_member', email: 'member@example.com' },
+      { id: 'user_new_admin', email: 'new-admin@example.com' },
     ]);
 
     await service.onApplicationBootstrap();

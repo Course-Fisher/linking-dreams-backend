@@ -14,7 +14,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Roles, type UserSession } from '@thallesp/nestjs-better-auth';
+import { type UserSession } from '@thallesp/nestjs-better-auth';
 import { eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Inject } from '@nestjs/common';
@@ -66,7 +66,6 @@ export class InstructorDocumentsController {
   }
 
   @Post()
-  @Roles(['user', 'instructor'])
   @UseInterceptors(FileInterceptor('file'))
   async create(
     @UploadedFile() file: Express.Multer.File,
@@ -146,7 +145,6 @@ export class InstructorDocumentsController {
   }
 
   @Patch(':id')
-  @Roles(['user', 'instructor'])
   @UseInterceptors(FileInterceptor('file'))
   async update(
     @Param('id', ParseIntPipe) id: number,
@@ -179,7 +177,6 @@ export class InstructorDocumentsController {
   }
 
   @Delete(':id')
-  @Roles(['user', 'instructor'])
   async remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
