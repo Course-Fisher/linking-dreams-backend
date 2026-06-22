@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { hashPassword } from 'better-auth/crypto';
 
 export function buildEmail(role: 'instructor' | 'student', index: number): string {
   return `${role}${index}@example.com`;
@@ -36,7 +37,6 @@ export async function buildCredentialAccount(
   userId: string,
   password: string,
 ): Promise<CredentialAccount> {
-  const { hashPassword } = await import('better-auth/crypto');
   const hashed = await hashPassword(password);
   const now = new Date();
   return {

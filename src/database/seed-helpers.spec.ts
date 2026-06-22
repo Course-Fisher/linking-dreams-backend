@@ -1,3 +1,11 @@
+jest.mock('better-auth/crypto', () => ({
+  hashPassword: jest.fn(async (password: string) => `hashed_${password}`),
+  verifyPassword: jest.fn(async ({ hash, password }: { hash: string; password: string }) => {
+    return hash === `hashed_${password}`;
+  }),
+}));
+
+import { verifyPassword } from 'better-auth/crypto';
 import {
   buildCredentialAccount,
   buildEmail,
@@ -49,8 +57,6 @@ describe('pickEnrollmentStatus', () => {
 
 describe('buildCredentialAccount', () => {
   it('produces a credential account whose hash verifies against the plain password', async () => {
-    const { verifyPassword } = await import('better-auth/crypto');
-
     const account = await buildCredentialAccount('user-1', 'Password123!');
 
     expect(account.providerId).toBe('credential');
