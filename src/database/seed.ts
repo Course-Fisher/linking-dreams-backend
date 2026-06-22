@@ -6,7 +6,7 @@ import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 
 import { schema } from '../common/database/schema';
-import { INSTRUCTORS, STUDENTS } from './seed-data';
+import { BANNERS, CATEGORIES, COURSES, CourseSeed, INSTRUCTORS, STUDENTS } from './seed-data';
 import { buildCredentialAccount } from './seed-helpers';
 
 export type Database = NodePgDatabase<typeof schema>;
@@ -152,6 +152,138 @@ async function seedStudents(db: Database): Promise<SeededAccount[]> {
   return created;
 }
 
+async function seedCategories(db: Database): Promise<Map<string, number>> {
+  const categoryIdBySlug = new Map<string, number>();
+
+  for (const category of CATEGORIES) {
+    const [row] = await db
+      .insert(schema.categories)
+      .values({
+        slug: category.slug,
+        title: category.title,
+        description: category.description,
+      })
+      .returning({ id: schema.categories.id });
+    categoryIdBySlug.set(category.slug, row.id);
+  }
+
+  return categoryIdBySlug;
+}
+
+interface SeededCourses {
+  courseIdBySlug: Map<string, number>;
+  courseSeedBySlug: Map<string, CourseSeed>;
+  firstLessonIdByCourseSlug: Map<string, number>;
+}
+
+async function seedCourses(
+  db: Database,
+  categoryIdBySlug: Map<string, number>,
+  instructorIdByEmail: Map<string, string>,
+): Promise<SeededCourses> {
+  const courseIdBySlug = new Map<string, number>();
+  const courseSeedBySlug = new Map<string, CourseSeed>();
+  const firstLessonIdByCourseSlug = new Map<string, number>();
+
+  for (const course of COURSES) {
+    const teacherId = instructorIdByEmail.get(course.instructorEmail);
+    if (!teacherId) {
+      throw new Error(`No seeded instructor found for ${course.instructorEmail}`);
+    }
+    const categoryId = categoryIdBySlug.get(course.categorySlug);
+    if (!categoryId) {
+      throw new Error(`No seeded category found for ${course.categorySlug}`);
+    }
+
+    const [courseRow] = await db
+      .insert(schema.courses)
+      .values({
+        slug: course.slug,
+        title: course.title,
+        description: course.description,
+        isFree: course.isFree,
+        isPublished: true,
+        price: course.price,
+        discountedPrice: course.discountedPrice,
+        categoryId,
+        level: course.level,
+        teacherId,
+      })
+      .returning({ id: schema.courses.id });
+
+    courseIdBySlug.set(course.slug, courseRow.id);
+    courseSeedBySlug.set(course.slug, course);
+
+    let isFirstLessonOfCourse = true;
+
+    for (const [sectionOrder, section] of course.sections.entries()) {
+      const [sectionRow] = await db
+        .insert(schema.sections)
+        .values({
+          courseId: courseRow.id,
+          slug: section.slug,
+          title: section.title,
+          order: sectionOrder,
+          isFree: sectionOrder === 0,
+          isPublished: true,
+        })
+        .returning({ id: schema.sections.id });
+
+      for (const [lessonOrder, lesson] of section.lessons.entries()) {
+        const [lessonRow] = await db
+          .insert(schema.lessons)
+          .values({
+            sectionId: sectionRow.id,
+            slug: lesson.slug,
+            title: lesson.title,
+            type: lesson.type,
+            videoUrl: lesson.videoUrl,
+            videoDuration: lesson.videoDuration,
+            content: lesson.content,
+            order: lessonOrder,
+            isFreePreview: lesson.isFreePreview,
+            isPublished: true,
+          })
+          .returning({ id: schema.lessons.id });
+
+        if (isFirstLessonOfCourse) {
+          firstLessonIdByCourseSlug.set(course.slug, lessonRow.id);
+          isFirstLessonOfCourse = false;
+        }
+      }
+    }
+
+    for (const [resourceOrder, resource] of course.resources.entries()) {
+      await db.insert(schema.courseResources).values({
+        courseId: courseRow.id,
+        title: resource.title,
+        url: resource.url,
+        description: resource.description,
+        order: resourceOrder,
+        isFree: resourceOrder === 0,
+      });
+    }
+
+    for (const announcement of course.announcements) {
+      await db.insert(schema.announcements).values({
+        courseId: courseRow.id,
+        title: announcement.title,
+        content: announcement.content,
+        isPublished: true,
+        publishedAt: new Date(),
+      });
+    }
+  }
+
+  return { courseIdBySlug, courseSeedBySlug, firstLessonIdByCourseSlug };
+}
+
+async function seedBanners(db: Database): Promise<void> {
+  for (const banner of BANNERS) {
+    await db.insert(schema.banners).values(banner);
+  }
+}
+
 async function main(): Promise<void> {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const db = drizzle(pool, { schema });
@@ -163,8 +295,16 @@ async function main(): Promise<void> {
     const instructors = await seedInstructors(db);
     const students = await seedStudents(db);
 
+    const instructorIdByEmail = new Map(
+      instructors.map((instructor) => [instructor.email, instructor.id]),
+    );
+
+    const categoryIdBySlug = await seedCategories(db);
+    const { courseIdBySlug } = await seedCourses(db, categoryIdBySlug, instructorIdByEmail);
+    await seedBanners(db);
+
     console.log(
-      `Seeded ${1 + instructors.length + students.length} users (1 admin, ${instructors.length} instructors, ${students.length} students).`,
+      `Seeded ${1 + instructors.length + students.length} users, ${categoryIdBySlug.size} categories, ${courseIdBySlug.size} courses, ${BANNERS.length} banners.`,
     );
     console.log({ admin, instructors, students });
   } finally {
