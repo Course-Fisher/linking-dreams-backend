@@ -7,13 +7,31 @@ import { Pool } from 'pg';
 
 import { schema } from '../common/database/schema';
 import { BANNERS, CATEGORIES, COURSES, CourseSeed, INSTRUCTORS, STUDENTS } from './seed-data';
-import { buildCredentialAccount } from './seed-helpers';
+import { buildCredentialAccount, computePricePaid, pickEnrollmentStatus } from './seed-helpers';
 
 export type Database = NodePgDatabase<typeof schema>;
 
 const ADMIN_EMAIL = 'linkingdreamsadmin@gmail.com';
 const ADMIN_PASSWORD = 'SuperAdmin@123';
 const SHARED_PASSWORD = 'Password123!';
+
+const ENROLLMENT_PLAN: { studentIndex: number; courseIndices: number[] }[] = [
+  { studentIndex: 0, courseIndices: [0, 1, 2] },
+  { studentIndex: 1, courseIndices: [1, 2, 3] },
+  { studentIndex: 2, courseIndices: [2, 3, 4] },
+  { studentIndex: 3, courseIndices: [0, 4, 5] },
+  { studentIndex: 4, courseIndices: [1, 3, 5] },
+];
+
+const WISHLIST_PLAN: { studentIndex: number; courseIndex: number }[] = [
+  { studentIndex: 0, courseIndex: 5 },
+  { studentIndex: 1, courseIndex: 0 },
+  { studentIndex: 2, courseIndex: 1 },
+  { studentIndex: 3, courseIndex: 2 },
+  { studentIndex: 4, courseIndex: 0 },
+];
+
+const REVIEW_RATINGS = [4, 5, 3, 5, 4];
 
 export interface SeededAccount {
   id: string;
@@ -284,6 +302,117 @@ async function seedBanners(db: Database): Promise<void> {
   }
 }
 
+async function seedEnrollmentsAndRelatedData(
+  db: Database,
+  students: SeededAccount[],
+  courseIdBySlug: Map<string, number>,
+  courseSeedBySlug: Map<string, CourseSeed>,
+  firstLessonIdByCourseSlug: Map<string, number>,
+): Promise<void> {
+  const courseSlugs = COURSES.map((course) => course.slug);
+
+  for (const plan of ENROLLMENT_PLAN) {
+    const student = students[plan.studentIndex];
+
+    for (const [position, courseIndex] of plan.courseIndices.entries()) {
+      const courseSlug = courseSlugs[courseIndex];
+      const courseId = courseIdBySlug.get(courseSlug);
+      const courseSeed = courseSeedBySlug.get(courseSlug);
+      if (!courseId || !courseSeed) {
+        throw new Error(`No seeded course found for index ${courseIndex}`);
+      }
+
+      const status = pickEnrollmentStatus(plan.studentIndex, courseIndex);
+      const pricePaid = computePricePaid(courseSeed);
+
+      await db.insert(schema.enrollments).values({
+        studentId: student.id,
+        courseId,
+        status,
+        pricePaid,
+        completedAt: status === 'completed' ? new Date() : null,
+      });
+
+      const firstLessonId = firstLessonIdByCourseSlug.get(courseSlug);
+      if (firstLessonId) {
+        await db.insert(schema.lessonProgress).values({
+          studentId: student.id,
+          lessonId: firstLessonId,
+          isCompleted: status === 'completed',
+          watchedSeconds: status === 'completed' ? 600 : 300,
+          lastWatchedAt: new Date(),
+          completedAt: status === 'completed' ? new Date() : null,
+        });
+      }
+
+      if (position === 0) {
+        await db.insert(schema.reviews).values({
+          studentId: student.id,
+          courseId,
+          rating: REVIEW_RATINGS[plan.studentIndex],
+          comment: `Really enjoyed "${courseSeed.title}", clear explanations and useful projects.`,
+          isPublished: true,
+        });
+
+        await db.insert(schema.notifications).values({
+          userId: student.id,
+          type: 'review',
+          relatedId: courseId,
+          message: `Thanks for reviewing "${courseSeed.title}"!`,
+        });
+      }
+
+      if (pricePaid !== '0') {
+        await db.insert(schema.transactions).values({
+          studentId: student.id,
+          courseId,
+          amount: pricePaid,
+          status: (plan.studentIndex + courseIndex) % 2 === 0 ? 'completed' : 'pending',
+          remarks: 'Manual bank transfer payment proof.',
+        });
+      }
+
+      await db.insert(schema.notifications).values({
+        userId: student.id,
+        type: 'enrollment',
+        relatedId: courseId,
+        message: `You're enrolled in "${courseSeed.title}".`,
+      });
+    }
+  }
+
+  for (const plan of WISHLIST_PLAN) {
+    const student = students[plan.studentIndex];
+    const courseSlug = courseSlugs[plan.courseIndex];
+    const courseId = courseIdBySlug.get(courseSlug);
+    if (!courseId) {
+      throw new Error(`No seeded course found for index ${plan.courseIndex}`);
+    }
+    await db.insert(schema.wishlists).values({
+      userId: student.id,
+      courseId,
+    });
+  }
+}
+
+async function seedWelcomeNotifications(db: Database, users: SeededAccount[]): Promise<void> {
+  for (const seededUser of users) {
+    await db.insert(schema.notifications).values({
+      userId: seededUser.id,
+      type: 'welcome',
+      message: 'Welcome to Linking Dreams! Start exploring courses to get going.',
+    });
+  }
+}
+
+function printSummary(accounts: SeededAccount[]): void {
+  console.log('\nSeed complete. Seeded accounts:\n');
+  console.table(accounts.map(({ email, password, role }) => ({ email, password, role })));
+  console.log(
+    `\nTo finish wiring up the admin's platform-org membership, set ADMIN_EMAILS=${ADMIN_EMAIL} in backend/.env and restart the server once.\n`,
+  );
+}
+
 async function main(): Promise<void> {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const db = drizzle(pool, { schema });
@@ -300,13 +429,21 @@ async function main(): Promise<void> {
     );
 
     const categoryIdBySlug = await seedCategories(db);
-    const { courseIdBySlug } = await seedCourses(db, categoryIdBySlug, instructorIdByEmail);
+    const { courseIdBySlug, courseSeedBySlug, firstLessonIdByCourseSlug } =
+      await seedCourses(db, categoryIdBySlug, instructorIdByEmail);
     await seedBanners(db);
 
-    console.log(
-      `Seeded ${1 + instructors.length + students.length} users, ${categoryIdBySlug.size} categories, ${courseIdBySlug.size} courses, ${BANNERS.length} banners.`,
+    await seedEnrollmentsAndRelatedData(
+      db,
+      students,
+      courseIdBySlug,
+      courseSeedBySlug,
+      firstLessonIdByCourseSlug,
     );
-    console.log({ admin, instructors, students });
+
+    await seedWelcomeNotifications(db, [admin, ...instructors, ...students]);
+
+    printSummary([admin, ...instructors, ...students]);
   } finally {
     await pool.end();
   }

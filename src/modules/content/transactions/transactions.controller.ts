@@ -33,14 +33,8 @@ export class TransactionsController {
   ) {}
 
   @Get()
-  @MemberHasPermission({ permissions: { transactions: ['read'] } })
-  async findAll(
-    @Query() query: TransactionsQueryDto,
-    @Session() session: UserSession,
-  ) {
-    if (!this.authorizationService.isAdmin(session)) {
-      throw new ForbiddenException();
-    }
+  @MemberHasPermission({ permissions: { organization: ['manage'] } })
+  async findAll(@Query() query: TransactionsQueryDto) {
     return this.transactionsService.findAllForAdmin({
       status: query.status,
       page: query.page ?? 1,

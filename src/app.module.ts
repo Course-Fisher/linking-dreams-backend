@@ -151,7 +151,11 @@ import { OrganizationModule } from './modules/organization/organization.module';
               },
             },
           },
-          trustedOrigins: [config.getOrThrow('ADMIN_URL')],
+          trustedOrigins: config
+            .getOrThrow<string>('ADMIN_URL')
+            .split(',')
+            .map((origin) => origin.trim())
+            .filter(Boolean),
           advanced: {
             defaultCookieAttributes: {
               sameSite: 'none',

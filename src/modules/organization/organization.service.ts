@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  NotFoundException,
   OnApplicationBootstrap,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -191,13 +192,25 @@ export class OrganizationService implements OnApplicationBootstrap {
   async addMember(
     headers: Headers,
     session: { activeOrganizationId?: string },
-    userId: string,
+    email: string,
     role = 'member',
   ) {
-    const organization = await this.getActiveOrganization(session);
+    const [organization, user] = await Promise.all([
+      this.getActiveOrganization(session),
+      this.database.query.user.findFirst({
+        where: eq(schema.user.email, email),
+      }),
+    ]);
+
+    if (!user) {
+      throw new NotFoundException(
+        `No user found with email ${email}. Ask them to sign up first.`,
+      );
+    }
+
     return this.authService.api.addMember({
       headers,
-      body: { organizationId: organization.id, userId, role },
+      body: { organizationId: organization.id, userId: user.id, role },
     });
   }
 

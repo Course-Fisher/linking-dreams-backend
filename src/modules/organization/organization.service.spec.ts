@@ -41,7 +41,7 @@ describe('OrganizationService', () => {
     query: {
       organization: { findFirst: jest.fn() },
       member: { findMany: jest.fn() },
-      user: { findMany: jest.fn() },
+      user: { findMany: jest.fn(), findFirst: jest.fn() },
     },
     insert: jest.fn((table: unknown) => ({
       values: jest.fn((values: Record<string, unknown>) => {
@@ -177,6 +177,48 @@ describe('OrganizationService', () => {
         'reviews',
         'announcements',
       ]);
+    });
+  });
+
+  describe('addMember', () => {
+    it('throws NotFoundException when no user exists with the given email', async () => {
+      database.query.organization.findFirst.mockResolvedValue({
+        id: 'org_1',
+        kind: 'platform',
+      });
+      database.query.user.findFirst = jest.fn().mockResolvedValue(undefined);
+
+      await expect(
+        service.addMember(
+          new Headers(),
+          { activeOrganizationId: 'org_1' },
+          'missing@example.com',
+        ),
+      ).rejects.toThrow('No user found with email missing@example.com');
+    });
+
+    it('calls authService.api.addMember with the resolved userId', async () => {
+      database.query.organization.findFirst.mockResolvedValue({
+        id: 'org_1',
+        kind: 'platform',
+      });
+      database.query.user.findFirst = jest
+        .fn()
+        .mockResolvedValue({ id: 'user_42', email: 'found@example.com' });
+      authApi.addMember.mockResolvedValue({ ok: true });
+
+      const result = await service.addMember(
+        new Headers(),
+        { activeOrganizationId: 'org_1' },
+        'found@example.com',
+        'member',
+      );
+
+      expect(authApi.addMember).toHaveBeenCalledWith({
+        headers: expect.any(Headers),
+        body: { organizationId: 'org_1', userId: 'user_42', role: 'member' },
+      });
+      expect(result).toEqual({ ok: true });
     });
   });
 });

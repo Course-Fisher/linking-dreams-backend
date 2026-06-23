@@ -11,8 +11,13 @@ async function bootstrap() {
     bodyParser: false,
   });
 
+  const allowedOrigins = (process.env.ADMIN_URL ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
   app.enableCors({
-    origin: process.env.ADMIN_URL,
+    origin: allowedOrigins,
     credentials: true,
   });
 

@@ -6,7 +6,6 @@ import {
   Body,
   ParseIntPipe,
   Query,
-  ForbiddenException,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -14,7 +13,6 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { AdminService } from './admin.service';
-import { AuthorizationService } from '../content/common/authorization.service';
 import { CoursesQueryDto } from './dto/courses-query.dto';
 import { EnrollmentsQueryDto } from './dto/enrollments-query.dto';
 import { RevenueQueryDto } from './dto/revenue-query.dto';
@@ -78,20 +76,11 @@ export class AdminController {
 
 @Controller('admin/transactions')
 export class AdminTransactionController {
-  constructor(
-    private readonly transactionsService: TransactionsService,
-    private readonly authorizationService: AuthorizationService,
-  ) {}
+  constructor(private readonly transactionsService: TransactionsService) {}
 
   @Get()
-  @MemberHasPermission({ permissions: { transactions: ['read'] } })
-  async findAll(
-    @Query() query: TransactionsQueryDto,
-    @Session() session: UserSession,
-  ) {
-    if (!this.authorizationService.isAdmin(session)) {
-      throw new ForbiddenException();
-    }
+  @MemberHasPermission({ permissions: { organization: ['manage'] } })
+  async findAll(@Query() query: TransactionsQueryDto) {
     return this.transactionsService.findAllForAdmin({
       status: query.status,
       page: query.page ?? 1,
@@ -100,27 +89,18 @@ export class AdminTransactionController {
   }
 
   @Get(':id')
-  @MemberHasPermission({ permissions: { transactions: ['read'] } })
-  async findOne(
-    @Param('id', ParseIntPipe) id: number,
-    @Session() session: UserSession,
-  ) {
-    if (!this.authorizationService.isAdmin(session)) {
-      throw new ForbiddenException();
-    }
+  @MemberHasPermission({ permissions: { organization: ['manage'] } })
+  async findOne(@Param('id', ParseIntPipe) id: number) {
     return this.transactionsService.findOneForAdmin(id);
   }
 
   @Patch(':id/verify')
-  @MemberHasPermission({ permissions: { transactions: ['update'] } })
+  @MemberHasPermission({ permissions: { organization: ['manage'] } })
   async verify(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: VerifyTransactionDto,
     @Session() session: UserSession,
   ) {
-    if (!this.authorizationService.isAdmin(session)) {
-      throw new ForbiddenException();
-    }
     return this.transactionsService.verify(id, dto, session);
   }
 }

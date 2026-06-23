@@ -3,24 +3,18 @@ import {
   Controller,
   Delete,
   Get,
-  NotFoundException,
   Param,
   Patch,
   Post,
   Req,
 } from '@nestjs/common';
-import { Inject } from '@nestjs/common';
 import {
   MemberHasPermission,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
-import { eq } from 'drizzle-orm';
-import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { Request } from 'express';
-import { DATABASE_CONNECTION } from '../../common/database/database-connection';
-import { schema } from '../../common/database/schema';
 import { AddMemberDto } from './dto/add-member.dto';
 import { UpdateMemberRoleDto } from './dto/update-member-role.dto';
 import { CreateRoleDto } from './dto/create-role.dto';
@@ -29,11 +23,7 @@ import { OrganizationService } from './organization.service';
 
 @Controller('organization')
 export class OrganizationController {
-  constructor(
-    private readonly organizationService: OrganizationService,
-    @Inject(DATABASE_CONNECTION)
-    private readonly database: NodePgDatabase<typeof schema>,
-  ) {}
+  constructor(private readonly organizationService: OrganizationService) {}
 
   @Get('me')
   getCurrentOrganization(@Session() session: UserSession) {
@@ -56,18 +46,10 @@ export class OrganizationController {
     @Session() session: UserSession,
     @Body() dto: AddMemberDto,
   ) {
-    const existing = await this.database.query.user.findFirst({
-      where: eq(schema.user.email, dto.email),
-    });
-    if (!existing) {
-      throw new NotFoundException(
-        `No user found with email ${dto.email}. Ask them to sign up first.`,
-      );
-    }
     return this.organizationService.addMember(
       fromNodeHeaders(request.headers),
       session.session,
-      existing.id,
+      dto.email,
       dto.role,
     );
   }
