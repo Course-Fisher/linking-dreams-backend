@@ -6,7 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
@@ -194,6 +194,36 @@ export class EnrollmentsService {
     return { transaction, status: 'pending', isFree: false };
   }
 
+  private async attachTransactions<
+    T extends { studentId: string; courseId: number },
+  >(rows: T[]) {
+    if (rows.length === 0) return [] as (T & {
+      transaction: typeof schema.transactions.$inferSelect | null;
+    })[];
+
+    const studentIds = [...new Set(rows.map((r) => r.studentId))];
+    const courseIds = [...new Set(rows.map((r) => r.courseId))];
+
+    const transactions = await this.database.query.transactions.findMany({
+      where: and(
+        inArray(schema.transactions.studentId, studentIds),
+        inArray(schema.transactions.courseId, courseIds),
+      ),
+      orderBy: desc(schema.transactions.createdAt),
+    });
+
+    const byPair = new Map<string, (typeof transactions)[number]>();
+    for (const transaction of transactions) {
+      const key = `${transaction.studentId}:${transaction.courseId}`;
+      if (!byPair.has(key)) byPair.set(key, transaction);
+    }
+
+    return rows.map((row) => ({
+      ...row,
+      transaction: byPair.get(`${row.studentId}:${row.courseId}`) ?? null,
+    }));
+  }
+
   async findAllForAdmin(params: EnrollmentsQueryParams) {
     const { studentId, status, courseId, page = 1, limit = 10 } = params;
 
@@ -211,9 +241,12 @@ export class EnrollmentsService {
         pricePaid: true,
         enrolledAt: true,
         completedAt: true,
+        studentId: true,
+        courseId: true,
       },
       with: {
         student: { columns: { id: true, name: true, email: true } },
+        course: { columns: { title: true } },
       },
       where,
       orderBy: desc(schema.enrollments.enrolledAt),
@@ -221,7 +254,8 @@ export class EnrollmentsService {
       offset,
     });
 
-    return paginate(enrollments, limit, page);
+    const page_ = paginate(enrollments, limit, page);
+    return { ...page_, data: await this.attachTransactions(page_.data) };
   }
 
   async findAllForStudent(
@@ -286,10 +320,14 @@ export class EnrollmentsService {
         enrolledAt: schema.enrollments.enrolledAt,
         completedAt: schema.enrollments.completedAt,
         courseId: schema.enrollments.courseId,
+        studentId: schema.enrollments.studentId,
         student: {
           id: schema.user.id,
           name: schema.user.name,
           email: schema.user.email,
+        },
+        course: {
+          title: schema.courses.title,
         },
       })
       .from(schema.enrollments)
@@ -303,7 +341,8 @@ export class EnrollmentsService {
       .limit(limit + 1)
       .offset(offset);
 
-    return paginate(rows, limit, page);
+    const page_ = paginate(rows, limit, page);
+    return { ...page_, data: await this.attachTransactions(page_.data) };
   }
 
   async findOneForStudent(id: number, session: UserSession) {

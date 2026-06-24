@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import {
   MemberHasPermission,
   Session,
@@ -7,7 +7,10 @@ import {
 
 import { StudentsService } from './students.service';
 import { AuthorizationService } from '../common/authorization.service';
-import { SearchQueryDto } from '../../../common/dto/pagination.dto';
+import {
+  PaginationQueryDto,
+  SearchQueryDto,
+} from '../../../common/dto/pagination.dto';
 
 @Controller('students')
 export class StudentsController {
@@ -25,5 +28,21 @@ export class StudentsController {
     if (this.authorizationService.isAdmin(session))
       return this.studentsService.findAllForAdmin(query);
     return this.studentsService.findAllForInstructor(session, query);
+  }
+
+  @Get(':id')
+  @MemberHasPermission({ permissions: { students: ['read'] } })
+  getStudentDetail(@Session() session: UserSession, @Param('id') id: string) {
+    return this.studentsService.getStudentDetail(id, session);
+  }
+
+  @Get(':id/activity')
+  @MemberHasPermission({ permissions: { students: ['read'] } })
+  getStudentActivity(
+    @Session() session: UserSession,
+    @Param('id') id: string,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.studentsService.getStudentActivity(id, session, query);
   }
 }

@@ -67,10 +67,15 @@ export class InstructorOnboardingService {
       );
     }
 
+    const membership = await this.database.query.member.findFirst({
+      where: eq(schema.member.userId, userId),
+    });
+
     const [profile] = await this.database
       .insert(schema.instructorProfiles)
       .values({
         userId,
+        organizationId: membership?.organizationId,
         bio: dto.bio,
         qualifications: dto.qualifications,
         expertiseAreas: dto.expertiseAreas,

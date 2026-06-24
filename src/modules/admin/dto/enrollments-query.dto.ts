@@ -5,6 +5,6 @@ import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 export class EnrollmentsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
-  @IsIn(['active', 'completed', 'cancelled'])
-  status?: 'active' | 'completed' | 'cancelled';
+  @IsIn(['active', 'completed', 'cancelled', 'refunded'])
+  status?: 'active' | 'completed' | 'cancelled' | 'refunded';
 }

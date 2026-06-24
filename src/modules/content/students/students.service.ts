@@ -1,12 +1,24 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { SQL, and, desc, eq, sql } from 'drizzle-orm';
+import {
+  SQL,
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  sql,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
-import { SearchQueryDto } from '../../../common/dto/pagination.dto';
+import {
+  PaginationQueryDto,
+  SearchQueryDto,
+} from '../../../common/dto/pagination.dto';
 import { AuthorizationService } from '../common/authorization.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 
@@ -138,5 +150,362 @@ export class StudentsService {
       .offset(offset);
 
     return paginate(rows, limit, page);
+  }
+
+  async getStudentDetail(studentId: string, session: UserSession) {
+    const teacherId = await this.resolveTeacherScope(session);
+    const student = await this.ensureStudentInScope(studentId, teacherId);
+
+    const courseScope: SQL | undefined = teacherId
+      ? eq(schema.courses.teacherId, teacherId)
+      : undefined;
+
+    const [enrollmentStats, progressStats, reviewStats, courseRows] =
+      await Promise.all([
+        this.database
+          .select({
+            total: count(),
+            active: sql<string>`COUNT(*) FILTER (WHERE ${schema.enrollments.status} = 'active')`,
+            completed: sql<string>`COUNT(*) FILTER (WHERE ${schema.enrollments.status} = 'completed')`,
+            cancelled: sql<string>`COUNT(*) FILTER (WHERE ${schema.enrollments.status} IN ('cancelled', 'refunded'))`,
+            totalSpent: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), 0)`,
+          })
+          .from(schema.enrollments)
+          .innerJoin(
+            schema.courses,
+            eq(schema.enrollments.courseId, schema.courses.id),
+          )
+          .where(and(eq(schema.enrollments.studentId, studentId), courseScope)),
+
+        this.database
+          .select({
+            lessonsCompleted: sql<string>`COUNT(*) FILTER (WHERE ${schema.lessonProgress.isCompleted})`,
+            totalWatchedSeconds: sql<string>`COALESCE(SUM(${schema.lessonProgress.watchedSeconds}), 0)`,
+            lastActiveAt: sql<
+              string | null
+            >`MAX(${schema.lessonProgress.lastWatchedAt})`,
+          })
+          .from(schema.lessonProgress)
+          .innerJoin(
+            schema.lessons,
+            eq(schema.lessonProgress.lessonId, schema.lessons.id),
+          )
+          .innerJoin(
+            schema.sections,
+            eq(schema.lessons.sectionId, schema.sections.id),
+          )
+          .innerJoin(
+            schema.courses,
+            eq(schema.sections.courseId, schema.courses.id),
+          )
+          .where(
+            and(eq(schema.lessonProgress.studentId, studentId), courseScope),
+          ),
+
+        this.database
+          .select({
+            reviewsGiven: count(),
+            averageRating: sql<
+              string | null
+            >`ROUND(AVG(${schema.reviews.rating}), 2)`,
+          })
+          .from(schema.reviews)
+          .innerJoin(
+            schema.courses,
+            eq(schema.reviews.courseId, schema.courses.id),
+          )
+          .where(and(eq(schema.reviews.studentId, studentId), courseScope)),
+
+        this.database
+          .select({
+            courseId: schema.courses.id,
+            courseTitle: schema.courses.title,
+            status: schema.enrollments.status,
+            enrolledAt: schema.enrollments.enrolledAt,
+            completedAt: schema.enrollments.completedAt,
+            pricePaid: schema.enrollments.pricePaid,
+          })
+          .from(schema.enrollments)
+          .innerJoin(
+            schema.courses,
+            eq(schema.enrollments.courseId, schema.courses.id),
+          )
+          .where(and(eq(schema.enrollments.studentId, studentId), courseScope))
+          .orderBy(desc(schema.enrollments.enrolledAt)),
+      ]);
+
+    const courses = await this.buildCourseProgress(studentId, courseRows);
+
+    return {
+      student,
+      analytics: {
+        totalEnrollments: enrollmentStats[0]?.total ?? 0,
+        activeEnrollments: Number(enrollmentStats[0]?.active ?? 0),
+        completedEnrollments: Number(enrollmentStats[0]?.completed ?? 0),
+        cancelledEnrollments: Number(enrollmentStats[0]?.cancelled ?? 0),
+        totalSpent: enrollmentStats[0]?.totalSpent ?? '0',
+        lessonsCompleted: Number(progressStats[0]?.lessonsCompleted ?? 0),
+        totalWatchedSeconds: Number(progressStats[0]?.totalWatchedSeconds ?? 0),
+        reviewsGiven: reviewStats[0]?.reviewsGiven ?? 0,
+        averageRatingGiven: reviewStats[0]?.averageRating
+          ? Number(reviewStats[0].averageRating)
+          : null,
+        lastActiveAt: progressStats[0]?.lastActiveAt ?? null,
+      },
+      courses,
+    };
+  }
+
+  async getStudentActivity(
+    studentId: string,
+    session: UserSession,
+    params: PaginationQueryDto,
+  ) {
+    const teacherId = await this.resolveTeacherScope(session);
+    await this.ensureStudentInScope(studentId, teacherId);
+
+    const limit = params.limit ?? 20;
+    const courseScope: SQL | undefined = teacherId
+      ? eq(schema.courses.teacherId, teacherId)
+      : undefined;
+
+    const [enrollmentEvents, progressEvents, reviewEvents, transactionEvents] =
+      await Promise.all([
+        this.database
+          .select({
+            courseId: schema.courses.id,
+            courseTitle: schema.courses.title,
+            status: schema.enrollments.status,
+            at: schema.enrollments.enrolledAt,
+          })
+          .from(schema.enrollments)
+          .innerJoin(
+            schema.courses,
+            eq(schema.enrollments.courseId, schema.courses.id),
+          )
+          .where(and(eq(schema.enrollments.studentId, studentId), courseScope))
+          .orderBy(desc(schema.enrollments.enrolledAt))
+          .limit(limit),
+
+        this.database
+          .select({
+            courseId: schema.courses.id,
+            courseTitle: schema.courses.title,
+            lessonId: schema.lessons.id,
+            lessonTitle: schema.lessons.title,
+            isCompleted: schema.lessonProgress.isCompleted,
+            watchedSeconds: schema.lessonProgress.watchedSeconds,
+            at: schema.lessonProgress.lastWatchedAt,
+          })
+          .from(schema.lessonProgress)
+          .innerJoin(
+            schema.lessons,
+            eq(schema.lessonProgress.lessonId, schema.lessons.id),
+          )
+          .innerJoin(
+            schema.sections,
+            eq(schema.lessons.sectionId, schema.sections.id),
+          )
+          .innerJoin(
+            schema.courses,
+            eq(schema.sections.courseId, schema.courses.id),
+          )
+          .where(
+            and(
+              eq(schema.lessonProgress.studentId, studentId),
+              isNotNull(schema.lessonProgress.lastWatchedAt),
+              courseScope,
+            ),
+          )
+          .orderBy(desc(schema.lessonProgress.lastWatchedAt))
+          .limit(limit),
+
+        this.database
+          .select({
+            courseId: schema.courses.id,
+            courseTitle: schema.courses.title,
+            rating: schema.reviews.rating,
+            comment: schema.reviews.comment,
+            at: schema.reviews.createdAt,
+          })
+          .from(schema.reviews)
+          .innerJoin(
+            schema.courses,
+            eq(schema.reviews.courseId, schema.courses.id),
+          )
+          .where(and(eq(schema.reviews.studentId, studentId), courseScope))
+          .orderBy(desc(schema.reviews.createdAt))
+          .limit(limit),
+
+        this.database
+          .select({
+            courseId: schema.courses.id,
+            courseTitle: schema.courses.title,
+            amount: schema.transactions.amount,
+            status: schema.transactions.status,
+            at: schema.transactions.createdAt,
+          })
+          .from(schema.transactions)
+          .innerJoin(
+            schema.courses,
+            eq(schema.transactions.courseId, schema.courses.id),
+          )
+          .where(and(eq(schema.transactions.studentId, studentId), courseScope))
+          .orderBy(desc(schema.transactions.createdAt))
+          .limit(limit),
+      ]);
+
+    const activity = [
+      ...enrollmentEvents.map((e) => ({
+        type: 'enrollment' as const,
+        at: e.at,
+        courseId: e.courseId,
+        courseTitle: e.courseTitle,
+        status: e.status,
+      })),
+      ...progressEvents.map((p) => ({
+        type: p.isCompleted ? 'lesson_completed' : 'lesson_watched',
+        at: p.at as Date,
+        courseId: p.courseId,
+        courseTitle: p.courseTitle,
+        lessonId: p.lessonId,
+        lessonTitle: p.lessonTitle,
+        watchedSeconds: p.watchedSeconds,
+      })),
+      ...reviewEvents.map((r) => ({
+        type: 'review' as const,
+        at: r.at,
+        courseId: r.courseId,
+        courseTitle: r.courseTitle,
+        rating: r.rating,
+        comment: r.comment,
+      })),
+      ...transactionEvents.map((t) => ({
+        type: 'transaction' as const,
+        at: t.at,
+        courseId: t.courseId,
+        courseTitle: t.courseTitle,
+        amount: t.amount,
+        status: t.status,
+      })),
+    ]
+      .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+      .slice(0, limit);
+
+    return { data: activity };
+  }
+
+  private async resolveTeacherScope(
+    session: UserSession,
+  ): Promise<string | null> {
+    if (this.authorizationService.isAdmin(session)) return null;
+    return this.instructorContext.resolveInstructorId(session);
+  }
+
+  private async ensureStudentInScope(
+    studentId: string,
+    teacherId: string | null,
+  ) {
+    const [student] = await this.database
+      .select(STUDENT_FIELDS)
+      .from(schema.user)
+      .where(and(eq(schema.user.id, studentId), eq(schema.user.role, 'user')))
+      .limit(1);
+
+    if (!student) throw new NotFoundException('Student not found');
+
+    if (teacherId) {
+      const [enrolled] = await this.database
+        .select({ id: schema.enrollments.id })
+        .from(schema.enrollments)
+        .innerJoin(
+          schema.courses,
+          eq(schema.enrollments.courseId, schema.courses.id),
+        )
+        .where(
+          and(
+            eq(schema.enrollments.studentId, studentId),
+            eq(schema.courses.teacherId, teacherId),
+          ),
+        )
+        .limit(1);
+
+      if (!enrolled) throw new NotFoundException('Student not found');
+    }
+
+    return student;
+  }
+
+  private async buildCourseProgress(
+    studentId: string,
+    courseRows: Array<{
+      courseId: number;
+      courseTitle: string;
+      status: string;
+      enrolledAt: Date;
+      completedAt: Date | null;
+      pricePaid: string | null;
+    }>,
+  ) {
+    if (courseRows.length === 0) return [];
+    const courseIds = courseRows.map((c) => c.courseId);
+
+    const [totals, completed] = await Promise.all([
+      this.database
+        .select({ courseId: schema.sections.courseId, total: count() })
+        .from(schema.lessons)
+        .innerJoin(
+          schema.sections,
+          eq(schema.lessons.sectionId, schema.sections.id),
+        )
+        .where(inArray(schema.sections.courseId, courseIds))
+        .groupBy(schema.sections.courseId),
+      this.database
+        .select({
+          courseId: schema.sections.courseId,
+          done: sql<string>`COUNT(*) FILTER (WHERE ${schema.lessonProgress.isCompleted})`,
+        })
+        .from(schema.lessonProgress)
+        .innerJoin(
+          schema.lessons,
+          eq(schema.lessonProgress.lessonId, schema.lessons.id),
+        )
+        .innerJoin(
+          schema.sections,
+          eq(schema.lessons.sectionId, schema.sections.id),
+        )
+        .where(
+          and(
+            eq(schema.lessonProgress.studentId, studentId),
+            inArray(schema.sections.courseId, courseIds),
+          ),
+        )
+        .groupBy(schema.sections.courseId),
+    ]);
+
+    const totalByCourse = new Map(totals.map((t) => [t.courseId, t.total]));
+    const doneByCourse = new Map(
+      completed.map((c) => [c.courseId, Number(c.done)]),
+    );
+
+    return courseRows.map((c) => {
+      const totalLessons = totalByCourse.get(c.courseId) ?? 0;
+      const lessonsCompleted = doneByCourse.get(c.courseId) ?? 0;
+      const progressPercent =
+        totalLessons > 0
+          ? Math.round((lessonsCompleted / totalLessons) * 100)
+          : 0;
+      return {
+        courseId: c.courseId,
+        courseTitle: c.courseTitle,
+        status: c.status,
+        enrolledAt: c.enrolledAt,
+        completedAt: c.completedAt,
+        pricePaid: c.pricePaid,
+        lessonsCompleted,
+        totalLessons,
+        progressPercent,
+      };
+    });
   }
 }

@@ -11,7 +11,7 @@ async function bootstrap() {
     bodyParser: false,
   });
 
-  const allowedOrigins = (process.env.ADMIN_URL ?? '')
+  const allowedOrigins = (process.env.ADMIN_URLS ?? '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);

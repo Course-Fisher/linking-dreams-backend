@@ -3,6 +3,7 @@ import { InstructorController } from './instructor.controller';
 import { InstructorOnboardingService } from './instructor-onboarding.service';
 import { InstructorDashboardService } from './instructor-dashboard.service';
 import { InstructorListener } from './instructor.listener';
+import { InstructorOrganizationHook } from './instructor-organization.hook';
 import { TransactionsModule } from '../content/transactions/transactions.module';
 import { InstructorDocumentsModule } from './documents/documents.module';
 import { CoursesModule } from '../content/courses/courses.module';
@@ -22,6 +23,7 @@ import { StudentsModule } from '../content/students/students.module';
     InstructorOnboardingService,
     InstructorDashboardService,
     InstructorListener,
+    InstructorOrganizationHook,
   ],
   exports: [InstructorOnboardingService, InstructorDashboardService],
 })

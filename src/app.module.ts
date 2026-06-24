@@ -1,8 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { eq } from 'drizzle-orm';
-import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 
@@ -38,7 +37,6 @@ import { OrganizationModule } from './modules/organization/organization.module';
       useFactory: (
         database: NodePgDatabase<typeof schema>,
         config: ConfigService,
-        eventEmitter: EventEmitter2,
       ) => ({
         auth: betterAuth({
           database: drizzleAdapter(database, {
@@ -90,69 +88,9 @@ import { OrganizationModule } from './modules/organization/organization.module';
               },
             }),
           ],
-          databaseHooks: {
-            user: {
-              create: {
-                after: (user) => {
-                  eventEmitter.emit('user.signed_up', {
-                    userId: user.id,
-                    name: user.name,
-                    role: user.role,
-                  });
-                  return Promise.resolve();
-                },
-              },
-            },
-            session: {
-              create: {
-                before: async (session) => {
-                  const firstMembership = await database.query.member.findFirst(
-                    {
-                      where: eq(schema.member.userId, session.userId),
-                    },
-                  );
-                  const organization = firstMembership
-                    ? await database.query.organization.findFirst({
-                        where: eq(
-                          schema.organization.id,
-                          firstMembership.organizationId,
-                        ),
-                        columns: { kind: true },
-                      })
-                    : null;
-                  return {
-                    data: {
-                      ...session,
-                      activeOrganizationId: firstMembership?.organizationId,
-                      activeOrganizationKind: organization?.kind,
-                    },
-                  };
-                },
-              },
-              update: {
-                before: async (sessionUpdate) => {
-                  const activeOrganizationId =
-                    sessionUpdate.activeOrganizationId as string | undefined;
-                  if (!activeOrganizationId) {
-                    return { data: sessionUpdate };
-                  }
-                  const organization =
-                    await database.query.organization.findFirst({
-                      where: eq(schema.organization.id, activeOrganizationId),
-                      columns: { kind: true },
-                    });
-                  return {
-                    data: {
-                      ...sessionUpdate,
-                      activeOrganizationKind: organization?.kind,
-                    },
-                  };
-                },
-              },
-            },
-          },
+          databaseHooks: {},
           trustedOrigins: config
-            .getOrThrow<string>('ADMIN_URL')
+            .getOrThrow<string>('ADMIN_URLS')
             .split(',')
             .map((origin) => origin.trim())
             .filter(Boolean),
@@ -165,7 +103,7 @@ import { OrganizationModule } from './modules/organization/organization.module';
           },
         }),
       }),
-      inject: [DATABASE_CONNECTION, ConfigService, EventEmitter2],
+      inject: [DATABASE_CONNECTION, ConfigService],
     }),
 
     ScheduleModule.forRoot(),

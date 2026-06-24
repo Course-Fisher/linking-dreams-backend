@@ -15,6 +15,9 @@ const ADMIN_EMAIL = 'linkingdreamsadmin@gmail.com';
 const ADMIN_PASSWORD = 'SuperAdmin@123';
 const SHARED_PASSWORD = 'Password123!';
 
+const PLATFORM_ORG_SLUG = 'platform';
+const PLATFORM_ORG_NAME = 'Platform';
+
 const ENROLLMENT_PLAN: { studentIndex: number; courseIndices: number[] }[] = [
   { studentIndex: 0, courseIndices: [0, 1, 2] },
   { studentIndex: 1, courseIndices: [1, 2, 3] },
@@ -88,6 +91,23 @@ async function seedAdmin(db: Database): Promise<SeededAccount> {
   });
   const account = await buildCredentialAccount(userId, ADMIN_PASSWORD);
   await db.insert(schema.account).values(account);
+
+  const organizationId = randomUUID();
+  await db.insert(schema.organization).values({
+    id: organizationId,
+    name: PLATFORM_ORG_NAME,
+    slug: PLATFORM_ORG_SLUG,
+    kind: 'platform',
+    createdAt: now,
+  });
+  await db.insert(schema.member).values({
+    id: randomUUID(),
+    organizationId,
+    userId,
+    role: 'owner',
+    createdAt: now,
+  });
+
   return { id: userId, email: ADMIN_EMAIL, password: ADMIN_PASSWORD, role: 'admin' };
 }
 
@@ -409,7 +429,7 @@ function printSummary(accounts: SeededAccount[]): void {
   console.log('\nSeed complete. Seeded accounts:\n');
   console.table(accounts.map(({ email, password, role }) => ({ email, password, role })));
   console.log(
-    `\nTo finish wiring up the admin's platform-org membership, set ADMIN_EMAILS=${ADMIN_EMAIL} in backend/.env and restart the server once.\n`,
+    `\nAdmin is a member (owner) of the platform org. Log in as ${ADMIN_EMAIL} to get a session with an active organization.\n`,
   );
 }
 

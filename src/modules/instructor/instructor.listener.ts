@@ -16,12 +16,30 @@ export class InstructorListener {
 
   @OnEvent('instructor.profile.approved')
   async handleProfileApproved(payload: { userId: string; profileId: number }) {
+    const membership = await this.database.query.member.findFirst({
+      where: eq(schema.member.userId, payload.userId),
+    });
+
+    if (membership) {
+      await this.database
+        .update(schema.member)
+        .set({ role: 'instructor-owner' })
+        .where(eq(schema.member.id, membership.id));
+
+      await this.database
+        .update(schema.instructorProfiles)
+        .set({ organizationId: membership.organizationId })
+        .where(eq(schema.instructorProfiles.id, payload.profileId));
+      return;
+    }
+
     const [organization] = await this.database
       .insert(schema.organization)
       .values({
         id: randomUUID(),
         name: `Instructor ${payload.profileId}`,
         slug: `instructor-${payload.profileId}`,
+        kind: 'instructor',
       })
       .returning();
 
