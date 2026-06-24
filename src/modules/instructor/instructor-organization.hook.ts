@@ -106,26 +106,43 @@ export class InstructorOrganizationHook {
     id: string;
     name: string;
   }) {
-    const [createdOrganization] = await this.database
-      .insert(schema.organization)
-      .values({
-        id: randomUUID(),
-        name: `${user.name}'s Organization`,
-        slug: `instructor-${user.id}`,
-        kind: 'instructor',
-      })
-      .returning();
+    const existing = await this.database.query.member.findFirst({
+      where: eq(schema.member.userId, user.id),
+    });
+    if (existing) {
+      return existing;
+    }
 
-    const [membership] = await this.database
-      .insert(schema.member)
-      .values({
-        id: randomUUID(),
-        organizationId: createdOrganization.id,
-        userId: user.id,
-        role: 'member',
-      })
-      .returning();
+    try {
+      const [createdOrganization] = await this.database
+        .insert(schema.organization)
+        .values({
+          id: randomUUID(),
+          name: `${user.name}'s Organization`,
+          slug: `instructor-${user.id}`,
+          kind: 'instructor',
+        })
+        .returning();
 
-    return membership;
+      const [membership] = await this.database
+        .insert(schema.member)
+        .values({
+          id: randomUUID(),
+          organizationId: createdOrganization.id,
+          userId: user.id,
+          role: 'member',
+        })
+        .returning();
+
+      return membership;
+    } catch (error) {
+      const membership = await this.database.query.member.findFirst({
+        where: eq(schema.member.userId, user.id),
+      });
+      if (membership) {
+        return membership;
+      }
+      throw error;
+    }
   }
 }
