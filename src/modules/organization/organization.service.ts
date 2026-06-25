@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '@thallesp/nestjs-better-auth';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../common/database/database-connection';
@@ -37,6 +37,8 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
     'announcements',
   ],
 };
+
+const FULL_ACCESS_ROLES = new Set(['owner', 'admin', 'instructor-owner']);
 
 interface OrganizationApi {
   listMembers: (args: {
@@ -167,14 +169,32 @@ export class OrganizationService implements OnApplicationBootstrap {
     return organization;
   }
 
-  async getCurrentOrganization(session: { activeOrganizationId?: string }) {
+  async getCurrentOrganization(session: {
+    activeOrganizationId?: string;
+    userId?: string;
+  }) {
     const organization = await this.getActiveOrganization(session);
+
+    const membership = session.userId
+      ? await this.database.query.member.findFirst({
+          where: and(
+            eq(schema.member.organizationId, organization.id),
+            eq(schema.member.userId, session.userId),
+          ),
+        })
+      : undefined;
+
+    const hasFullAccess =
+      !!membership && FULL_ACCESS_ROLES.has(membership.role);
+
     return {
       id: organization.id,
       name: organization.name,
       slug: organization.slug,
       kind: organization.kind,
-      resources: ORG_KIND_RESOURCES[organization.kind] ?? [],
+      resources: hasFullAccess
+        ? (ORG_KIND_RESOURCES[organization.kind] ?? [])
+        : [],
     };
   }
 

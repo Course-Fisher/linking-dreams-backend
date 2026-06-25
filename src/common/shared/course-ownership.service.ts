@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { UserSession } from '@thallesp/nestjs-better-auth';
@@ -52,5 +57,17 @@ export class CourseOwnershipService {
     const instructorId =
       await this.instructorContext.tryResolveInstructorId(session);
     return instructorId !== null && section.course.teacherId === instructorId;
+  }
+
+  async assertCourseOwnership(courseId: number, session: UserSession) {
+    if (!(await this.validateCourseOwnership(courseId, session))) {
+      throw new ForbiddenException('You do not own this course');
+    }
+  }
+
+  async assertSectionOwnership(sectionId: number, session: UserSession) {
+    if (!(await this.validateSectionOwnership(sectionId, session))) {
+      throw new ForbiddenException('You do not own this section');
+    }
   }
 }

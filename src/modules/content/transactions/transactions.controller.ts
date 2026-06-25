@@ -11,11 +11,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { TransactionsService } from './transactions.service';
 import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
@@ -31,16 +27,6 @@ export class TransactionsController {
     private readonly instructorContext: InstructorContextService,
     private readonly authorizationService: AuthorizationService,
   ) {}
-
-  @Get()
-  @MemberHasPermission({ permissions: { organization: ['manage'] } })
-  async findAll(@Query() query: TransactionsQueryDto) {
-    return this.transactionsService.findAllForAdmin({
-      status: query.status,
-      page: query.page ?? 1,
-      limit: query.limit,
-    });
-  }
 
   @Get('my')
   async findMyTransactions(
@@ -58,10 +44,6 @@ export class TransactionsController {
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
-    if (this.authorizationService.isAdmin(session))
-      return this.transactionsService.findOneForAdmin(id);
-    if (await this.instructorContext.tryResolveInstructorId(session))
-      return this.transactionsService.findOneForInstructor(id, session);
     return this.transactionsService.findOneForStudent(id, session);
   }
 

@@ -12,19 +12,13 @@ import {
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { ReviewsService } from './reviews.service';
-import { InstructorContextService } from '../../../../common/shared/instructor-context.service';
-import { AuthorizationService } from '../../common/authorization.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
 import { ReviewsQueryDto } from './dto/reviews-query.dto';
 
 @Controller('courses/:courseId/reviews')
 export class ReviewsController {
-  constructor(
-    private readonly reviewsService: ReviewsService,
-    private readonly instructorContext: InstructorContextService,
-    private readonly authorizationService: AuthorizationService,
-  ) {}
+  constructor(private readonly reviewsService: ReviewsService) {}
 
   @Post()
   create(
@@ -50,14 +44,7 @@ export class ReviewsController {
   }
 
   @Get(':id')
-  async findOne(
-    @Param('id', ParseIntPipe) id: number,
-    @Session() session: UserSession,
-  ) {
-    if (this.authorizationService.isAdmin(session))
-      return this.reviewsService.findOneForAdmin(id);
-    if (await this.instructorContext.tryResolveInstructorId(session))
-      return this.reviewsService.findOneForInstructor(id, session);
+  findOne(@Param('id', ParseIntPipe) id: number) {
     return this.reviewsService.findOneForStudent(id);
   }
 

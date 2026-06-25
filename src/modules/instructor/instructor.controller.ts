@@ -29,7 +29,6 @@ import { EnrollmentsQueryDto } from '../admin/dto/enrollments-query.dto';
 import { RevenueQueryDto } from '../admin/dto/revenue-query.dto';
 import { SearchQueryDto } from '../../common/dto/pagination.dto';
 import { TransactionsQueryDto } from '../content/transactions/dto/transactions-query.dto';
-import { VerifyTransactionDto } from '../content/transactions/dto/verify-transaction.dto';
 import { TransactionsService } from '../content/transactions/transactions.service';
 import { CoursesService } from '../content/courses/courses.service';
 import { EnrollmentsService } from '../content/enrollments/enrollments.service';
@@ -110,16 +109,6 @@ export class InstructorController {
   @Get('instructor/dashboard/documents')
   async getDocuments(@Session() session: UserSession) {
     return this.dashboardService.getDocuments(session);
-  }
-
-  @Patch('instructor/transactions/:id/verify')
-  @MemberHasPermission({ permissions: { transactions: ['update'] } })
-  async verifyTransaction(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: VerifyTransactionDto,
-    @Session() session: UserSession,
-  ) {
-    return this.transactionsService.verify(id, dto, session);
   }
 
   @Post('instructor/onboarding/profile')

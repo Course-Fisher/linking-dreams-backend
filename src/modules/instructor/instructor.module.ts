@@ -9,6 +9,11 @@ import { InstructorDocumentsModule } from './documents/documents.module';
 import { CoursesModule } from '../content/courses/courses.module';
 import { EnrollmentsModule } from '../content/enrollments/enrollments.module';
 import { StudentsModule } from '../content/students/students.module';
+import { InstructorCoursesModule } from './courses/instructor-courses.module';
+import { InstructorStudentsModule } from './students/instructor-students.module';
+import { InstructorEnrollmentsModule } from './enrollments/instructor-enrollments.module';
+import { InstructorTransactionsModule } from './transactions/instructor-transactions.module';
+import { InstructorBannersModule } from './banners/instructor-banners.module';
 
 @Module({
   imports: [
@@ -17,6 +22,11 @@ import { StudentsModule } from '../content/students/students.module';
     CoursesModule,
     EnrollmentsModule,
     StudentsModule,
+    InstructorCoursesModule,
+    InstructorStudentsModule,
+    InstructorEnrollmentsModule,
+    InstructorTransactionsModule,
+    InstructorBannersModule,
   ],
   controllers: [InstructorController],
   providers: [

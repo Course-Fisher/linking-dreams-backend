@@ -1,73 +1,19 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Patch,
-  Param,
-  Delete,
-  ParseIntPipe,
-  Query,
-} from '@nestjs/common';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 
-import { AuthorizationService } from '../common/authorization.service';
 import { BannersService } from './banners.service';
-import { CreateBannerDto } from './dto/create-banner.dto';
-import { UpdateBannerDto } from './dto/update-banner.dto';
 import { BannersQueryDto } from './dto/banners-query.dto';
 
 @Controller('banners')
 export class BannersController {
-  constructor(
-    private readonly bannersService: BannersService,
-    private readonly authorizationService: AuthorizationService,
-  ) {}
-
-  @Post()
-  @MemberHasPermission({ permissions: { banners: ['create'] } })
-  async create(@Body() createBannerDto: CreateBannerDto) {
-    return this.bannersService.create(createBannerDto);
-  }
+  constructor(private readonly bannersService: BannersService) {}
 
   @Get()
-  async findAll(
-    @Query() query: BannersQueryDto,
-    @Session() session?: UserSession,
-  ) {
-    if (session && this.authorizationService.isAdmin(session))
-      return this.bannersService.findAllForAdmin(query);
+  async findAll(@Query() query: BannersQueryDto) {
     return this.bannersService.findAllForUser(query);
   }
 
   @Get(':id')
-  async findOne(
-    @Param('id', ParseIntPipe) id: number,
-    @Session() session: UserSession,
-  ) {
-    if (this.authorizationService.isAdmin(session))
-      return this.bannersService.findOneForAdmin(id);
-    if (this.authorizationService.isInstructor(session))
-      return this.bannersService.findOneForInstructor(id);
+  async findOne(@Param('id', ParseIntPipe) id: number) {
     return this.bannersService.findOneForStudent(id);
-  }
-
-  @Patch(':id')
-  @MemberHasPermission({ permissions: { banners: ['update'] } })
-  async update(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() updateBannerDto: UpdateBannerDto,
-  ) {
-    return this.bannersService.update(id, updateBannerDto);
-  }
-
-  @Delete(':id')
-  @MemberHasPermission({ permissions: { banners: ['delete'] } })
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    return this.bannersService.remove(id);
   }
 }

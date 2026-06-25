@@ -1,24 +1,11 @@
-import {
-  Controller,
-  Get,
-  Patch,
-  Param,
-  Body,
-  ParseIntPipe,
-  Query,
-} from '@nestjs/common';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Controller, Get, Query } from '@nestjs/common';
+import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
 import { AdminService } from './admin.service';
 import { CoursesQueryDto } from './dto/courses-query.dto';
 import { EnrollmentsQueryDto } from './dto/enrollments-query.dto';
 import { RevenueQueryDto } from './dto/revenue-query.dto';
 import { SearchQueryDto } from '../../common/dto/pagination.dto';
 import { TransactionsQueryDto } from '../content/transactions/dto/transactions-query.dto';
-import { VerifyTransactionDto } from '../content/transactions/dto/verify-transaction.dto';
 import { TransactionsService } from '../content/transactions/transactions.service';
 import { CoursesService } from '../content/courses/courses.service';
 import { EnrollmentsService } from '../content/enrollments/enrollments.service';
@@ -71,36 +58,5 @@ export class AdminController {
       from: query.from,
       to: query.to,
     });
-  }
-}
-
-@Controller('admin/transactions')
-export class AdminTransactionController {
-  constructor(private readonly transactionsService: TransactionsService) {}
-
-  @Get()
-  @MemberHasPermission({ permissions: { organization: ['manage'] } })
-  async findAll(@Query() query: TransactionsQueryDto) {
-    return this.transactionsService.findAllForAdmin({
-      status: query.status,
-      page: query.page ?? 1,
-      limit: query.limit,
-    });
-  }
-
-  @Get(':id')
-  @MemberHasPermission({ permissions: { organization: ['manage'] } })
-  async findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.transactionsService.findOneForAdmin(id);
-  }
-
-  @Patch(':id/verify')
-  @MemberHasPermission({ permissions: { organization: ['manage'] } })
-  async verify(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: VerifyTransactionDto,
-    @Session() session: UserSession,
-  ) {
-    return this.transactionsService.verify(id, dto, session);
   }
 }
