@@ -1,9 +1,9 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
-import { AdminService } from './admin.service';
-import { CoursesQueryDto } from './dto/courses-query.dto';
-import { EnrollmentsQueryDto } from './dto/enrollments-query.dto';
-import { RevenueQueryDto } from './dto/revenue-query.dto';
+import { AdminService } from '../content/admin-analytics/admin.service';
+import { CoursesQueryDto } from '../content/courses/dto/courses-query.dto';
+import { EnrollmentsQueryDto } from '../content/enrollments/dto/enrollments-query.dto';
+import { RevenueQueryDto } from '../../common/dto/revenue-query.dto';
 import { SearchQueryDto } from '../../common/dto/pagination.dto';
 import { TransactionsQueryDto } from '../content/transactions/dto/transactions-query.dto';
 import { TransactionsService } from '../content/transactions/transactions.service';

@@ -19,7 +19,7 @@ import {
   PaginationQueryDto,
   SearchQueryDto,
 } from '../../../common/dto/pagination.dto';
-import { AuthorizationService } from '../common/authorization.service';
+import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 
 const STUDENT_FIELDS = {

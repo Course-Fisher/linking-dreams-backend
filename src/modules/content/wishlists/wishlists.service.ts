@@ -12,7 +12,7 @@ import { DATABASE_CONNECTION } from '../../../common/database/database-connectio
 import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
 import { Page } from '../../../common/dto/cursor-page.dto';
-import { AuthorizationService } from '../common/authorization.service';
+import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 
 interface WishlistsQueryParams {

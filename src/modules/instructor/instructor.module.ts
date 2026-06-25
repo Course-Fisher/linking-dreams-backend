@@ -1,40 +1,67 @@
 import { Module } from '@nestjs/common';
-import { InstructorController } from './instructor.controller';
-import { InstructorOnboardingService } from './instructor-onboarding.service';
-import { InstructorDashboardService } from './instructor-dashboard.service';
-import { InstructorListener } from './instructor.listener';
-import { InstructorOrganizationHook } from './instructor-organization.hook';
-import { TransactionsModule } from '../content/transactions/transactions.module';
-import { InstructorDocumentsModule } from './documents/documents.module';
+
+import { AnnouncementsModule } from '../content/courses/announcements/announcements.module';
+import { BannersModule } from '../content/banners/banners.module';
 import { CoursesModule } from '../content/courses/courses.module';
 import { EnrollmentsModule } from '../content/enrollments/enrollments.module';
+import { LessonsModule } from '../content/courses/lessons/lessons.module';
+import { ResourcesModule } from '../content/courses/resources/resources.module';
+import { ReviewsModule } from '../content/courses/reviews/reviews.module';
+import { SectionsModule } from '../content/courses/sections/sections.module';
 import { StudentsModule } from '../content/students/students.module';
-import { InstructorCoursesModule } from './courses/instructor-courses.module';
-import { InstructorStudentsModule } from './students/instructor-students.module';
-import { InstructorEnrollmentsModule } from './enrollments/instructor-enrollments.module';
-import { InstructorTransactionsModule } from './transactions/instructor-transactions.module';
-import { InstructorBannersModule } from './banners/instructor-banners.module';
+import { TransactionsModule } from '../content/transactions/transactions.module';
+import { WishlistsModule } from '../content/wishlists/wishlists.module';
+import { DocumentsModule } from '../content/documents/documents.module';
+import { InstructorProfilesModule } from '../content/instructor-profiles/instructor-profiles.module';
+import { InstructorAnalyticsModule } from '../content/instructor-analytics/instructor-analytics.module';
+
+import { InstructorController } from './instructor.controller';
+import { InstructorBannersController } from './instructor-banners.controller';
+import { InstructorCoursesController } from './instructor-courses.controller';
+import { InstructorSectionsController } from './instructor-sections.controller';
+import { InstructorLessonsController } from './instructor-lessons.controller';
+import { InstructorAnnouncementsController } from './instructor-announcements.controller';
+import { InstructorReviewsController } from './instructor-reviews.controller';
+import { InstructorResourcesController } from './instructor-resources.controller';
+import { InstructorEnrollmentsController } from './instructor-enrollments.controller';
+import { InstructorStudentsController } from './instructor-students.controller';
+import { InstructorTransactionsController } from './instructor-transactions.controller';
+import { InstructorDocumentsController } from './instructor-documents.controller';
+import { InstructorListener } from './instructor.listener';
+import { InstructorOrganizationHook } from './instructor-organization.hook';
 
 @Module({
   imports: [
-    TransactionsModule,
-    InstructorDocumentsModule,
+    BannersModule,
     CoursesModule,
+    SectionsModule,
+    LessonsModule,
+    AnnouncementsModule,
+    ReviewsModule,
+    ResourcesModule,
     EnrollmentsModule,
     StudentsModule,
-    InstructorCoursesModule,
-    InstructorStudentsModule,
-    InstructorEnrollmentsModule,
-    InstructorTransactionsModule,
-    InstructorBannersModule,
+    TransactionsModule,
+    WishlistsModule,
+    DocumentsModule,
+    InstructorProfilesModule,
+    InstructorAnalyticsModule,
   ],
-  controllers: [InstructorController],
-  providers: [
-    InstructorOnboardingService,
-    InstructorDashboardService,
-    InstructorListener,
-    InstructorOrganizationHook,
+  controllers: [
+    InstructorController,
+    InstructorBannersController,
+    InstructorCoursesController,
+    InstructorSectionsController,
+    InstructorLessonsController,
+    InstructorAnnouncementsController,
+    InstructorReviewsController,
+    InstructorResourcesController,
+    InstructorEnrollmentsController,
+    InstructorStudentsController,
+    InstructorTransactionsController,
+    InstructorDocumentsController,
   ],
-  exports: [InstructorOnboardingService, InstructorDashboardService],
+  providers: [InstructorListener, InstructorOrganizationHook],
+  exports: [],
 })
 export class InstructorModule {}

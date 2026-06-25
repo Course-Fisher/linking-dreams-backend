@@ -17,7 +17,7 @@ import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { TransactionsService } from './transactions.service';
 import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
-import { AuthorizationService } from '../common/authorization.service';
+import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { TransactionsQueryDto } from './dto/transactions-query.dto';
 
 @Controller('transactions')

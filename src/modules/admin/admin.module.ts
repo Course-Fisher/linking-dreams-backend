@@ -1,30 +1,63 @@
 import { Module } from '@nestjs/common';
-import { AdminController } from './admin.controller';
-import { AdminService } from './admin.service';
-import { TransactionsModule } from '../content/transactions/transactions.module';
+
+import { AnnouncementsModule } from '../content/courses/announcements/announcements.module';
+import { BannersModule } from '../content/banners/banners.module';
 import { CoursesModule } from '../content/courses/courses.module';
 import { EnrollmentsModule } from '../content/enrollments/enrollments.module';
+import { LessonsModule } from '../content/courses/lessons/lessons.module';
+import { ResourcesModule } from '../content/courses/resources/resources.module';
+import { ReviewsModule } from '../content/courses/reviews/reviews.module';
+import { SectionsModule } from '../content/courses/sections/sections.module';
 import { StudentsModule } from '../content/students/students.module';
-import { AdminCoursesModule } from './courses/admin-courses.module';
-import { AdminStudentsModule } from './students/admin-students.module';
-import { AdminEnrollmentsModule } from './enrollments/admin-enrollments.module';
-import { AdminTransactionsModule } from './transactions/admin-transactions.module';
-import { AdminBannersModule } from './banners/admin-banners.module';
+import { TransactionsModule } from '../content/transactions/transactions.module';
+import { WishlistsModule } from '../content/wishlists/wishlists.module';
+import { AdminAnalyticsModule } from '../content/admin-analytics/admin-analytics.module';
+import { InstructorProfilesModule } from '../content/instructor-profiles/instructor-profiles.module';
+
+import { AdminController } from './admin.controller';
+import { AdminBannersController } from './admin-banners.controller';
+import { AdminEnrollmentsController } from './admin-enrollments.controller';
+import { AdminStudentsController } from './admin-students.controller';
+import { AdminTransactionsController } from './admin-transactions.controller';
+import { AdminInstructorController } from './admin-instructor.controller';
+import { AdminCoursesController } from './admin-courses.controller';
+import { AdminSectionsController } from './admin-sections.controller';
+import { AdminLessonsController } from './admin-lessons.controller';
+import { AdminAnnouncementsController } from './admin-announcements.controller';
+import { AdminReviewsController } from './admin-reviews.controller';
+import { AdminResourcesController } from './admin-resources.controller';
 
 @Module({
   imports: [
-    TransactionsModule,
+    BannersModule,
     CoursesModule,
+    SectionsModule,
+    LessonsModule,
+    AnnouncementsModule,
+    ReviewsModule,
+    ResourcesModule,
     EnrollmentsModule,
     StudentsModule,
-    AdminCoursesModule,
-    AdminStudentsModule,
-    AdminEnrollmentsModule,
-    AdminTransactionsModule,
-    AdminBannersModule,
+    TransactionsModule,
+    WishlistsModule,
+    AdminAnalyticsModule,
+    InstructorProfilesModule,
   ],
-  controllers: [AdminController],
-  providers: [AdminService],
-  exports: [AdminService],
+  controllers: [
+    AdminController,
+    AdminBannersController,
+    AdminEnrollmentsController,
+    AdminStudentsController,
+    AdminTransactionsController,
+    AdminInstructorController,
+    AdminCoursesController,
+    AdminSectionsController,
+    AdminLessonsController,
+    AdminAnnouncementsController,
+    AdminReviewsController,
+    AdminResourcesController,
+  ],
+  providers: [],
+  exports: [],
 })
 export class AdminModule {}

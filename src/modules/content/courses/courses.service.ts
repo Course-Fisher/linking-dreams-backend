@@ -13,7 +13,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
-import { AuthorizationService } from '../common/authorization.service';
+import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';

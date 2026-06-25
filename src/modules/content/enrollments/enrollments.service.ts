@@ -12,7 +12,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
-import { AuthorizationService } from '../common/authorization.service';
+import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { TransactionsService } from '../transactions/transactions.service';

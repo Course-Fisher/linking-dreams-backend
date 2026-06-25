@@ -11,6 +11,10 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { StudentsModule } from './students/students.module';
 import { CategoriesModule } from './categories/categories.module';
 import { BannersModule } from './banners/banners.module';
+import { DocumentsModule } from './documents/documents.module';
+import { InstructorProfilesModule } from './instructor-profiles/instructor-profiles.module';
+import { InstructorAnalyticsModule } from './instructor-analytics/instructor-analytics.module';
+import { AdminAnalyticsModule } from './admin-analytics/admin-analytics.module';
 
 @Module({
   imports: [
@@ -26,6 +30,10 @@ import { BannersModule } from './banners/banners.module';
     NotificationsModule,
     StudentsModule,
     BannersModule,
+    DocumentsModule,
+    InstructorProfilesModule,
+    InstructorAnalyticsModule,
+    AdminAnalyticsModule,
   ],
 })
 export class ContentModule {}

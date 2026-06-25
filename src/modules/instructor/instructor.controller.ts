@@ -4,8 +4,6 @@ import {
   Post,
   Patch,
   Body,
-  Param,
-  ParseIntPipe,
   Query,
   UploadedFiles,
   UseInterceptors,
@@ -17,16 +15,14 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { InstructorOnboardingService } from './instructor-onboarding.service';
-import { InstructorDashboardService } from './instructor-dashboard.service';
-import { InstructorDocumentsService } from './documents/documents.service';
-import { CreateProfileDto } from './dto/create-profile.dto';
-import { UpdateProfileDto } from './dto/update-profile.dto';
-import { ReviewProfileDto } from './dto/review-profile.dto';
-import { ProfilesQueryDto } from './dto/profiles-query.dto';
-import { CoursesQueryDto } from '../admin/dto/courses-query.dto';
-import { EnrollmentsQueryDto } from '../admin/dto/enrollments-query.dto';
-import { RevenueQueryDto } from '../admin/dto/revenue-query.dto';
+import { InstructorOnboardingService } from '../content/instructor-profiles/instructor-onboarding.service';
+import { InstructorDashboardService } from '../content/instructor-analytics/instructor-dashboard.service';
+import { InstructorDocumentsService } from '../content/documents/documents.service';
+import { CreateProfileDto } from '../content/instructor-profiles/dto/create-profile.dto';
+import { UpdateProfileDto } from '../content/instructor-profiles/dto/update-profile.dto';
+import { CoursesQueryDto } from '../content/courses/dto/courses-query.dto';
+import { EnrollmentsQueryDto } from '../content/enrollments/dto/enrollments-query.dto';
+import { RevenueQueryDto } from '../../common/dto/revenue-query.dto';
 import { SearchQueryDto } from '../../common/dto/pagination.dto';
 import { TransactionsQueryDto } from '../content/transactions/dto/transactions-query.dto';
 import { TransactionsService } from '../content/transactions/transactions.service';
@@ -48,72 +44,54 @@ export class InstructorController {
 
   @Get('instructor/dashboard/overview')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  async getOverview(@Session() session: UserSession) {
+  getOverview(@Session() session: UserSession) {
     return this.dashboardService.getOverview(session);
   }
 
   @Get('instructor/dashboard/courses')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  async getCourses(
-    @Session() session: UserSession,
-    @Query() query: CoursesQueryDto,
-  ) {
+  getCourses(@Session() session: UserSession, @Query() query: CoursesQueryDto) {
     return this.coursesService.findAllForInstructor(session, query);
   }
 
   @Get('instructor/dashboard/students')
   @MemberHasPermission({ permissions: { students: ['read'] } })
-  async getStudents(
-    @Session() session: UserSession,
-    @Query() query: SearchQueryDto,
-  ) {
+  getStudents(@Session() session: UserSession, @Query() query: SearchQueryDto) {
     return this.studentsService.findAllForInstructor(session, query);
   }
 
   @Get('instructor/dashboard/enrollments')
   @MemberHasPermission({ permissions: { students: ['read'] } })
-  async getEnrollments(
-    @Session() session: UserSession,
-    @Query() query: EnrollmentsQueryDto,
-  ) {
+  getEnrollments(@Session() session: UserSession, @Query() query: EnrollmentsQueryDto) {
     return this.enrollmentsService.findAllForInstructor(session, query);
   }
 
   @Get('instructor/dashboard/transactions')
   @MemberHasPermission({ permissions: { transactions: ['read'] } })
-  async getTransactions(
-    @Session() session: UserSession,
-    @Query() query: TransactionsQueryDto,
-  ) {
+  getTransactions(@Session() session: UserSession, @Query() query: TransactionsQueryDto) {
     return this.transactionsService.findAllForInstructor(session, query);
   }
 
   @Get('instructor/dashboard/revenue')
   @MemberHasPermission({ permissions: { transactions: ['read'] } })
-  async getRevenue(
-    @Session() session: UserSession,
-    @Query() query: RevenueQueryDto,
-  ) {
+  getRevenue(@Session() session: UserSession, @Query() query: RevenueQueryDto) {
     return this.dashboardService.getRevenue(session, query);
   }
 
   @Get('instructor/dashboard/enrollment-trend')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  async getEnrollmentTrend(
-    @Session() session: UserSession,
-    @Query() query: RevenueQueryDto,
-  ) {
+  getEnrollmentTrend(@Session() session: UserSession, @Query() query: RevenueQueryDto) {
     return this.dashboardService.getEnrollmentTrend(session, query);
   }
 
   @Get('instructor/dashboard/documents')
-  async getDocuments(@Session() session: UserSession) {
+  getDocuments(@Session() session: UserSession) {
     return this.dashboardService.getDocuments(session);
   }
 
   @Post('instructor/onboarding/profile')
   @UseInterceptors(FilesInterceptor('documents', 10))
-  async createProfile(
+  createProfile(
     @Body() dto: CreateProfileDto,
     @UploadedFiles() documents: Express.Multer.File[],
     @Session() session: UserSession,
@@ -122,38 +100,17 @@ export class InstructorController {
   }
 
   @Get('instructor/onboarding/profile')
-  async getProfile(@Session() session: UserSession) {
+  getProfile(@Session() session: UserSession) {
     return this.onboardingService.getProfile(session);
   }
 
   @Patch('instructor/onboarding/profile')
   @UseInterceptors(FilesInterceptor('documents', 10))
-  async updateProfile(
+  updateProfile(
     @Body() dto: UpdateProfileDto,
     @UploadedFiles() documents: Express.Multer.File[],
     @Session() session: UserSession,
   ) {
     return this.onboardingService.updateProfile(session, dto, documents);
-  }
-
-  @Get('admin/instructor/onboarding/profiles')
-  @MemberHasPermission({ permissions: { instructors: ['read'] } })
-  async getProfilesForAdmin(@Query() query: ProfilesQueryDto) {
-    return this.onboardingService.getProfilesForAdmin(query);
-  }
-
-  @Get('admin/instructor/onboarding/profiles/:id')
-  @MemberHasPermission({ permissions: { instructors: ['read'] } })
-  async getProfileById(@Param('id', ParseIntPipe) id: number) {
-    return this.onboardingService.getProfileById(id);
-  }
-
-  @Patch('admin/instructor/onboarding/profiles/:id/review')
-  @MemberHasPermission({ permissions: { instructors: ['update'] } })
-  async reviewProfile(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: ReviewProfileDto,
-  ) {
-    return this.onboardingService.reviewProfile(id, dto);
   }
 }

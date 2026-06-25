@@ -1,5 +1,5 @@
 import { Global, Module } from '@nestjs/common';
-import { AuthorizationService } from '../../modules/content/common/authorization.service';
+import { AuthorizationService } from './authorization.service';
 import { CourseOwnershipService } from './course-ownership.service';
 import { InstructorContextService } from './instructor-context.service';
 

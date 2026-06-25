@@ -10,7 +10,7 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 
 import { DATABASE_CONNECTION } from '../database/database-connection';
 import { schema } from '../database/schema';
-import { AuthorizationService } from '../../modules/content/common/authorization.service';
+import { AuthorizationService } from './authorization.service';
 import { InstructorContextService } from './instructor-context.service';
 
 @Injectable()

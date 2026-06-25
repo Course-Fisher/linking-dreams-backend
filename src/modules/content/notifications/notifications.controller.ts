@@ -20,7 +20,7 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { Observable } from 'rxjs';
 
-import { AuthorizationService } from '../common/authorization.service';
+import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';

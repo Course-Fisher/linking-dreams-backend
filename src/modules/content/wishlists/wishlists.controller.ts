@@ -9,7 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
-import { AuthorizationService } from '../common/authorization.service';
+import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { CreateWishlistDto } from './dto/create-wishlist.dto';
 import { WishlistsQueryDto } from './dto/wishlists-query.dto';
 import { WishlistsService } from './wishlists.service';
