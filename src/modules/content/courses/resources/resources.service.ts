@@ -1,6 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, count, eq, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../../common/database/database-connection';
@@ -210,19 +210,23 @@ export class ResourcesService {
       session,
     );
 
-    await this.database.transaction(async (tx) => {
-      for (const { id, order } of orders) {
-        await tx
-          .update(schema.courseResources)
-          .set({ order })
-          .where(
-            and(
-              eq(schema.courseResources.id, id),
-              eq(schema.courseResources.courseId, courseId),
-            ),
-          );
-      }
-    });
+    const caseExpr = sql`CASE ${sql.join(
+      orders.map(({ id, order }) => sql`WHEN ${schema.courseResources.id} = ${id} THEN ${order}`),
+      sql` `,
+    )} END`;
+
+    await this.database
+      .update(schema.courseResources)
+      .set({ order: caseExpr })
+      .where(
+        and(
+          inArray(
+            schema.courseResources.id,
+            orders.map((o) => o.id),
+          ),
+          eq(schema.courseResources.courseId, courseId),
+        ),
+      );
 
     return { success: true };
   }

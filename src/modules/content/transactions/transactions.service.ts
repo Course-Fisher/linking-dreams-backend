@@ -325,11 +325,12 @@ export class TransactionsService {
       );
     }
 
-    const [, [updated]] = await Promise.all([
-      dto.status === 'completed'
-        ? this.createEnrollment(transaction)
-        : Promise.resolve(null),
-      this.database
+    const [updated] = await this.database.transaction(async (tx) => {
+      if (dto.status === 'completed') {
+        await this.createEnrollment(transaction, tx);
+      }
+
+      return tx
         .update(schema.transactions)
         .set({
           status: dto.status,
@@ -338,8 +339,8 @@ export class TransactionsService {
           reviewedAt: new Date(),
         })
         .where(eq(schema.transactions.id, id))
-        .returning(),
-    ]);
+        .returning();
+    });
 
     this.eventEmitter.emit('transaction.verified', {
       transactionId: id,
@@ -351,12 +352,15 @@ export class TransactionsService {
     return updated;
   }
 
-  private async createEnrollment(transaction: {
-    studentId: string;
-    courseId: number;
-    amount: string;
-  }): Promise<number> {
-    const [enrollment] = await this.database
+  private async createEnrollment(
+    transaction: {
+      studentId: string;
+      courseId: number;
+      amount: string;
+    },
+    tx: Pick<NodePgDatabase<typeof schema>, 'insert'> = this.database,
+  ): Promise<number> {
+    const [enrollment] = await tx
       .insert(schema.enrollments)
       .values({
         studentId: transaction.studentId,

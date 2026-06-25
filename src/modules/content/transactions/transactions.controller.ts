@@ -11,6 +11,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { TransactionsService } from './transactions.service';
@@ -49,6 +50,7 @@ export class TransactionsController {
 
   @Post(':id/receipt')
   @UseInterceptors(FileInterceptor('file'))
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   async uploadReceipt(
     @Param('id', ParseIntPipe) id: number,
     @UploadedFile() file: Express.Multer.File,

@@ -144,14 +144,18 @@ export class OrganizationService implements OnApplicationBootstrap {
       (admin) => !memberUserIds.has(admin.id),
     );
 
-    for (const admin of adminsWithoutMembership) {
-      await this.database.insert(schema.member).values({
+    if (adminsWithoutMembership.length === 0) {
+      return;
+    }
+
+    await this.database.insert(schema.member).values(
+      adminsWithoutMembership.map((admin) => ({
         id: randomUUID(),
         organizationId,
         userId: admin.id,
         role: 'owner',
-      });
-    }
+      })),
+    );
   }
 
   private async getActiveOrganization(session: {

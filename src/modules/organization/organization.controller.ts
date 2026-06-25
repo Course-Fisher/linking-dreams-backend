@@ -8,6 +8,7 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   MemberHasPermission,
   Session,
@@ -40,6 +41,7 @@ export class OrganizationController {
   }
 
   @Post('members')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @MemberHasPermission({ permissions: { organization: ['manage'] } })
   async addMember(
     @Req() request: Request,

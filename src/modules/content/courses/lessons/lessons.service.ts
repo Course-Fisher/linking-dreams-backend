@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, count, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 import { UserSession } from '@thallesp/nestjs-better-auth';
@@ -237,19 +237,23 @@ export class LessonsService {
       session,
     );
 
-    await this.database.transaction(async (tx) => {
-      for (const { id, order } of orders) {
-        await tx
-          .update(schema.lessons)
-          .set({ order })
-          .where(
-            and(
-              eq(schema.lessons.id, id),
-              eq(schema.lessons.sectionId, sectionId),
-            ),
-          );
-      }
-    });
+    const caseExpr = sql`CASE ${sql.join(
+      orders.map(({ id, order }) => sql`WHEN ${schema.lessons.id} = ${id} THEN ${order}`),
+      sql` `,
+    )} END`;
+
+    await this.database
+      .update(schema.lessons)
+      .set({ order: caseExpr })
+      .where(
+        and(
+          inArray(
+            schema.lessons.id,
+            orders.map((o) => o.id),
+          ),
+          eq(schema.lessons.sectionId, sectionId),
+        ),
+      );
 
     return { success: true };
   }

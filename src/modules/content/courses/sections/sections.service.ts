@@ -238,19 +238,23 @@ export class SectionsService {
       session,
     );
 
-    await this.database.transaction(async (tx) => {
-      for (const { id, order } of orders) {
-        await tx
-          .update(schema.sections)
-          .set({ order })
-          .where(
-            and(
-              eq(schema.sections.id, id),
-              eq(schema.sections.courseId, courseId),
-            ),
-          );
-      }
-    });
+    const caseExpr = sql`CASE ${sql.join(
+      orders.map(({ id, order }) => sql`WHEN ${schema.sections.id} = ${id} THEN ${order}`),
+      sql` `,
+    )} END`;
+
+    await this.database
+      .update(schema.sections)
+      .set({ order: caseExpr })
+      .where(
+        and(
+          inArray(
+            schema.sections.id,
+            orders.map((o) => o.id),
+          ),
+          eq(schema.sections.courseId, courseId),
+        ),
+      );
 
     return { success: true };
   }

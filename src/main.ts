@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
@@ -7,9 +7,16 @@ import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap() {
+  const logger = new Logger('Bootstrap');
+
+  process.on('unhandledRejection', (reason) => {
+    logger.error('Unhandled promise rejection', reason as Error);
+  });
+
   const app = await NestFactory.create(AppModule, {
     bodyParser: false,
   });
+  app.enableShutdownHooks();
 
   const allowedOrigins = (process.env.ADMIN_URLS ?? '')
     .split(',')

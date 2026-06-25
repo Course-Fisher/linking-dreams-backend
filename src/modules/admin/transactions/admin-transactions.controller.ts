@@ -7,6 +7,7 @@ import {
   Patch,
   Query,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   MemberHasPermission,
   Session,
@@ -39,6 +40,7 @@ export class AdminTransactionsController {
 
   @Patch(':id/verify')
   @MemberHasPermission({ permissions: { transactions: ['update'] } })
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   verify(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: VerifyTransactionDto,
