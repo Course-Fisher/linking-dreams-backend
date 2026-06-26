@@ -518,6 +518,8 @@ export class CoursesService {
     }
 
     const shouldNotify = isPublished === true && !existingCourse.isPublished;
+    const shouldNotifyUnpublish =
+      isPublished === false && existingCourse.isPublished;
 
     const payload: Partial<typeof schema.courses.$inferInsert> = {
       ...rest,
@@ -537,18 +539,21 @@ export class CoursesService {
 
     if (!updatedCourse) throw new NotFoundException();
 
-    if (shouldNotify) {
+    if (shouldNotify || shouldNotifyUnpublish) {
       const enrollments = await this.database
         .selectDistinct({ studentId: schema.enrollments.studentId })
         .from(schema.enrollments)
         .where(eq(schema.enrollments.courseId, id));
 
-      this.eventEmitter.emit('course.published', {
-        courseId: id,
-        teacherId: updatedCourse.teacherId,
-        title: updatedCourse.title,
-        studentIds: enrollments.map((e) => e.studentId),
-      });
+      this.eventEmitter.emit(
+        shouldNotify ? 'course.published' : 'course.unpublished',
+        {
+          courseId: id,
+          teacherId: updatedCourse.teacherId,
+          title: updatedCourse.title,
+          studentIds: enrollments.map((e) => e.studentId),
+        },
+      );
     }
 
     return { id: id, message: 'Course updated' };

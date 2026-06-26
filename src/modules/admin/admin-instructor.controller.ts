@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Query,
+} from '@nestjs/common';
 import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
 
 import { InstructorOnboardingService } from '../content/instructor-profiles/instructor-onboarding.service';
@@ -7,7 +15,9 @@ import { ReviewProfileDto } from '../content/instructor-profiles/dto/review-prof
 
 @Controller('admin/instructor/onboarding')
 export class AdminInstructorController {
-  constructor(private readonly onboardingService: InstructorOnboardingService) {}
+  constructor(
+    private readonly onboardingService: InstructorOnboardingService,
+  ) {}
 
   @Get('profiles')
   @MemberHasPermission({ permissions: { instructors: ['read'] } })
@@ -23,7 +33,10 @@ export class AdminInstructorController {
 
   @Patch('profiles/:id/review')
   @MemberHasPermission({ permissions: { instructors: ['update'] } })
-  reviewProfile(@Param('id', ParseIntPipe) id: number, @Body() dto: ReviewProfileDto) {
+  reviewProfile(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReviewProfileDto,
+  ) {
     return this.onboardingService.reviewProfile(id, dto);
   }
 }

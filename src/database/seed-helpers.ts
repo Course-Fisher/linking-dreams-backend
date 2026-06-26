@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-export function buildEmail(role: 'instructor' | 'student', index: number): string {
+export function buildEmail(
+  role: 'instructor' | 'student',
+  index: number,
+): string {
   return `${role}${index}@example.com`;
 }
 

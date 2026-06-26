@@ -6,8 +6,19 @@ import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 
 import { schema } from '../common/database/schema';
-import { BANNERS, CATEGORIES, COURSES, CourseSeed, INSTRUCTORS, STUDENTS } from './seed-data';
-import { buildCredentialAccount, computePricePaid, pickEnrollmentStatus } from './seed-helpers';
+import {
+  BANNERS,
+  CATEGORIES,
+  COURSES,
+  CourseSeed,
+  INSTRUCTORS,
+  STUDENTS,
+} from './seed-data';
+import {
+  buildCredentialAccount,
+  computePricePaid,
+  pickEnrollmentStatus,
+} from './seed-helpers';
 
 export type Database = NodePgDatabase<typeof schema>;
 
@@ -74,7 +85,9 @@ async function truncateAll(db: Database): Promise<void> {
     `Truncating ${TABLES_TO_TRUNCATE.length} tables, this deletes ALL data in the connected database.`,
   );
   const tableList = TABLES_TO_TRUNCATE.map((table) => `"${table}"`).join(', ');
-  await db.execute(sql.raw(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE`));
+  await db.execute(
+    sql.raw(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE`),
+  );
 }
 
 async function seedAdmin(db: Database): Promise<SeededAccount> {
@@ -108,7 +121,12 @@ async function seedAdmin(db: Database): Promise<SeededAccount> {
     createdAt: now,
   });
 
-  return { id: userId, email: ADMIN_EMAIL, password: ADMIN_PASSWORD, role: 'admin' };
+  return {
+    id: userId,
+    email: ADMIN_EMAIL,
+    password: ADMIN_PASSWORD,
+    role: 'admin',
+  };
 }
 
 async function seedInstructors(db: Database): Promise<SeededAccount[]> {
@@ -152,14 +170,20 @@ async function seedInstructors(db: Database): Promise<SeededAccount[]> {
       userId,
       organizationId,
       bio: `${instructor.name} is an experienced instructor sharing practical, project-based courses.`,
-      qualifications: 'MSc in a related field, 8+ years of industry experience.',
+      qualifications:
+        'MSc in a related field, 8+ years of industry experience.',
       expertiseAreas: 'Curriculum design, mentoring, project-based learning',
       yearsOfExperience: 8,
       verificationStatus: 'verified',
       verifiedAt: now,
     });
 
-    created.push({ id: userId, email: instructor.email, password: SHARED_PASSWORD, role: 'instructor' });
+    created.push({
+      id: userId,
+      email: instructor.email,
+      password: SHARED_PASSWORD,
+      role: 'instructor',
+    });
   }
 
   return created;
@@ -184,7 +208,12 @@ async function seedStudents(db: Database): Promise<SeededAccount[]> {
     const account = await buildCredentialAccount(userId, SHARED_PASSWORD);
     await db.insert(schema.account).values(account);
 
-    created.push({ id: userId, email: student.email, password: SHARED_PASSWORD, role: 'student' });
+    created.push({
+      id: userId,
+      email: student.email,
+      password: SHARED_PASSWORD,
+      role: 'student',
+    });
   }
 
   return created;
@@ -226,7 +255,9 @@ async function seedCourses(
   for (const course of COURSES) {
     const teacherId = instructorIdByEmail.get(course.instructorEmail);
     if (!teacherId) {
-      throw new Error(`No seeded instructor found for ${course.instructorEmail}`);
+      throw new Error(
+        `No seeded instructor found for ${course.instructorEmail}`,
+      );
     }
     const categoryId = categoryIdBySlug.get(course.categorySlug);
     if (!categoryId) {
@@ -387,7 +418,10 @@ async function seedEnrollmentsAndRelatedData(
           studentId: student.id,
           courseId,
           amount: pricePaid,
-          status: (plan.studentIndex + courseIndex) % 2 === 0 ? 'completed' : 'pending',
+          status:
+            (plan.studentIndex + courseIndex) % 2 === 0
+              ? 'completed'
+              : 'pending',
           remarks: 'Manual bank transfer payment proof.',
         });
       }
@@ -415,19 +449,25 @@ async function seedEnrollmentsAndRelatedData(
   }
 }
 
-async function seedWelcomeNotifications(db: Database, users: SeededAccount[]): Promise<void> {
+async function seedWelcomeNotifications(
+  db: Database,
+  users: SeededAccount[],
+): Promise<void> {
   for (const seededUser of users) {
     await db.insert(schema.notifications).values({
       userId: seededUser.id,
       type: 'welcome',
-      message: 'Welcome to Linking Dreams! Start exploring courses to get going.',
+      message:
+        'Welcome to Linking Dreams! Start exploring courses to get going.',
     });
   }
 }
 
 function printSummary(accounts: SeededAccount[]): void {
   console.log('\nSeed complete. Seeded accounts:\n');
-  console.table(accounts.map(({ email, password, role }) => ({ email, password, role })));
+  console.table(
+    accounts.map(({ email, password, role }) => ({ email, password, role })),
+  );
   console.log(
     `\nAdmin is a member (owner) of the platform org. Log in as ${ADMIN_EMAIL} to get a session with an active organization.\n`,
   );

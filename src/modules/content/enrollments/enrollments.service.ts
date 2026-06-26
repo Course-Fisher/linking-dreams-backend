@@ -161,34 +161,28 @@ export class EnrollmentsService {
       this.eventEmitter.emit('enrollment.created', {
         enrollmentId: enrollment.id,
         studentId: session.user.id,
+        studentName: session.user.name,
+        teacherId: course.teacherId,
         courseTitle: course.title,
       });
 
       return { enrollment, status: 'completed', isFree: true };
     }
 
-    const [transaction, admins] = await Promise.all([
-      this.transactionsService.create({
-        studentId: session.user.id,
-        courseId: dto.courseId,
-        amount: course.price ?? '0',
-        image: dto.image,
-        remarks: dto.remarks,
-      }),
-      this.database
-        .select({ id: schema.user.id })
-        .from(schema.user)
-        .where(eq(schema.user.role, 'admin')),
-    ]);
-
-    const notifyIds = admins.map((a) => a.id);
-    if (course.teacherId) notifyIds.push(course.teacherId);
+    const transaction = await this.transactionsService.create({
+      studentId: session.user.id,
+      courseId: dto.courseId,
+      amount: course.price ?? '0',
+      image: dto.image,
+      remarks: dto.remarks,
+    });
 
     this.eventEmitter.emit('transaction.initiated', {
       transactionId: transaction.id,
+      studentId: session.user.id,
       studentName: session.user.name,
+      teacherId: course.teacherId,
       courseTitle: course.title,
-      recipientIds: [...new Set(notifyIds)],
     });
 
     return { transaction, status: 'pending', isFree: false };
@@ -197,9 +191,10 @@ export class EnrollmentsService {
   private async attachTransactions<
     T extends { studentId: string; courseId: number },
   >(rows: T[]) {
-    if (rows.length === 0) return [] as (T & {
-      transaction: typeof schema.transactions.$inferSelect | null;
-    })[];
+    if (rows.length === 0)
+      return [] as (T & {
+        transaction: typeof schema.transactions.$inferSelect | null;
+      })[];
 
     const studentIds = [...new Set(rows.map((r) => r.studentId))];
     const courseIds = [...new Set(rows.map((r) => r.courseId))];
@@ -554,6 +549,26 @@ export class EnrollmentsService {
       })
       .where(eq(schema.enrollments.id, id))
       .returning();
+
+    if (
+      updateEnrollmentDto.status === 'completed' &&
+      enrollment.status !== 'completed'
+    ) {
+      const course = await this.database.query.courses.findFirst({
+        where: eq(schema.courses.id, enrollment.courseId),
+        columns: { title: true, teacherId: true },
+      });
+
+      if (course) {
+        this.eventEmitter.emit('course.completed', {
+          enrollmentId: id,
+          studentId: enrollment.studentId,
+          teacherId: course.teacherId,
+          courseTitle: course.title,
+          courseId: enrollment.courseId,
+        });
+      }
+    }
 
     return updated;
   }

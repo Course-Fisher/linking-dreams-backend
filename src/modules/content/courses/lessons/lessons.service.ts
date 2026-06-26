@@ -238,7 +238,9 @@ export class LessonsService {
     );
 
     const caseExpr = sql`CASE ${sql.join(
-      orders.map(({ id, order }) => sql`WHEN ${schema.lessons.id} = ${id} THEN ${order}`),
+      orders.map(
+        ({ id, order }) => sql`WHEN ${schema.lessons.id} = ${id} THEN ${order}`,
+      ),
       sql` `,
     )} END`;
 
