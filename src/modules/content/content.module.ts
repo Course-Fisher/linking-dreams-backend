@@ -15,6 +15,10 @@ import { DocumentsModule } from './documents/documents.module';
 import { InstructorProfilesModule } from './instructor-profiles/instructor-profiles.module';
 import { InstructorAnalyticsModule } from './instructor-analytics/instructor-analytics.module';
 import { AdminAnalyticsModule } from './admin-analytics/admin-analytics.module';
+import { ProgressModule } from './progress/progress.module';
+import { CertificatesModule } from './certificates/certificates.module';
+import { QuizzesModule } from './quizzes/quizzes.module';
+import { QaModule } from './qa/qa.module';
 
 @Module({
   imports: [
@@ -34,6 +38,10 @@ import { AdminAnalyticsModule } from './admin-analytics/admin-analytics.module';
     InstructorProfilesModule,
     InstructorAnalyticsModule,
     AdminAnalyticsModule,
+    ProgressModule,
+    CertificatesModule,
+    QuizzesModule,
+    QaModule,
   ],
 })
 export class ContentModule {}

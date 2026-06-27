@@ -19,11 +19,11 @@ export class InstructorListener {
   @OnEvent('instructor.profile.approved')
   async handleProfileApproved(payload: { userId: string; profileId: number }) {
     try {
-    const membership = await this.database.query.member.findFirst({
-      where: eq(schema.member.userId, payload.userId),
-    });
+      const membership = await this.database.query.member.findFirst({
+        where: eq(schema.member.userId, payload.userId),
+      });
 
-    await this.database.transaction(async (tx) => {
+      await this.database.transaction(async (tx) => {
         if (membership) {
           await tx
             .update(schema.member)

@@ -1,0 +1,84 @@
+import { relations } from 'drizzle-orm';
+import {
+  boolean,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  varchar,
+} from 'drizzle-orm/pg-core';
+
+import { user } from './auth';
+import { courses, lessons } from './course';
+
+export const courseQuestions = pgTable('course_questions', {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  courseId: integer('course_id')
+    .notNull()
+    .references(() => courses.id, { onDelete: 'cascade' }),
+  lessonId: integer('lesson_id').references(() => lessons.id, {
+    onDelete: 'set null',
+  }),
+  authorId: text('author_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+
+  title: varchar({ length: 255 }).notNull(),
+  body: text().notNull(),
+  isResolved: boolean('is_resolved').default(false).notNull(),
+
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const courseAnswers = pgTable('course_answers', {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  questionId: integer('question_id')
+    .notNull()
+    .references(() => courseQuestions.id, { onDelete: 'cascade' }),
+  authorId: text('author_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+
+  body: text().notNull(),
+  isAccepted: boolean('is_accepted').default(false).notNull(),
+
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const courseQuestionsRelations = relations(
+  courseQuestions,
+  ({ one, many }) => ({
+    course: one(courses, {
+      fields: [courseQuestions.courseId],
+      references: [courses.id],
+    }),
+    lesson: one(lessons, {
+      fields: [courseQuestions.lessonId],
+      references: [lessons.id],
+    }),
+    author: one(user, {
+      fields: [courseQuestions.authorId],
+      references: [user.id],
+    }),
+    answers: many(courseAnswers),
+  }),
+);
+
+export const courseAnswersRelations = relations(courseAnswers, ({ one }) => ({
+  question: one(courseQuestions, {
+    fields: [courseAnswers.questionId],
+    references: [courseQuestions.id],
+  }),
+  author: one(user, {
+    fields: [courseAnswers.authorId],
+    references: [user.id],
+  }),
+}));

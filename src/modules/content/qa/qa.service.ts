@@ -1,0 +1,285 @@
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { UserSession } from '@thallesp/nestjs-better-auth';
+import { and, asc, desc, eq } from 'drizzle-orm';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
+import { schema } from '../../../common/database/schema';
+import { paginate } from '../../../common/utils/pagination.util';
+import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { CreateAnswerDto } from './dto/create-answer.dto';
+import { CreateQuestionDto } from './dto/create-question.dto';
+import { UpdateAnswerDto } from './dto/update-answer.dto';
+import { UpdateQuestionDto } from './dto/update-question.dto';
+
+@Injectable()
+export class QaService {
+  constructor(
+    @Inject(DATABASE_CONNECTION)
+    private readonly database: NodePgDatabase<typeof schema>,
+    private readonly courseOwnership: CourseOwnershipService,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
+
+  async createQuestion(
+    courseId: number,
+    dto: CreateQuestionDto,
+    session: UserSession,
+  ) {
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { id: true, title: true, teacherId: true },
+    });
+    if (!course) throw new NotFoundException('Course not found');
+
+    await this.requireCourseAccess(courseId, session);
+
+    const [question] = await this.database
+      .insert(schema.courseQuestions)
+      .values({
+        courseId,
+        lessonId: dto.lessonId ?? null,
+        authorId: session.user.id,
+        title: dto.title,
+        body: dto.body,
+      })
+      .returning();
+
+    this.eventEmitter.emit('qa.question.created', {
+      questionId: question.id,
+      courseId,
+      courseTitle: course.title,
+      teacherId: course.teacherId,
+      authorId: session.user.id,
+      authorName: session.user.name,
+      title: question.title,
+    });
+
+    return question;
+  }
+
+  async findQuestionsForCourse(
+    courseId: number,
+    session: UserSession,
+    params: { page?: number; limit?: number },
+  ) {
+    await this.requireCourseAccess(courseId, session);
+
+    const { page = 1, limit = 10 } = params;
+    const offset = (page - 1) * limit;
+
+    const rows = await this.database.query.courseQuestions.findMany({
+      where: eq(schema.courseQuestions.courseId, courseId),
+      orderBy: [
+        asc(schema.courseQuestions.isResolved),
+        desc(schema.courseQuestions.createdAt),
+      ],
+      limit: limit + 1,
+      offset,
+      with: {
+        author: { columns: { id: true, name: true } },
+        answers: { columns: { id: true } },
+      },
+    });
+
+    const mapped = rows.map(({ answers, ...question }) => ({
+      ...question,
+      answerCount: answers.length,
+    }));
+
+    return paginate(mapped, limit, page);
+  }
+
+  async findQuestion(id: number, session: UserSession) {
+    const question = await this.database.query.courseQuestions.findFirst({
+      where: eq(schema.courseQuestions.id, id),
+      with: {
+        author: { columns: { id: true, name: true } },
+        answers: {
+          orderBy: [
+            desc(schema.courseAnswers.isAccepted),
+            asc(schema.courseAnswers.createdAt),
+          ],
+          with: { author: { columns: { id: true, name: true } } },
+        },
+      },
+    });
+
+    if (!question) throw new NotFoundException('Question not found');
+    await this.requireCourseAccess(question.courseId, session);
+
+    return question;
+  }
+
+  async updateQuestion(
+    id: number,
+    dto: UpdateQuestionDto,
+    session: UserSession,
+  ) {
+    const question = await this.database.query.courseQuestions.findFirst({
+      where: eq(schema.courseQuestions.id, id),
+      columns: { id: true, courseId: true, authorId: true },
+    });
+    if (!question) throw new NotFoundException('Question not found');
+    await this.assertCanModify(question.authorId, question.courseId, session);
+
+    const [updated] = await this.database
+      .update(schema.courseQuestions)
+      .set({
+        ...(dto.title !== undefined ? { title: dto.title } : {}),
+        ...(dto.body !== undefined ? { body: dto.body } : {}),
+        ...(dto.isResolved !== undefined ? { isResolved: dto.isResolved } : {}),
+      })
+      .where(eq(schema.courseQuestions.id, id))
+      .returning();
+
+    return updated;
+  }
+
+  async removeQuestion(id: number, session: UserSession) {
+    const question = await this.database.query.courseQuestions.findFirst({
+      where: eq(schema.courseQuestions.id, id),
+      columns: { id: true, courseId: true, authorId: true },
+    });
+    if (!question) throw new NotFoundException('Question not found');
+    await this.assertCanModify(question.authorId, question.courseId, session);
+
+    await this.database
+      .delete(schema.courseQuestions)
+      .where(eq(schema.courseQuestions.id, id));
+    return { message: 'Question removed' };
+  }
+
+  async createAnswer(
+    questionId: number,
+    dto: CreateAnswerDto,
+    session: UserSession,
+  ) {
+    const question = await this.database.query.courseQuestions.findFirst({
+      where: eq(schema.courseQuestions.id, questionId),
+      columns: { id: true, courseId: true, authorId: true, title: true },
+    });
+    if (!question) throw new NotFoundException('Question not found');
+    await this.requireCourseAccess(question.courseId, session);
+
+    const [answer] = await this.database
+      .insert(schema.courseAnswers)
+      .values({
+        questionId,
+        authorId: session.user.id,
+        body: dto.body,
+      })
+      .returning();
+
+    this.eventEmitter.emit('qa.answer.created', {
+      answerId: answer.id,
+      questionId,
+      questionTitle: question.title,
+      courseId: question.courseId,
+      askerId: question.authorId,
+      answererId: session.user.id,
+      answererName: session.user.name,
+    });
+
+    return answer;
+  }
+
+  async updateAnswer(id: number, dto: UpdateAnswerDto, session: UserSession) {
+    const answer = await this.database.query.courseAnswers.findFirst({
+      where: eq(schema.courseAnswers.id, id),
+      columns: { id: true, authorId: true },
+      with: {
+        question: { columns: { courseId: true, authorId: true } },
+      },
+    });
+    if (!answer) throw new NotFoundException('Answer not found');
+
+    const set: { body?: string; isAccepted?: boolean } = {};
+
+    if (dto.body !== undefined) {
+      await this.assertCanModify(
+        answer.authorId,
+        answer.question.courseId,
+        session,
+      );
+      set.body = dto.body;
+    }
+
+    if (dto.isAccepted !== undefined) {
+      await this.assertCanModify(
+        answer.question.authorId,
+        answer.question.courseId,
+        session,
+      );
+      set.isAccepted = dto.isAccepted;
+    }
+
+    const [updated] = await this.database
+      .update(schema.courseAnswers)
+      .set(set)
+      .where(eq(schema.courseAnswers.id, id))
+      .returning();
+
+    return updated;
+  }
+
+  async removeAnswer(id: number, session: UserSession) {
+    const answer = await this.database.query.courseAnswers.findFirst({
+      where: eq(schema.courseAnswers.id, id),
+      columns: { id: true, authorId: true },
+      with: { question: { columns: { courseId: true } } },
+    });
+    if (!answer) throw new NotFoundException('Answer not found');
+    await this.assertCanModify(
+      answer.authorId,
+      answer.question.courseId,
+      session,
+    );
+
+    await this.database
+      .delete(schema.courseAnswers)
+      .where(eq(schema.courseAnswers.id, id));
+    return { message: 'Answer removed' };
+  }
+
+  private async requireCourseAccess(courseId: number, session: UserSession) {
+    const canManage = await this.courseOwnership.validateCourseOwnership(
+      courseId,
+      session,
+    );
+    if (canManage) return { canManage };
+
+    const enrollment = await this.database.query.enrollments.findFirst({
+      where: and(
+        eq(schema.enrollments.studentId, session.user.id),
+        eq(schema.enrollments.courseId, courseId),
+      ),
+      columns: { status: true },
+    });
+    if (!enrollment || enrollment.status === 'cancelled') {
+      throw new ForbiddenException('You must be enrolled in this course');
+    }
+    return { canManage };
+  }
+
+  private async assertCanModify(
+    authorId: string,
+    courseId: number,
+    session: UserSession,
+  ) {
+    if (authorId === session.user.id) return;
+    const canManage = await this.courseOwnership.validateCourseOwnership(
+      courseId,
+      session,
+    );
+    if (!canManage) {
+      throw new ForbiddenException('You cannot modify this');
+    }
+  }
+}

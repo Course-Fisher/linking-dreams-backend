@@ -90,6 +90,12 @@ export class InstructorOnboardingService {
       await this.uploadDocuments(profile.id, files, dto.documentLabels);
     }
 
+    this.eventEmitter.emit('instructor.profile.submitted', {
+      userId,
+      profileId: profile.id,
+      name: session.user.name,
+    });
+
     return {
       message:
         'Your profile is under review and you will be notified once it is approved',

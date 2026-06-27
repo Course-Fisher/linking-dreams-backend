@@ -62,13 +62,19 @@ export class InstructorController {
 
   @Get('instructor/dashboard/enrollments')
   @MemberHasPermission({ permissions: { students: ['read'] } })
-  getEnrollments(@Session() session: UserSession, @Query() query: EnrollmentsQueryDto) {
+  getEnrollments(
+    @Session() session: UserSession,
+    @Query() query: EnrollmentsQueryDto,
+  ) {
     return this.enrollmentsService.findAllForInstructor(session, query);
   }
 
   @Get('instructor/dashboard/transactions')
   @MemberHasPermission({ permissions: { transactions: ['read'] } })
-  getTransactions(@Session() session: UserSession, @Query() query: TransactionsQueryDto) {
+  getTransactions(
+    @Session() session: UserSession,
+    @Query() query: TransactionsQueryDto,
+  ) {
     return this.transactionsService.findAllForInstructor(session, query);
   }
 
@@ -80,7 +86,10 @@ export class InstructorController {
 
   @Get('instructor/dashboard/enrollment-trend')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  getEnrollmentTrend(@Session() session: UserSession, @Query() query: RevenueQueryDto) {
+  getEnrollmentTrend(
+    @Session() session: UserSession,
+    @Query() query: RevenueQueryDto,
+  ) {
     return this.dashboardService.getEnrollmentTrend(session, query);
   }
 

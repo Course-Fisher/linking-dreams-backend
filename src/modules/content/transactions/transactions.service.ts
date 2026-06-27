@@ -345,6 +345,8 @@ export class TransactionsService {
     this.eventEmitter.emit('transaction.verified', {
       transactionId: id,
       studentId: transaction.studentId,
+      studentName: transaction.student.name,
+      teacherId: transaction.course.teacherId,
       courseTitle: transaction.course.title,
       status: dto.status,
     });

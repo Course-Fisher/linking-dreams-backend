@@ -106,7 +106,8 @@ function buildLesson(
     slug,
     title,
     type,
-    videoUrl: type === 'video' ? `https://cdn.example.com/lessons/${slug}.mp4` : null,
+    videoUrl:
+      type === 'video' ? `https://cdn.example.com/lessons/${slug}.mp4` : null,
     videoDuration: type === 'video' ? 600 : null,
     content:
       type === 'article'
@@ -152,7 +153,8 @@ function buildAnnouncements(): AnnouncementSeed[] {
   return [
     {
       title: 'Welcome to the course!',
-      content: 'Glad to have you here, check the first section to get started.',
+      content:
+        'Glad to have you here, check the first section to get started.',
     },
     {
       title: 'New content added',
@@ -165,7 +167,8 @@ export const COURSES: CourseSeed[] = [
   {
     slug: 'complete-web-development-bootcamp',
     title: 'Complete Web Development Bootcamp',
-    description: 'Go from zero to building full websites with HTML, CSS, and JavaScript.',
+    description:
+      'Go from zero to building full websites with HTML, CSS, and JavaScript.',
     categorySlug: 'web-development',
     instructorEmail: 'instructor1@example.com',
     isFree: false,
@@ -191,7 +194,8 @@ export const COURSES: CourseSeed[] = [
   {
     slug: 'advanced-react-patterns',
     title: 'Advanced React Patterns',
-    description: 'Level up your React skills with advanced composition and state patterns.',
+    description:
+      'Level up your React skills with advanced composition and state patterns.',
     categorySlug: 'web-development',
     instructorEmail: 'instructor1@example.com',
     isFree: false,
@@ -217,7 +221,8 @@ export const COURSES: CourseSeed[] = [
   {
     slug: 'ui-ux-design-fundamentals',
     title: 'UI/UX Design Fundamentals',
-    description: 'Learn the core principles behind usable, beautiful digital products.',
+    description:
+      'Learn the core principles behind usable, beautiful digital products.',
     categorySlug: 'design',
     instructorEmail: 'instructor2@example.com',
     isFree: true,
@@ -243,7 +248,8 @@ export const COURSES: CourseSeed[] = [
   {
     slug: 'business-strategy-for-startups',
     title: 'Business Strategy for Startups',
-    description: 'Build a defensible business model and plan for sustainable growth.',
+    description:
+      'Build a defensible business model and plan for sustainable growth.',
     categorySlug: 'business',
     instructorEmail: 'instructor2@example.com',
     isFree: false,
@@ -269,7 +275,8 @@ export const COURSES: CourseSeed[] = [
   {
     slug: 'data-science-with-python',
     title: 'Data Science with Python',
-    description: 'Analyze and visualize real-world data using the Python data stack.',
+    description:
+      'Analyze and visualize real-world data using the Python data stack.',
     categorySlug: 'data-science',
     instructorEmail: 'instructor3@example.com',
     isFree: false,
@@ -295,7 +302,8 @@ export const COURSES: CourseSeed[] = [
   {
     slug: 'digital-marketing-mastery',
     title: 'Digital Marketing Mastery',
-    description: 'Plan, run, and measure marketing campaigns across digital channels.',
+    description:
+      'Plan, run, and measure marketing campaigns across digital channels.',
     categorySlug: 'marketing',
     instructorEmail: 'instructor3@example.com',
     isFree: true,

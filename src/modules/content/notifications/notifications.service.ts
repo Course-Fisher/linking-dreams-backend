@@ -15,21 +15,17 @@ import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
 import { Page } from '../../../common/dto/cursor-page.dto';
 import { AuthorizationService } from '../../../common/shared/authorization.service';
-import { CreateNotificationDto } from './dto/create-notification.dto';
+import {
+  CreateNotificationDto,
+  NotificationType,
+} from './dto/create-notification.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
 
 type Notification = typeof schema.notifications.$inferSelect;
 
 interface NotificationsQueryParams {
   userId?: string;
-  type?:
-    | 'announcement'
-    | 'review'
-    | 'enrollment'
-    | 'course_published'
-    | 'transaction_initiated'
-    | 'transaction_completed'
-    | 'welcome';
+  type?: NotificationType;
   isRead?: boolean;
   page?: number;
   limit?: number;

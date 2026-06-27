@@ -16,9 +16,9 @@ export class NotificationsListener {
   }) {
     try {
       const messagesByRole: Record<string, string> = {
-        admin: `Welcome, ${payload.name}! Your admin account is ready.`,
-        instructor: `Welcome, ${payload.name}! Complete your instructor onboarding to start creating courses.`,
-        user: `Welcome, ${payload.name}! Glad to have you on Linking Dreams.`,
+        admin: `Welcome aboard, ${payload.name}! Your admin account is ready to go.`,
+        instructor: `Welcome to Linking Dreams, ${payload.name}! Finish your instructor onboarding to start publishing courses.`,
+        user: `Welcome to Linking Dreams, ${payload.name}! Explore our courses and start learning today.`,
       };
       const message = messagesByRole[payload.role] ?? messagesByRole.user;
 
@@ -30,10 +30,35 @@ export class NotificationsListener {
 
       await this.notificationsService.notifyAdmins({
         type: 'welcome',
-        message: `New ${payload.role} signed up: ${payload.name}`,
+        message: `A new ${payload.role} just joined: ${payload.name}.`,
       });
     } catch (error) {
       this.logger.error('Failed to handle user.signed_up', error);
+    }
+  }
+
+  @OnEvent('instructor.profile.submitted')
+  async handleInstructorSubmitted(payload: {
+    userId: string;
+    profileId: number;
+    name: string;
+  }) {
+    try {
+      await this.notificationsService.create({
+        userId: payload.userId,
+        type: 'instructor_application',
+        relatedId: payload.profileId,
+        message:
+          'Your instructor application has been received and is under review. We will let you know once it is approved.',
+      });
+
+      await this.notificationsService.notifyAdmins({
+        type: 'instructor_application',
+        relatedId: payload.profileId,
+        message: `${payload.name} submitted an instructor application awaiting review.`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle instructor.profile.submitted', error);
     }
   }
 
@@ -45,9 +70,16 @@ export class NotificationsListener {
     try {
       await this.notificationsService.create({
         userId: payload.userId,
-        type: 'enrollment',
+        type: 'instructor_approved',
         relatedId: payload.profileId,
-        message: 'Your instructor application has been approved! Welcome aboard.',
+        message:
+          'Congratulations! Your instructor application has been approved. You can now create and publish courses.',
+      });
+
+      await this.notificationsService.notifyAdmins({
+        type: 'instructor_approved',
+        relatedId: payload.profileId,
+        message: 'An instructor application has been approved.',
       });
     } catch (error) {
       this.logger.error('Failed to handle instructor.profile.approved', error);
@@ -62,17 +94,79 @@ export class NotificationsListener {
     studentIds: string[];
   }) {
     try {
-      const promises = payload.studentIds.map((studentId) =>
+      const studentNotifications = payload.studentIds.map((studentId) =>
         this.notificationsService.create({
           userId: studentId,
           type: 'course_published',
           relatedId: payload.courseId,
-          message: `New course published: ${payload.title}`,
+          message: `New content is live in "${payload.title}". Jump back in and keep learning!`,
         }),
       );
-      await Promise.all(promises);
+
+      const instructorNotification = payload.teacherId
+        ? this.notificationsService.create({
+            userId: payload.teacherId,
+            type: 'course_published',
+            relatedId: payload.courseId,
+            message: `Your course "${payload.title}" is now published and visible to students.`,
+          })
+        : Promise.resolve();
+
+      const adminNotification = this.notificationsService.notifyAdmins({
+        type: 'course_published',
+        relatedId: payload.courseId,
+        message: `Course "${payload.title}" has been published.`,
+      });
+
+      await Promise.all([
+        ...studentNotifications,
+        instructorNotification,
+        adminNotification,
+      ]);
     } catch (error) {
       this.logger.error('Failed to handle course.published', error);
+    }
+  }
+
+  @OnEvent('course.unpublished')
+  async handleCourseUnpublished(payload: {
+    courseId: number;
+    teacherId: string;
+    title: string;
+    studentIds: string[];
+  }) {
+    try {
+      const studentNotifications = payload.studentIds.map((studentId) =>
+        this.notificationsService.create({
+          userId: studentId,
+          type: 'course_unpublished',
+          relatedId: payload.courseId,
+          message: `"${payload.title}" is temporarily unavailable. Your progress is saved and we will notify you when it is back.`,
+        }),
+      );
+
+      const instructorNotification = payload.teacherId
+        ? this.notificationsService.create({
+            userId: payload.teacherId,
+            type: 'course_unpublished',
+            relatedId: payload.courseId,
+            message: `Your course "${payload.title}" has been unpublished and is no longer visible to students.`,
+          })
+        : Promise.resolve();
+
+      const adminNotification = this.notificationsService.notifyAdmins({
+        type: 'course_unpublished',
+        relatedId: payload.courseId,
+        message: `Course "${payload.title}" has been unpublished.`,
+      });
+
+      await Promise.all([
+        ...studentNotifications,
+        instructorNotification,
+        adminNotification,
+      ]);
+    } catch (error) {
+      this.logger.error('Failed to handle course.unpublished', error);
     }
   }
 
@@ -85,15 +179,22 @@ export class NotificationsListener {
     studentIds: string[];
   }) {
     try {
-      const promises = payload.studentIds.map((studentId) =>
+      const studentNotifications = payload.studentIds.map((studentId) =>
         this.notificationsService.create({
           userId: studentId,
           type: 'announcement',
           relatedId: payload.announcementId,
-          message: `New announcement in ${payload.courseTitle}: ${payload.announcementTitle}`,
+          message: `New announcement in "${payload.courseTitle}": ${payload.announcementTitle}`,
         }),
       );
-      await Promise.all(promises);
+
+      const adminNotification = this.notificationsService.notifyAdmins({
+        type: 'announcement',
+        relatedId: payload.announcementId,
+        message: `New announcement in "${payload.courseTitle}": ${payload.announcementTitle}`,
+      });
+
+      await Promise.all([...studentNotifications, adminNotification]);
     } catch (error) {
       this.logger.error('Failed to handle announcement.created', error);
     }
@@ -103,15 +204,38 @@ export class NotificationsListener {
   async handleEnrollmentCreated(payload: {
     enrollmentId: number;
     studentId: string;
+    studentName: string;
+    teacherId: string | null;
     courseTitle: string;
   }) {
     try {
-      await this.notificationsService.create({
+      const studentNotification = this.notificationsService.create({
         userId: payload.studentId,
         type: 'enrollment',
         relatedId: payload.enrollmentId,
-        message: `You are enrolled in "${payload.courseTitle}"`,
+        message: `You're enrolled in "${payload.courseTitle}". Happy learning!`,
       });
+
+      const instructorNotification = payload.teacherId
+        ? this.notificationsService.create({
+            userId: payload.teacherId,
+            type: 'enrollment',
+            relatedId: payload.enrollmentId,
+            message: `${payload.studentName} just enrolled in your course "${payload.courseTitle}".`,
+          })
+        : Promise.resolve();
+
+      const adminNotification = this.notificationsService.notifyAdmins({
+        type: 'enrollment',
+        relatedId: payload.enrollmentId,
+        message: `${payload.studentName} enrolled in "${payload.courseTitle}".`,
+      });
+
+      await Promise.all([
+        studentNotification,
+        instructorNotification,
+        adminNotification,
+      ]);
     } catch (error) {
       this.logger.error('Failed to handle enrollment.created', error);
     }
@@ -120,20 +244,39 @@ export class NotificationsListener {
   @OnEvent('transaction.initiated')
   async handleTransactionInitiated(payload: {
     transactionId: number;
+    studentId: string;
     studentName: string;
+    teacherId: string | null;
     courseTitle: string;
-    recipientIds: string[];
   }) {
     try {
-      const promises = payload.recipientIds.map((userId) =>
-        this.notificationsService.create({
-          userId,
-          type: 'transaction_initiated',
-          relatedId: payload.transactionId,
-          message: `${payload.studentName} requested enrollment in "${payload.courseTitle}"`,
-        }),
-      );
-      await Promise.all(promises);
+      const studentNotification = this.notificationsService.create({
+        userId: payload.studentId,
+        type: 'transaction_initiated',
+        relatedId: payload.transactionId,
+        message: `We received your enrollment request for "${payload.courseTitle}". It will be activated once your payment is confirmed.`,
+      });
+
+      const instructorNotification = payload.teacherId
+        ? this.notificationsService.create({
+            userId: payload.teacherId,
+            type: 'transaction_initiated',
+            relatedId: payload.transactionId,
+            message: `${payload.studentName} requested to enroll in your course "${payload.courseTitle}".`,
+          })
+        : Promise.resolve();
+
+      const adminNotification = this.notificationsService.notifyAdmins({
+        type: 'transaction_initiated',
+        relatedId: payload.transactionId,
+        message: `${payload.studentName} requested enrollment in "${payload.courseTitle}". Please review the payment.`,
+      });
+
+      await Promise.all([
+        studentNotification,
+        instructorNotification,
+        adminNotification,
+      ]);
     } catch (error) {
       this.logger.error('Failed to handle transaction.initiated', error);
     }
@@ -143,16 +286,48 @@ export class NotificationsListener {
   async handleTransactionVerified(payload: {
     transactionId: number;
     studentId: string;
+    studentName: string;
+    teacherId: string | null;
     courseTitle: string;
     status: string;
   }) {
     try {
-      await this.notificationsService.create({
+      const approved = payload.status === 'completed';
+
+      const studentMessage = approved
+        ? `Your payment for "${payload.courseTitle}" is confirmed. You now have full access, enjoy the course!`
+        : `Your payment for "${payload.courseTitle}" could not be verified. Please check your details and try again.`;
+
+      const studentNotification = this.notificationsService.create({
         userId: payload.studentId,
         type: 'transaction_completed',
         relatedId: payload.transactionId,
-        message: `Your payment for "${payload.courseTitle}" has been ${payload.status}.`,
+        message: studentMessage,
       });
+
+      const instructorNotification =
+        approved && payload.teacherId
+          ? this.notificationsService.create({
+              userId: payload.teacherId,
+              type: 'transaction_completed',
+              relatedId: payload.transactionId,
+              message: `${payload.studentName} successfully enrolled in your course "${payload.courseTitle}".`,
+            })
+          : Promise.resolve();
+
+      const adminNotification = this.notificationsService.notifyAdmins({
+        type: 'transaction_completed',
+        relatedId: payload.transactionId,
+        message: approved
+          ? `Payment by ${payload.studentName} for "${payload.courseTitle}" was confirmed.`
+          : `Payment by ${payload.studentName} for "${payload.courseTitle}" was rejected.`,
+      });
+
+      await Promise.all([
+        studentNotification,
+        instructorNotification,
+        adminNotification,
+      ]);
     } catch (error) {
       this.logger.error('Failed to handle transaction.verified', error);
     }
@@ -168,14 +343,177 @@ export class NotificationsListener {
     courseTitle: string;
   }) {
     try {
-      await this.notificationsService.create({
-        userId: payload.teacherId,
+      const message = `${payload.studentName} left a ${payload.rating}-star review on "${payload.courseTitle}".`;
+
+      const instructorNotification = payload.teacherId
+        ? this.notificationsService.create({
+            userId: payload.teacherId,
+            type: 'review',
+            relatedId: payload.reviewId,
+            message,
+          })
+        : Promise.resolve();
+
+      const adminNotification = this.notificationsService.notifyAdmins({
         type: 'review',
         relatedId: payload.reviewId,
-        message: `${payload.studentName} left a ${payload.rating}-star review on "${payload.courseTitle}"`,
+        message,
       });
+
+      await Promise.all([instructorNotification, adminNotification]);
     } catch (error) {
       this.logger.error('Failed to handle review.created', error);
+    }
+  }
+
+  @OnEvent('course.completed')
+  async handleCourseCompleted(payload: {
+    enrollmentId: number;
+    studentId: string;
+    teacherId: string | null;
+    courseTitle: string;
+  }) {
+    try {
+      const studentNotification = this.notificationsService.create({
+        userId: payload.studentId,
+        type: 'course_completed',
+        relatedId: payload.enrollmentId,
+        message: `Congratulations on completing "${payload.courseTitle}"! Keep up the great work.`,
+      });
+
+      const instructorNotification = payload.teacherId
+        ? this.notificationsService.create({
+            userId: payload.teacherId,
+            type: 'course_completed',
+            relatedId: payload.enrollmentId,
+            message: `A student just completed your course "${payload.courseTitle}".`,
+          })
+        : Promise.resolve();
+
+      const adminNotification = this.notificationsService.notifyAdmins({
+        type: 'course_completed',
+        relatedId: payload.enrollmentId,
+        message: `A student completed "${payload.courseTitle}".`,
+      });
+
+      await Promise.all([
+        studentNotification,
+        instructorNotification,
+        adminNotification,
+      ]);
+    } catch (error) {
+      this.logger.error('Failed to handle course.completed', error);
+    }
+  }
+
+  @OnEvent('certificate.issued')
+  async handleCertificateIssued(payload: {
+    certificateId: number;
+    studentId: string;
+    courseId: number;
+    courseTitle: string;
+    uid: string;
+  }) {
+    try {
+      const studentNotification = this.notificationsService.create({
+        userId: payload.studentId,
+        type: 'certificate_issued',
+        relatedId: payload.certificateId,
+        message: `Your certificate for "${payload.courseTitle}" is ready. Download or share it any time.`,
+      });
+
+      const adminNotification = this.notificationsService.notifyAdmins({
+        type: 'certificate_issued',
+        relatedId: payload.certificateId,
+        message: `A certificate was issued for "${payload.courseTitle}".`,
+      });
+
+      await Promise.all([studentNotification, adminNotification]);
+    } catch (error) {
+      this.logger.error('Failed to handle certificate.issued', error);
+    }
+  }
+
+  @OnEvent('quiz.passed')
+  async handleQuizPassed(payload: {
+    attemptId: number;
+    quizId: number;
+    quizTitle: string;
+    studentId: string;
+    score: number;
+  }) {
+    try {
+      await this.notificationsService.create({
+        userId: payload.studentId,
+        type: 'quiz_passed',
+        relatedId: payload.quizId,
+        message: `Great job! You passed the quiz "${payload.quizTitle}" with ${payload.score}%.`,
+      });
+
+      await this.notificationsService.notifyAdmins({
+        type: 'quiz_passed',
+        relatedId: payload.quizId,
+        message: `A student passed the quiz "${payload.quizTitle}" (${payload.score}%).`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle quiz.passed', error);
+    }
+  }
+
+  @OnEvent('qa.question.created')
+  async handleQuestionCreated(payload: {
+    questionId: number;
+    courseId: number;
+    courseTitle: string;
+    teacherId: string | null;
+    authorId: string;
+    authorName: string;
+    title: string;
+  }) {
+    try {
+      const instructorNotification =
+        payload.teacherId && payload.teacherId !== payload.authorId
+          ? this.notificationsService.create({
+              userId: payload.teacherId,
+              type: 'qa_question',
+              relatedId: payload.questionId,
+              message: `${payload.authorName} asked a question in "${payload.courseTitle}": ${payload.title}`,
+            })
+          : Promise.resolve();
+
+      const adminNotification = this.notificationsService.notifyAdmins({
+        type: 'qa_question',
+        relatedId: payload.questionId,
+        message: `New question in "${payload.courseTitle}": ${payload.title}`,
+      });
+
+      await Promise.all([instructorNotification, adminNotification]);
+    } catch (error) {
+      this.logger.error('Failed to handle qa.question.created', error);
+    }
+  }
+
+  @OnEvent('qa.answer.created')
+  async handleAnswerCreated(payload: {
+    answerId: number;
+    questionId: number;
+    questionTitle: string;
+    courseId: number;
+    askerId: string;
+    answererId: string;
+    answererName: string;
+  }) {
+    try {
+      if (payload.askerId === payload.answererId) return;
+
+      await this.notificationsService.create({
+        userId: payload.askerId,
+        type: 'qa_answer',
+        relatedId: payload.questionId,
+        message: `${payload.answererName} answered your question: ${payload.questionTitle}`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle qa.answer.created', error);
     }
   }
 }

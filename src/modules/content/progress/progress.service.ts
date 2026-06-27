@@ -1,0 +1,203 @@
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { UserSession } from '@thallesp/nestjs-better-auth';
+import { and, eq, inArray } from 'drizzle-orm';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
+import { schema } from '../../../common/database/schema';
+import { UpdateProgressDto } from './dto/update-progress.dto';
+
+@Injectable()
+export class ProgressService {
+  constructor(
+    @Inject(DATABASE_CONNECTION)
+    private readonly database: NodePgDatabase<typeof schema>,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
+
+  async recordProgress(
+    lessonId: number,
+    dto: UpdateProgressDto,
+    session: UserSession,
+  ) {
+    const lesson = await this.database.query.lessons.findFirst({
+      where: eq(schema.lessons.id, lessonId),
+      columns: { id: true },
+      with: {
+        section: {
+          columns: { courseId: true },
+          with: {
+            course: { columns: { id: true, teacherId: true, title: true } },
+          },
+        },
+      },
+    });
+
+    if (!lesson) throw new NotFoundException('Lesson not found');
+
+    const course = lesson.section.course;
+    const enrollment = await this.requireEnrollment(course.id, session.user.id);
+
+    const now = new Date();
+    const completing = dto.isCompleted === true;
+
+    const [progress] = await this.database
+      .insert(schema.lessonProgress)
+      .values({
+        studentId: session.user.id,
+        lessonId,
+        watchedSeconds: dto.watchedSeconds ?? 0,
+        isCompleted: completing,
+        lastWatchedAt: now,
+        completedAt: completing ? now : null,
+      })
+      .onConflictDoUpdate({
+        target: [
+          schema.lessonProgress.studentId,
+          schema.lessonProgress.lessonId,
+        ],
+        set: {
+          ...(dto.watchedSeconds !== undefined
+            ? { watchedSeconds: dto.watchedSeconds }
+            : {}),
+          ...(dto.isCompleted !== undefined
+            ? {
+                isCompleted: dto.isCompleted,
+                completedAt: dto.isCompleted ? now : null,
+              }
+            : {}),
+          lastWatchedAt: now,
+        },
+      })
+      .returning();
+
+    let courseCompleted = enrollment.status === 'completed';
+    if (completing && enrollment.status !== 'completed') {
+      courseCompleted = await this.maybeCompleteCourse(
+        course.id,
+        enrollment.id,
+        session.user.id,
+      );
+    }
+
+    return { progress, courseCompleted };
+  }
+
+  async getCourseProgress(courseId: number, session: UserSession) {
+    await this.requireEnrollment(courseId, session.user.id);
+
+    const lessons = await this.publishedLessonIds(courseId);
+    const lessonIds = lessons.map((l) => l.id);
+
+    const progressRows = lessonIds.length
+      ? await this.database
+          .select({
+            lessonId: schema.lessonProgress.lessonId,
+            isCompleted: schema.lessonProgress.isCompleted,
+            watchedSeconds: schema.lessonProgress.watchedSeconds,
+            lastWatchedAt: schema.lessonProgress.lastWatchedAt,
+          })
+          .from(schema.lessonProgress)
+          .where(
+            and(
+              eq(schema.lessonProgress.studentId, session.user.id),
+              inArray(schema.lessonProgress.lessonId, lessonIds),
+            ),
+          )
+      : [];
+
+    const completedCount = progressRows.filter((p) => p.isCompleted).length;
+    const totalLessons = lessonIds.length;
+    const progressPercent =
+      totalLessons > 0 ? Math.round((completedCount / totalLessons) * 100) : 0;
+
+    return {
+      courseId,
+      totalLessons,
+      completedLessons: completedCount,
+      progressPercent,
+      lessons: progressRows,
+    };
+  }
+
+  private async maybeCompleteCourse(
+    courseId: number,
+    enrollmentId: number,
+    studentId: string,
+  ): Promise<boolean> {
+    const lessons = await this.publishedLessonIds(courseId);
+    if (lessons.length === 0) return false;
+    const lessonIds = lessons.map((l) => l.id);
+
+    const completed = await this.database
+      .select({ lessonId: schema.lessonProgress.lessonId })
+      .from(schema.lessonProgress)
+      .where(
+        and(
+          eq(schema.lessonProgress.studentId, studentId),
+          eq(schema.lessonProgress.isCompleted, true),
+          inArray(schema.lessonProgress.lessonId, lessonIds),
+        ),
+      );
+
+    if (completed.length < lessonIds.length) return false;
+
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { teacherId: true, title: true },
+    });
+
+    await this.database
+      .update(schema.enrollments)
+      .set({ status: 'completed', completedAt: new Date() })
+      .where(eq(schema.enrollments.id, enrollmentId));
+
+    this.eventEmitter.emit('course.completed', {
+      enrollmentId,
+      studentId,
+      teacherId: course?.teacherId ?? null,
+      courseTitle: course?.title ?? 'your course',
+      courseId,
+    });
+
+    return true;
+  }
+
+  private async publishedLessonIds(courseId: number) {
+    return this.database
+      .select({ id: schema.lessons.id })
+      .from(schema.lessons)
+      .innerJoin(
+        schema.sections,
+        eq(schema.lessons.sectionId, schema.sections.id),
+      )
+      .where(
+        and(
+          eq(schema.sections.courseId, courseId),
+          eq(schema.lessons.isPublished, true),
+        ),
+      );
+  }
+
+  private async requireEnrollment(courseId: number, studentId: string) {
+    const enrollment = await this.database.query.enrollments.findFirst({
+      where: and(
+        eq(schema.enrollments.studentId, studentId),
+        eq(schema.enrollments.courseId, courseId),
+      ),
+      columns: { id: true, status: true },
+    });
+
+    if (!enrollment || enrollment.status === 'cancelled') {
+      throw new ForbiddenException('You must be enrolled in this course');
+    }
+
+    return enrollment;
+  }
+}

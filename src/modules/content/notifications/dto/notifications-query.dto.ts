@@ -7,9 +7,17 @@ export enum NotificationType {
   REVIEW = 'review',
   ENROLLMENT = 'enrollment',
   COURSE_PUBLISHED = 'course_published',
+  COURSE_UNPUBLISHED = 'course_unpublished',
+  COURSE_COMPLETED = 'course_completed',
   TRANSACTION_INITIATED = 'transaction_initiated',
   TRANSACTION_COMPLETED = 'transaction_completed',
   WELCOME = 'welcome',
+  INSTRUCTOR_APPLICATION = 'instructor_application',
+  INSTRUCTOR_APPROVED = 'instructor_approved',
+  CERTIFICATE_ISSUED = 'certificate_issued',
+  QUIZ_PASSED = 'quiz_passed',
+  QA_QUESTION = 'qa_question',
+  QA_ANSWER = 'qa_answer',
 }
 
 export class NotificationsQueryDto extends PaginationQueryDto {
