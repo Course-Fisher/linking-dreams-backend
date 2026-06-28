@@ -153,7 +153,7 @@ export class NotificationsService {
 
   async getUnreadCount(session: UserSession) {
     const [result] = await this.database
-      .select({ count: sql<number>`count(*)` })
+      .select({ count: sql<number>`count(*)::int` })
       .from(schema.notifications)
       .where(
         and(
@@ -162,7 +162,7 @@ export class NotificationsService {
         ),
       );
 
-    return { unreadCount: result?.count ?? 0 };
+    return { unreadCount: Number(result?.count ?? 0) };
   }
 
   async findOneForUser(id: number, session: UserSession) {

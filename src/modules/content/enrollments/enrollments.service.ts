@@ -271,9 +271,13 @@ export class EnrollmentsService {
         pricePaid: true,
         enrolledAt: true,
         completedAt: true,
+        courseId: true,
       },
       with: {
         student: { columns: { id: true, name: true, email: true } },
+        course: {
+          columns: { id: true, title: true, slug: true, thumbnail: true },
+        },
       },
       where,
       orderBy: desc(schema.enrollments.enrolledAt),
@@ -447,6 +451,25 @@ export class EnrollmentsService {
     }
 
     return enrollment;
+  }
+
+  async getMyEnrollmentForCourse(courseId: number, session: UserSession) {
+    const enrollment = await this.database.query.enrollments.findFirst({
+      columns: {
+        id: true,
+        status: true,
+        pricePaid: true,
+        enrolledAt: true,
+        completedAt: true,
+        courseId: true,
+      },
+      where: and(
+        eq(schema.enrollments.courseId, courseId),
+        eq(schema.enrollments.studentId, session.user.id),
+      ),
+    });
+
+    return enrollment ?? null;
   }
 
   async findEnrollmentsForCourse(

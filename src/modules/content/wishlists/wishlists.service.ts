@@ -30,10 +30,7 @@ export class WishlistsService {
     private readonly instructorContext: InstructorContextService,
   ) {}
 
-  async findAllForUser(
-    session: UserSession,
-    params: WishlistsQueryParams,
-  ): Promise<Page<typeof schema.wishlists.$inferSelect>> {
+  async findAllForUser(session: UserSession, params: WishlistsQueryParams) {
     const { page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
@@ -43,8 +40,23 @@ export class WishlistsService {
     ];
 
     const rows = await this.database
-      .select()
+      .select({
+        id: schema.wishlists.id,
+        userId: schema.wishlists.userId,
+        courseId: schema.wishlists.courseId,
+        createdAt: schema.wishlists.createdAt,
+        course: {
+          id: schema.courses.id,
+          title: schema.courses.title,
+          slug: schema.courses.slug,
+          thumbnail: schema.courses.thumbnail,
+          price: schema.courses.price,
+          discountedPrice: schema.courses.discountedPrice,
+          isFree: schema.courses.isFree,
+        },
+      })
       .from(schema.wishlists)
+      .leftJoin(schema.courses, eq(schema.wishlists.courseId, schema.courses.id))
       .where(and(...conditions))
       .orderBy(desc(schema.wishlists.createdAt))
       .limit(limit + 1)

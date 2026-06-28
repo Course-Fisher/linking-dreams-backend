@@ -47,6 +47,14 @@ export class EnrollmentsController {
     });
   }
 
+  @Get('course/:courseId')
+  async findMyForCourse(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Session() session: UserSession,
+  ) {
+    return this.enrollmentsService.getMyEnrollmentForCourse(courseId, session);
+  }
+
   @Get(':id')
   async findOne(
     @Param('id', ParseIntPipe) id: number,
