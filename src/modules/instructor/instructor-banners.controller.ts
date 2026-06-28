@@ -1,9 +1,11 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
 
 import { BannersService } from '../content/banners/banners.service';
 import { BannersQueryDto } from '../content/banners/dto/banners-query.dto';
 
 @Controller('instructor/banners')
+@MemberHasPermission({ permissions: { banners: ['read'] } })
 export class InstructorBannersController {
   constructor(private readonly bannersService: BannersService) {}
 

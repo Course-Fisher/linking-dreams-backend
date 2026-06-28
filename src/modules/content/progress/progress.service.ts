@@ -6,11 +6,12 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
+import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
 import { UpdateProgressDto } from './dto/update-progress.dto';
 
 @Injectable()
@@ -19,6 +20,7 @@ export class ProgressService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
+    private readonly courseOwnership: CourseOwnershipService,
   ) {}
 
   async recordProgress(
@@ -123,6 +125,84 @@ export class ProgressService {
       completedLessons: completedCount,
       progressPercent,
       lessons: progressRows,
+    };
+  }
+
+  async getCourseProgressOverview(courseId: number, session: UserSession) {
+    const canManage = await this.courseOwnership.validateCourseOwnership(
+      courseId,
+      session,
+    );
+    if (!canManage) {
+      throw new ForbiddenException('You do not manage this course');
+    }
+
+    const lessons = await this.publishedLessonIds(courseId);
+    const totalLessons = lessons.length;
+    const lessonIds = lessons.map((l) => l.id);
+
+    const enrollments = await this.database.query.enrollments.findMany({
+      where: and(
+        eq(schema.enrollments.courseId, courseId),
+        ne(schema.enrollments.status, 'cancelled'),
+      ),
+      columns: {
+        id: true,
+        studentId: true,
+        status: true,
+        enrolledAt: true,
+        completedAt: true,
+      },
+      with: {
+        student: { columns: { id: true, name: true, email: true, image: true } },
+      },
+    });
+
+    const counts = lessonIds.length
+      ? await this.database
+          .select({
+            studentId: schema.lessonProgress.studentId,
+            completedLessons: sql<number>`count(*)::int`,
+            lastActivityAt: sql<Date | null>`max(${schema.lessonProgress.lastWatchedAt})`,
+          })
+          .from(schema.lessonProgress)
+          .where(
+            and(
+              eq(schema.lessonProgress.isCompleted, true),
+              inArray(schema.lessonProgress.lessonId, lessonIds),
+            ),
+          )
+          .groupBy(schema.lessonProgress.studentId)
+      : [];
+
+    const byStudent = new Map(counts.map((c) => [c.studentId, c]));
+
+    const students = enrollments.map((enrollment) => {
+      const stats = byStudent.get(enrollment.studentId);
+      const completedLessons = stats?.completedLessons ?? 0;
+      const progressPercent =
+        totalLessons > 0
+          ? Math.round((completedLessons / totalLessons) * 100)
+          : 0;
+
+      return {
+        enrollmentId: enrollment.id,
+        student: enrollment.student,
+        status: enrollment.status,
+        enrolledAt: enrollment.enrolledAt,
+        completedAt: enrollment.completedAt,
+        totalLessons,
+        completedLessons,
+        progressPercent,
+        lastActivityAt: stats?.lastActivityAt ?? null,
+      };
+    });
+
+    return {
+      courseId,
+      totalLessons,
+      totalStudents: students.length,
+      students,
     };
   }
 

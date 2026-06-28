@@ -94,6 +94,7 @@ export class InstructorController {
   }
 
   @Get('instructor/dashboard/documents')
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   getDocuments(@Session() session: UserSession) {
     return this.dashboardService.getDocuments(session);
   }

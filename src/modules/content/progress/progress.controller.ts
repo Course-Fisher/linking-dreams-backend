@@ -31,4 +31,12 @@ export class ProgressController {
   ) {
     return this.progressService.getCourseProgress(courseId, session);
   }
+
+  @Get('courses/:courseId/progress/overview')
+  getCourseProgressOverview(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Session() session: UserSession,
+  ) {
+    return this.progressService.getCourseProgressOverview(courseId, session);
+  }
 }

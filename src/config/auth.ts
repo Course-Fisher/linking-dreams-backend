@@ -39,6 +39,7 @@ export const instructorOwnerRole = ac.newRole({
   transactions: ['read', 'update'],
   reviews: ['read', 'update', 'delete'],
   announcements: ['create', 'read', 'update', 'delete'],
+  banners: ['read'],
   notifications: ['create', 'update', 'delete'],
   ac: ['read'],
 });

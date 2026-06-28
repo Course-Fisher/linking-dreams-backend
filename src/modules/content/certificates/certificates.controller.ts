@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe } from '@nestjs/common';
 import {
   AllowAnonymous,
   Session,
@@ -14,6 +14,19 @@ export class CertificatesController {
   @Get()
   findMine(@Session() session: UserSession) {
     return this.certificatesService.findMine(session);
+  }
+
+  @Get('all')
+  findAll(@Session() session: UserSession) {
+    return this.certificatesService.findAll(session);
+  }
+
+  @Get('course/:courseId')
+  findForCourse(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Session() session: UserSession,
+  ) {
+    return this.certificatesService.findForCourse(courseId, session);
   }
 
   @AllowAnonymous()
