@@ -267,18 +267,18 @@ export class InstructorDashboardService {
       return [];
     }
 
-    const docs = await this.documentsService.findByProfile(profile.id);
+    const groups = await this.documentsService.findByProfile(profile.id);
 
-    return docs.map((doc) => {
-      if (doc.cloudinaryPublicId) {
-        return {
-          ...doc,
-          downloadUrl: this.cloudinary.signUrl(doc.cloudinaryPublicId, {
-            expiresIn: 3600,
-          }),
-        };
-      }
-      return { ...doc, downloadUrl: doc.url };
-    });
+    return groups.map((group) => ({
+      ...group,
+      files: group.files.map((file) => ({
+        ...file,
+        downloadUrl: file.cloudinaryPublicId
+          ? this.cloudinary.signUrl(file.cloudinaryPublicId, {
+              expiresIn: 3600,
+            })
+          : file.url,
+      })),
+    }));
   }
 }

@@ -42,10 +42,9 @@ export class InstructorOnboardingService {
           type: 'authenticated',
         },
       );
-      await this.documentsService.create(profileId, {
+      await this.documentsService.createFile(profileId, {
         name: labels[i] || file.originalname,
         url: result.secureUrl,
-        type: file.mimetype,
         cloudinaryPublicId: result.publicId,
       });
     }
