@@ -107,7 +107,7 @@ export class InstructorOnboardingService {
     const profile = await this.database.query.instructorProfiles.findFirst({
       where: eq(schema.instructorProfiles.userId, userId),
       with: {
-        documents: true,
+        documentGroups: { with: { files: true } },
       },
     });
 
@@ -194,7 +194,7 @@ export class InstructorOnboardingService {
             email: true,
           },
         },
-        documents: true,
+        documentGroups: { with: { files: true } },
       },
     });
 
@@ -202,16 +202,21 @@ export class InstructorOnboardingService {
       throw new NotFoundException('Profile not found');
     }
 
-    const docs = (profile.documents ?? []).map((doc) => ({
-      ...doc,
-      downloadUrl: doc.cloudinaryPublicId
-        ? this.cloudinary.signUrl(doc.cloudinaryPublicId, { expiresIn: 3600 })
-        : doc.url,
+    const documentGroups = (profile.documentGroups ?? []).map((group) => ({
+      ...group,
+      files: group.files.map((file) => ({
+        ...file,
+        downloadUrl: file.cloudinaryPublicId
+          ? this.cloudinary.signUrl(file.cloudinaryPublicId, {
+              expiresIn: 3600,
+            })
+          : file.url,
+      })),
     }));
 
     return {
       ...profile,
-      documents: docs,
+      documentGroups,
     };
   }
 

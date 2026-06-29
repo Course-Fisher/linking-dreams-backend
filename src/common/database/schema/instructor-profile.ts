@@ -35,14 +35,25 @@ export const instructorProfiles = pgTable('instructor_profiles', {
     .notNull(),
 });
 
-export const instructorDocuments = pgTable('instructor_documents', {
+export const instructorDocumentGroups = pgTable('instructor_document_groups', {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
   profileId: integer('profile_id')
     .notNull()
     .references(() => instructorProfiles.id, { onDelete: 'cascade' }),
   name: varchar({ length: 255 }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const instructorDocumentFiles = pgTable('instructor_document_files', {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  groupId: integer('group_id')
+    .notNull()
+    .references(() => instructorDocumentGroups.id, { onDelete: 'cascade' }),
   url: text().notNull(),
-  type: varchar({ length: 100 }).notNull(),
   cloudinaryPublicId: text('cloudinary_public_id'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at')
@@ -62,16 +73,27 @@ export const instructorProfilesRelations = relations(
       fields: [instructorProfiles.organizationId],
       references: [organization.id],
     }),
-    documents: many(instructorDocuments),
+    documentGroups: many(instructorDocumentGroups),
   }),
 );
 
-export const instructorDocumentsRelations = relations(
-  instructorDocuments,
-  ({ one }) => ({
+export const instructorDocumentGroupsRelations = relations(
+  instructorDocumentGroups,
+  ({ one, many }) => ({
     profile: one(instructorProfiles, {
-      fields: [instructorDocuments.profileId],
+      fields: [instructorDocumentGroups.profileId],
       references: [instructorProfiles.id],
+    }),
+    files: many(instructorDocumentFiles),
+  }),
+);
+
+export const instructorDocumentFilesRelations = relations(
+  instructorDocumentFiles,
+  ({ one }) => ({
+    group: one(instructorDocumentGroups, {
+      fields: [instructorDocumentFiles.groupId],
+      references: [instructorDocumentGroups.id],
     }),
   }),
 );

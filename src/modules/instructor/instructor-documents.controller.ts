@@ -6,12 +6,10 @@ import {
   NotFoundException,
   Param,
   ParseIntPipe,
-  Patch,
   Post,
   Session,
   UploadedFile,
   UseInterceptors,
-  ForbiddenException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { type UserSession } from '@thallesp/nestjs-better-auth';
@@ -24,7 +22,6 @@ import { schema } from '../../common/database/schema';
 import { CloudinaryService } from '../../common/cloudinary/cloudinary.service';
 import { AuthorizationService } from '../../common/shared/authorization.service';
 import { CreateDocumentDto } from '../content/documents/dto/create-document.dto';
-import { UpdateDocumentDto } from '../content/documents/dto/update-document.dto';
 import { InstructorDocumentsService } from '../content/documents/documents.service';
 
 @Controller('instructor/onboarding/profile/documents')
@@ -48,21 +45,27 @@ export class InstructorDocumentsController {
     return profile.id;
   }
 
+  private signGroup(
+    group: Awaited<ReturnType<InstructorDocumentsService['findGroup']>>,
+  ) {
+    return {
+      ...group,
+      files: group.files.map((file) => ({
+        ...file,
+        downloadUrl: file.cloudinaryPublicId
+          ? this.cloudinary.signUrl(file.cloudinaryPublicId, {
+              expiresIn: 3600,
+            })
+          : file.url,
+      })),
+    };
+  }
+
   @Get()
   async findAll(@Session() session: UserSession) {
     const profileId = await this.getProfileId(session);
-    const docs = await this.documentsService.findByProfile(profileId);
-    return docs.map((doc) => {
-      if (doc.cloudinaryPublicId) {
-        return {
-          ...doc,
-          downloadUrl: this.cloudinary.signUrl(doc.cloudinaryPublicId, {
-            expiresIn: 3600,
-          }),
-        };
-      }
-      return { ...doc, downloadUrl: doc.url };
-    });
+    const groups = await this.documentsService.findByProfile(profileId);
+    return groups.map((g) => this.signGroup(g));
   }
 
   @Post()
@@ -75,27 +78,43 @@ export class InstructorDocumentsController {
     const profileId = await this.getProfileId(session);
 
     let cloudinaryPublicId: string | undefined;
-    let url = dto.url || '';
-    const type = dto.type || file?.mimetype || 'unknown';
+    let url = '';
 
     if (file) {
       const result = await this.cloudinary.upload(
         file,
         'instructor-documents',
-        {
-          type: 'authenticated',
-        },
+        { type: 'authenticated' },
       );
       cloudinaryPublicId = result.publicId;
       url = result.secureUrl;
     }
 
-    return this.documentsService.create(profileId, {
+    return this.documentsService.createFile(profileId, {
       name: dto.name,
       url,
-      type,
       cloudinaryPublicId,
     });
+  }
+
+  @Get('files/:fileId/download')
+  async downloadFile(
+    @Param('fileId', ParseIntPipe) fileId: number,
+    @Session() session: UserSession,
+  ) {
+    const profileId = await this.getProfileId(session);
+    const file = await this.documentsService.findFile(fileId, profileId);
+
+    if (!file.cloudinaryPublicId) {
+      return { url: file.url };
+    }
+
+    return {
+      url: this.cloudinary.signUrl(file.cloudinaryPublicId, {
+        expiresIn: 3600,
+      }),
+      expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    };
   }
 
   @Get(':id')
@@ -104,90 +123,44 @@ export class InstructorDocumentsController {
     @Session() session: UserSession,
   ) {
     const profileId = await this.getProfileId(session);
-    return this.documentsService.findOne(id, profileId);
-  }
-
-  @Get(':id/download')
-  async download(
-    @Param('id', ParseIntPipe) id: number,
-    @Session() session: UserSession,
-  ) {
-    const doc = await this.database.query.instructorDocuments.findFirst({
-      where: eq(schema.instructorDocuments.id, id),
-      with: {
-        profile: true,
-      },
-    });
-
-    if (!doc) {
-      throw new NotFoundException('Document not found');
-    }
-
-    const isOwner = doc.profile.userId === session.user.id;
-    if (!isOwner && !this.authorization.isAdmin(session)) {
-      throw new ForbiddenException('Access denied');
-    }
-
-    if (!doc.cloudinaryPublicId) {
-      return { url: doc.url };
-    }
-
-    const signedUrl = this.cloudinary.signUrl(doc.cloudinaryPublicId, {
-      expiresIn: 3600,
-    });
-
-    return {
-      url: signedUrl,
-      expiresAt: Math.floor(Date.now() / 1000) + 3600,
-      name: doc.name,
-      type: doc.type,
-    };
-  }
-
-  @Patch(':id')
-  @UseInterceptors(FileInterceptor('file'))
-  async update(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateDocumentDto,
-    @UploadedFile() file: Express.Multer.File,
-    @Session() session: UserSession,
-  ) {
-    const profileId = await this.getProfileId(session);
-
-    const updateData: Record<string, any> = {};
-
-    if (dto.name !== undefined) updateData.name = dto.name;
-    if (dto.type !== undefined) updateData.type = dto.type;
-
-    if (file) {
-      const result = await this.cloudinary.upload(
-        file,
-        'instructor-documents',
-        {
-          type: 'authenticated',
-        },
-      );
-      updateData.url = result.secureUrl;
-      updateData.cloudinaryPublicId = result.publicId;
-    }
-
-    if (dto.url !== undefined) updateData.url = dto.url;
-
-    return this.documentsService.update(id, profileId, updateData);
+    const group = await this.documentsService.findGroup(id, profileId);
+    return this.signGroup(group);
   }
 
   @Delete(':id')
-  async remove(
+  async removeGroup(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
     const profileId = await this.getProfileId(session);
-    const doc = await this.documentsService.findOne(id, profileId);
+    const group = await this.documentsService.removeGroup(id, profileId);
 
-    if (doc.cloudinaryPublicId) {
-      await this.cloudinary.delete(doc.cloudinaryPublicId).catch(() => {});
+    await Promise.allSettled(
+      group.files
+        .filter((f) => f.cloudinaryPublicId)
+        .map((f) => this.cloudinary.delete(f.cloudinaryPublicId!)),
+    );
+
+    return { success: true };
+  }
+
+  @Delete(':groupId/files/:fileId')
+  async removeFile(
+    @Param('groupId', ParseIntPipe) groupId: number,
+    @Param('fileId', ParseIntPipe) fileId: number,
+    @Session() session: UserSession,
+  ) {
+    const profileId = await this.getProfileId(session);
+    const group = await this.documentsService.findGroup(groupId, profileId);
+    if (!group.files.some((f) => f.id === fileId)) {
+      throw new NotFoundException('File not found in this group');
     }
 
-    return this.documentsService.remove(id, profileId);
+    const file = await this.documentsService.removeFile(fileId, profileId);
+    if (file.cloudinaryPublicId) {
+      await this.cloudinary.delete(file.cloudinaryPublicId).catch(() => {});
+    }
+
+    return { success: true };
   }
 }
