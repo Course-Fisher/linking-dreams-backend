@@ -296,6 +296,20 @@ export const notifications = pgTable(
   ],
 );
 
+export const deviceTokens = pgTable(
+  'device_tokens',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    token: text('token').notNull().unique(),
+    platform: varchar({ length: 16 }).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [index('idx_device_tokens_user').on(t.userId)],
+);
+
 export const courseResources = pgTable(
   'course_resources',
   {

@@ -5,29 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1778923453618,
-      "tag": "0000_unusual_nightcrawler",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1781835610224,
-      "tag": "0001_living_shooting_star",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1782145860562,
-      "tag": "0002_mean_jimmy_woo",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1782734145735,
-      "tag": "0003_overconfident_bill_hollister",
+      "when": 1782921304301,
+      "tag": "0000_tricky_warhawk",
       "breakpoints": true
     }
   ]
