@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import 'dotenv/config';
 import { sql } from 'drizzle-orm';
-import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 
 import { schema } from '../common/database/schema';

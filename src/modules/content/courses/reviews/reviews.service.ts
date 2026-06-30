@@ -96,7 +96,7 @@ export class ReviewsService {
         });
       }
     } catch (error) {
-      this.logger.warn(
+      this.logger.error(
         `Failed to emit review.created for review ${newReview?.id}`,
         error instanceof Error ? error.stack : String(error),
       );

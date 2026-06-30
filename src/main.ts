@@ -16,6 +16,7 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule, {
     bodyParser: false,
+    logger: ['error', 'warn'],
   });
   app.enableShutdownHooks();
 

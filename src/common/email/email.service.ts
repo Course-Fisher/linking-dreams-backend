@@ -15,7 +15,6 @@ export class EmailService {
       'Linking Dreams <onboarding@resend.dev>';
 
     if (!apiKey) {
-      this.logger.warn('RESEND_API_KEY not set, emails are disabled');
       this.resend = null;
       return;
     }
@@ -25,9 +24,6 @@ export class EmailService {
 
   async send(to: string, subject: string, html: string): Promise<void> {
     if (!this.resend) {
-      this.logger.debug(
-        `Email suppressed (no API key), to: ${to}, subject: ${subject}`,
-      );
       return;
     }
 

@@ -14,9 +14,6 @@ export class PushService {
     const privateKey = config.get<string>('FIREBASE_PRIVATE_KEY');
 
     if (!projectId || !clientEmail || !privateKey) {
-      this.logger.warn(
-        'FIREBASE_PROJECT_ID/FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY not set, push notifications disabled',
-      );
       this.messaging = null;
       return;
     }
@@ -40,13 +37,10 @@ export class PushService {
     if (!this.messaging || tokens.length === 0) return;
 
     try {
-      const response = await this.messaging.sendEachForMulticast({
+      await this.messaging.sendEachForMulticast({
         tokens,
         notification,
       });
-      this.logger.debug(
-        `Push sent: ${response.successCount} succeeded, ${response.failureCount} failed`,
-      );
     } catch (error) {
       this.logger.error('Failed to send push notification', error as Error);
     }

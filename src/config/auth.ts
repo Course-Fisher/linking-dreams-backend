@@ -35,6 +35,7 @@ export const ownerRole = ac.newRole({
 
 export const instructorOwnerRole = ac.newRole({
   courses: ['create', 'read', 'update', 'delete'],
+  categories: ['create', 'read'],
   students: ['read'],
   transactions: ['read', 'update'],
   reviews: ['read', 'update', 'delete'],

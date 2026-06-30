@@ -79,7 +79,6 @@ import { ac, instructorOwnerRole, memberRole, ownerRole } from './auth';
             passkey(),
             admin(),
             bearer(),
-            tanstackStartCookies(),
             lastLoginMethod(),
             i18n({
               translations: {
@@ -125,6 +124,7 @@ import { ac, instructorOwnerRole, memberRole, ownerRole } from './auth';
                 );
               },
             }),
+            tanstackStartCookies(),
           ],
           databaseHooks: {},
           trustedOrigins: [
@@ -140,13 +140,16 @@ import { ac, instructorOwnerRole, memberRole, ownerRole } from './auth';
             'exp://**',
             'exp://192.168.*.*:*/**',
           ],
-          advanced: {
-            defaultCookieAttributes: {
-              sameSite: 'none',
-              secure: true,
-              partitioned: true,
-            },
-          },
+          advanced:
+            process.env.NODE_ENV === 'production'
+              ? {
+                  defaultCookieAttributes: {
+                    sameSite: 'none',
+                    secure: true,
+                    partitioned: true,
+                  },
+                }
+              : undefined,
         }),
       }),
       inject: [DATABASE_CONNECTION, ConfigService, EmailService],
