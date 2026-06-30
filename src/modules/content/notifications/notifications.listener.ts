@@ -94,13 +94,13 @@ export class NotificationsListener {
     studentIds: string[];
   }) {
     try {
-      const studentNotifications = payload.studentIds.map((studentId) =>
-        this.notificationsService.create({
+      const studentNotifications = this.notificationsService.createMany(
+        payload.studentIds.map((studentId) => ({
           userId: studentId,
-          type: 'course_published',
+          type: 'course_published' as const,
           relatedId: payload.courseId,
           message: `New content is live in "${payload.title}". Jump back in and keep learning!`,
-        }),
+        })),
       );
 
       const instructorNotification = payload.teacherId
@@ -119,7 +119,7 @@ export class NotificationsListener {
       });
 
       await Promise.all([
-        ...studentNotifications,
+        studentNotifications,
         instructorNotification,
         adminNotification,
       ]);
@@ -136,13 +136,13 @@ export class NotificationsListener {
     studentIds: string[];
   }) {
     try {
-      const studentNotifications = payload.studentIds.map((studentId) =>
-        this.notificationsService.create({
+      const studentNotifications = this.notificationsService.createMany(
+        payload.studentIds.map((studentId) => ({
           userId: studentId,
-          type: 'course_unpublished',
+          type: 'course_unpublished' as const,
           relatedId: payload.courseId,
           message: `"${payload.title}" is temporarily unavailable. Your progress is saved and we will notify you when it is back.`,
-        }),
+        })),
       );
 
       const instructorNotification = payload.teacherId
@@ -161,7 +161,7 @@ export class NotificationsListener {
       });
 
       await Promise.all([
-        ...studentNotifications,
+        studentNotifications,
         instructorNotification,
         adminNotification,
       ]);
@@ -179,13 +179,13 @@ export class NotificationsListener {
     studentIds: string[];
   }) {
     try {
-      const studentNotifications = payload.studentIds.map((studentId) =>
-        this.notificationsService.create({
+      const studentNotifications = this.notificationsService.createMany(
+        payload.studentIds.map((studentId) => ({
           userId: studentId,
-          type: 'announcement',
+          type: 'announcement' as const,
           relatedId: payload.announcementId,
           message: `New announcement in "${payload.courseTitle}": ${payload.announcementTitle}`,
-        }),
+        })),
       );
 
       const adminNotification = this.notificationsService.notifyAdmins({
@@ -194,7 +194,7 @@ export class NotificationsListener {
         message: `New announcement in "${payload.courseTitle}": ${payload.announcementTitle}`,
       });
 
-      await Promise.all([...studentNotifications, adminNotification]);
+      await Promise.all([studentNotifications, adminNotification]);
     } catch (error) {
       this.logger.error('Failed to handle announcement.created', error);
     }

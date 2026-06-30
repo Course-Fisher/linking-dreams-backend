@@ -1,6 +1,7 @@
 import { relations } from 'drizzle-orm';
 import {
   boolean,
+  index,
   integer,
   pgTable,
   text,
@@ -11,47 +12,55 @@ import {
 import { user } from './auth';
 import { courses, lessons } from './course';
 
-export const courseQuestions = pgTable('course_questions', {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  courseId: integer('course_id')
-    .notNull()
-    .references(() => courses.id, { onDelete: 'cascade' }),
-  lessonId: integer('lesson_id').references(() => lessons.id, {
-    onDelete: 'set null',
-  }),
-  authorId: text('author_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
+export const courseQuestions = pgTable(
+  'course_questions',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    courseId: integer('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+    lessonId: integer('lesson_id').references(() => lessons.id, {
+      onDelete: 'set null',
+    }),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
 
-  title: varchar({ length: 255 }).notNull(),
-  body: text().notNull(),
-  isResolved: boolean('is_resolved').default(false).notNull(),
+    title: varchar({ length: 255 }).notNull(),
+    body: text().notNull(),
+    isResolved: boolean('is_resolved').default(false).notNull(),
 
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at')
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [index('idx_course_questions_course').on(t.courseId)],
+);
 
-export const courseAnswers = pgTable('course_answers', {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  questionId: integer('question_id')
-    .notNull()
-    .references(() => courseQuestions.id, { onDelete: 'cascade' }),
-  authorId: text('author_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
+export const courseAnswers = pgTable(
+  'course_answers',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    questionId: integer('question_id')
+      .notNull()
+      .references(() => courseQuestions.id, { onDelete: 'cascade' }),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
 
-  body: text().notNull(),
-  isAccepted: boolean('is_accepted').default(false).notNull(),
+    body: text().notNull(),
+    isAccepted: boolean('is_accepted').default(false).notNull(),
 
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at')
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [index('idx_course_answers_question').on(t.questionId)],
+);
 
 export const courseQuestionsRelations = relations(
   courseQuestions,

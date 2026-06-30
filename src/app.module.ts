@@ -6,7 +6,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 
 import { AuthModule } from '@thallesp/nestjs-better-auth';
-import { expo } from "@better-auth/expo";
+import { expo } from '@better-auth/expo';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { admin, organization } from 'better-auth/plugins';
@@ -90,19 +90,18 @@ import { OrganizationModule } from './modules/organization/organization.module';
               },
             }),
           ],
-          databaseHooks: {},
           trustedOrigins: [
             ...config
-              .getOrThrow<string>("ADMIN_URLS")
-              .split(",")
+              .getOrThrow<string>('ADMIN_URLS')
+              .split(',')
               .map((origin) => origin.trim())
               .filter(Boolean),
 
-            "linkingdreams://",
-            "linkingdreams://*",
-            "exp://",
-            "exp://**",
-            "exp://192.168.*.*:*/**",
+            'linkingdreams://',
+            'linkingdreams://*',
+            'exp://',
+            'exp://**',
+            'exp://192.168.*.*:*/**',
           ],
           advanced: {
             defaultCookieAttributes: {
@@ -134,4 +133,4 @@ import { OrganizationModule } from './modules/organization/organization.module';
   controllers: [],
   providers: [],
 })
-export class AppModule { }
+export class AppModule {}

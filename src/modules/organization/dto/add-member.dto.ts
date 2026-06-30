@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class AddMemberDto {
   @IsEmail()
@@ -6,5 +6,6 @@ export class AddMemberDto {
 
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   role?: string;
 }

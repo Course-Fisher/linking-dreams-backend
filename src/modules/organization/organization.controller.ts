@@ -27,8 +27,14 @@ export class OrganizationController {
   constructor(private readonly organizationService: OrganizationService) {}
 
   @Get('me')
-  getCurrentOrganization(@Session() session: UserSession) {
-    return this.organizationService.getCurrentOrganization(session.session);
+  getCurrentOrganization(
+    @Req() request: Request,
+    @Session() session: UserSession,
+  ) {
+    return this.organizationService.getCurrentOrganization(
+      fromNodeHeaders(request.headers),
+      session.session,
+    );
   }
 
   @Get('members')

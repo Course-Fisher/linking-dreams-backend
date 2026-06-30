@@ -5,7 +5,7 @@ This project has **two separate, deliberately-decoupled role systems**. Mixing t
 | | System role | Organization role |
 |---|---|---|
 | Lives on | `user.role` (Better Auth `admin` plugin) | `member.role` (Better Auth `organization` plugin) |
-| Values | `admin` \| `instructor` \| `user` | `owner` \| `member` |
+| Values | `admin` \| `instructor` \| `user` | `owner` \| `instructor-owner` \| `member` |
 | Scope | Global, one per user | Per-organization, a user's role can differ between orgs (though in this app every user only ever belongs to one org) |
 | Decorator | `@Roles([...])` | `@OrgRoles([...])` / `@MemberHasPermission(...)` |
 | Checked by | `AuthorizationService` / `session.user.role` | `session.session.activeOrganizationId` + the member row in that org |
@@ -53,10 +53,18 @@ This is the "orchestrator pattern" mentioned in `CLAUDE.md`: parent controllers 
 
 Every admin and every instructor belongs to exactly one **organization** (`schema.organization` + `schema.member`):
 
-- **Platform org** (`kind: 'platform'`), created once on boot (`OrganizationService.onApplicationBootstrap`). Every system `admin` is auto-added as a `member` with org role `owner`.
-- **Instructor org**, created per-instructor when their onboarding profile is approved (`InstructorListener.handleProfileApproved`). The instructor is added as `owner` of their own org.
+- **Platform org** (`kind: 'platform'`), created once on boot (`OrganizationService.onApplicationBootstrap`). Every system `admin` is auto-added with org role **`owner`** (full CRUD, `ownerRole`).
+- **Instructor org**, created **at signup** for every instructor account by `InstructorOrganizationHook` (`afterUserCreate` / `beforeSessionCreate`), with org role **`member`** (read-only). When the instructor's onboarding profile is later **approved**, `InstructorListener.handleProfileApproved` upgrades that same membership to **`instructor-owner`** (`instructorOwnerRole`).
 
-So in practice, `owner` is the only org role currently in use, `member` exists for future multi-person orgs (e.g. instructor teams) but isn't assigned anywhere today.
+So all three org roles are in active use:
+
+| Org role | Who has it | Grants |
+|---|---|---|
+| `owner` | Platform admins | Full CRUD on every resource (`ownerRole`) |
+| `instructor-owner` | Approved instructors, in their own org | CRUD on their courses/announcements; read/update on their students & transactions; read-only banners (`instructorOwnerRole`) |
+| `member` | Instructors **before** approval (read-only holding state); reserved for future multi-person org members | Read-only across resources (`memberRole`) |
+
+The upshot: an unapproved instructor is a read-only `member` and cannot create courses until their profile is approved and they become `instructor-owner`.
 
 ### Custom access control (`backend/src/config/auth.ts`)
 
@@ -72,8 +80,9 @@ const statement = {
 } as const;
 ```
 
-- `ownerRole`, full CRUD on everything.
-- `memberRole`, read-only on everything, plus `ac: ['read']`.
+- `ownerRole`, full CRUD on everything (platform admins).
+- `instructorOwnerRole`, the role an **approved instructor** owns their org with: CRUD on `courses`, `announcements`, and `notifications`; `read`/`update` on `transactions`; `read`/`update`/`delete` on `reviews`; `read` on `students` and `banners`; `ac: ['read']`. Managing categories, other instructors, banners, and org settings stays platform-admin-only.
+- `memberRole`, read-only on everything, plus `ac: ['read']`. Assigned to unapproved instructors (and reserved for future multi-person org members).
 
 Guard org-scoped routes with `@MemberHasPermission`:
 

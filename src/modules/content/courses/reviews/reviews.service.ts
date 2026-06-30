@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ForbiddenException,
   BadRequestException,
@@ -28,6 +29,8 @@ interface ReviewsQueryParams {
 
 @Injectable()
 export class ReviewsService {
+  private readonly logger = new Logger(ReviewsService.name);
+
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
@@ -92,7 +95,11 @@ export class ReviewsService {
           courseTitle: course.title,
         });
       }
-    } catch {
+    } catch (error) {
+      this.logger.warn(
+        `Failed to emit review.created for review ${newReview?.id}`,
+        error instanceof Error ? error.stack : String(error),
+      );
     }
 
     return newReview;

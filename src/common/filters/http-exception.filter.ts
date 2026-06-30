@@ -18,22 +18,31 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let message = 'Internal server error';
+    let message: string | string[] = 'Internal server error';
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const exceptionResponse = exception.getResponse();
-      message =
-        typeof exceptionResponse === 'string'
-          ? exceptionResponse
-          : (exceptionResponse as { message: string }).message ||
-            exception.message;
+      if (typeof exceptionResponse === 'string') {
+        message = exceptionResponse;
+      } else {
+        const body = exceptionResponse as { message?: string | string[] };
+        message = body.message ?? exception.message;
+      }
     } else if (exception instanceof APIError) {
       status = exception.statusCode;
       message = exception.body?.message ?? exception.message;
-    } else if (exception instanceof Error) {
-      message = exception.message;
-      this.logger.error(exception.message, exception.stack);
+    }
+
+    if (
+      !(exception instanceof HttpException) &&
+      !(exception instanceof APIError)
+    ) {
+      const stack = exception instanceof Error ? exception.stack : undefined;
+      this.logger.error(
+        `Unhandled exception: ${this.describe(exception)}`,
+        stack,
+      );
     }
 
     response.status(status).json({
@@ -41,5 +50,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message,
       timestamp: new Date().toISOString(),
     });
+  }
+
+  private describe(exception: unknown): string {
+    if (exception instanceof Error) return exception.message;
+    try {
+      return typeof exception === 'string'
+        ? exception
+        : JSON.stringify(exception);
+    } catch {
+      return String(exception);
+    }
   }
 }

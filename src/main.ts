@@ -1,4 +1,5 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
@@ -18,7 +19,8 @@ async function bootstrap() {
   });
   app.enableShutdownHooks();
 
-  const allowedOrigins = (process.env.ADMIN_URLS ?? '')
+  const config = app.get(ConfigService);
+  const allowedOrigins = (config.get<string>('ADMIN_URLS') ?? '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);

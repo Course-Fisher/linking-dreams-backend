@@ -6,7 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, desc, eq, or, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
@@ -141,22 +141,28 @@ export class EnrollmentsService {
     }
 
     if (course.isFree) {
-      const [[enrollment]] = await Promise.all([
-        this.database
+      const enrollment = await this.database.transaction(async (tx) => {
+        const [created] = await tx
           .insert(schema.enrollments)
           .values({
             studentId: session.user.id,
             courseId: dto.courseId,
             pricePaid: '0',
           })
-          .returning(),
-        this.database.insert(schema.transactions).values({
-          studentId: session.user.id,
-          courseId: dto.courseId,
-          amount: '0',
-          status: 'completed',
-        }),
-      ]);
+          .returning();
+
+        await this.transactionsService.create(
+          {
+            studentId: session.user.id,
+            courseId: dto.courseId,
+            amount: '0',
+            status: 'completed',
+          },
+          tx,
+        );
+
+        return created;
+      });
 
       this.eventEmitter.emit('enrollment.created', {
         enrollmentId: enrollment.id,
@@ -196,13 +202,18 @@ export class EnrollmentsService {
         transaction: typeof schema.transactions.$inferSelect | null;
       })[];
 
-    const studentIds = [...new Set(rows.map((r) => r.studentId))];
-    const courseIds = [...new Set(rows.map((r) => r.courseId))];
+    const uniquePairs = [
+      ...new Map(rows.map((r) => [`${r.studentId}:${r.courseId}`, r])).values(),
+    ];
 
     const transactions = await this.database.query.transactions.findMany({
-      where: and(
-        inArray(schema.transactions.studentId, studentIds),
-        inArray(schema.transactions.courseId, courseIds),
+      where: or(
+        ...uniquePairs.map((r) =>
+          and(
+            eq(schema.transactions.studentId, r.studentId),
+            eq(schema.transactions.courseId, r.courseId),
+          ),
+        ),
       ),
       orderBy: desc(schema.transactions.createdAt),
     });

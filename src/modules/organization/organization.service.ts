@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '@thallesp/nestjs-better-auth';
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../common/database/database-connection';
@@ -38,8 +38,6 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
   ],
 };
 
-const FULL_ACCESS_ROLES = new Set(['owner', 'admin', 'instructor-owner']);
-
 interface OrganizationApi {
   listMembers: (args: {
     headers: Headers;
@@ -57,6 +55,13 @@ interface OrganizationApi {
     headers: Headers;
     body: { organizationId: string; memberIdOrEmail: string };
   }) => Promise<unknown>;
+  hasPermission: (args: {
+    headers: Headers;
+    body: {
+      organizationId?: string;
+      permissions: Record<string, string[]>;
+    };
+  }) => Promise<{ error: string | null; success: boolean }>;
   listOrgRoles: (args: {
     headers: Headers;
     query: { organizationId: string };
@@ -173,23 +178,13 @@ export class OrganizationService implements OnApplicationBootstrap {
     return organization;
   }
 
-  async getCurrentOrganization(session: {
-    activeOrganizationId?: string;
-    userId?: string;
-  }) {
+  async getCurrentOrganization(
+    headers: Headers,
+    session: { activeOrganizationId?: string },
+  ) {
     const organization = await this.getActiveOrganization(session);
 
-    const membership = session.userId
-      ? await this.database.query.member.findFirst({
-          where: and(
-            eq(schema.member.organizationId, organization.id),
-            eq(schema.member.userId, session.userId),
-          ),
-        })
-      : undefined;
-
-    const hasFullAccess =
-      !!membership && FULL_ACCESS_ROLES.has(membership.role);
+    const hasFullAccess = await this.hasFullAccess(headers, organization.id);
 
     return {
       id: organization.id,
@@ -200,6 +195,24 @@ export class OrganizationService implements OnApplicationBootstrap {
         ? (ORG_KIND_RESOURCES[organization.kind] ?? [])
         : [],
     };
+  }
+
+  private async hasFullAccess(
+    headers: Headers,
+    organizationId: string,
+  ): Promise<boolean> {
+    try {
+      const { success } = await this.authService.api.hasPermission({
+        headers,
+        body: {
+          organizationId,
+          permissions: { courses: ['update'] },
+        },
+      });
+      return success;
+    } catch {
+      return false;
+    }
   }
 
   async listMembers(

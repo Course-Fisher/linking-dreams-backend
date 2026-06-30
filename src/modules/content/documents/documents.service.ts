@@ -4,11 +4,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, count, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
+import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
+import { CreateDocumentDto } from './dto/create-document.dto';
 
 interface CreateFileInput {
   name: string;
@@ -16,12 +19,124 @@ interface CreateFileInput {
   cloudinaryPublicId?: string | null;
 }
 
+const SIGNED_URL_TTL_SECONDS = 3600;
+
 @Injectable()
 export class InstructorDocumentsService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
+    private readonly cloudinary: CloudinaryService,
   ) {}
+
+  async resolveProfileId(session: UserSession): Promise<number> {
+    const profile = await this.database.query.instructorProfiles.findFirst({
+      where: eq(schema.instructorProfiles.userId, session.user.id),
+      columns: { id: true },
+    });
+    if (!profile) {
+      throw new NotFoundException('Instructor profile not found');
+    }
+    return profile.id;
+  }
+
+  private signGroup<
+    G extends {
+      files: { url: string; cloudinaryPublicId: string | null }[];
+    },
+  >(group: G) {
+    return {
+      ...group,
+      files: group.files.map((file) => ({
+        ...file,
+        downloadUrl: file.cloudinaryPublicId
+          ? this.cloudinary.signUrl(file.cloudinaryPublicId, {
+              expiresIn: SIGNED_URL_TTL_SECONDS,
+            })
+          : file.url,
+      })),
+    };
+  }
+
+  async findSignedGroups(profileId: number) {
+    const groups = await this.findByProfile(profileId);
+    return groups.map((group) => this.signGroup(group));
+  }
+
+  async findSignedGroup(groupId: number, profileId: number) {
+    const group = await this.findGroup(groupId, profileId);
+    return this.signGroup(group);
+  }
+
+  async uploadDocument(
+    profileId: number,
+    dto: CreateDocumentDto,
+    file?: Express.Multer.File,
+  ) {
+    let cloudinaryPublicId: string | undefined;
+    let url = '';
+
+    if (file) {
+      const result = await this.cloudinary.upload(
+        file,
+        'instructor-documents',
+        { type: 'authenticated' },
+      );
+      cloudinaryPublicId = result.publicId;
+      url = result.secureUrl;
+    }
+
+    return this.createFile(profileId, {
+      name: dto.name,
+      url,
+      cloudinaryPublicId,
+    });
+  }
+
+  async getDownloadUrl(fileId: number, profileId: number) {
+    const file = await this.findFile(fileId, profileId);
+
+    if (!file.cloudinaryPublicId) {
+      return { url: file.url };
+    }
+
+    return {
+      url: this.cloudinary.signUrl(file.cloudinaryPublicId, {
+        expiresIn: SIGNED_URL_TTL_SECONDS,
+      }),
+      expiresAt: Math.floor(Date.now() / 1000) + SIGNED_URL_TTL_SECONDS,
+    };
+  }
+
+  async removeGroupWithAssets(groupId: number, profileId: number) {
+    const group = await this.removeGroup(groupId, profileId);
+
+    await Promise.allSettled(
+      group.files
+        .filter((f) => f.cloudinaryPublicId)
+        .map((f) => this.cloudinary.delete(f.cloudinaryPublicId!)),
+    );
+
+    return { success: true };
+  }
+
+  async removeFileWithAsset(
+    groupId: number,
+    fileId: number,
+    profileId: number,
+  ) {
+    const group = await this.findGroup(groupId, profileId);
+    if (!group.files.some((f) => f.id === fileId)) {
+      throw new NotFoundException('File not found in this group');
+    }
+
+    const file = await this.removeFile(fileId, profileId);
+    if (file.cloudinaryPublicId) {
+      await this.cloudinary.delete(file.cloudinaryPublicId).catch(() => {});
+    }
+
+    return { success: true };
+  }
 
   async findByProfile(profileId: number) {
     return this.database.query.instructorDocumentGroups.findMany({

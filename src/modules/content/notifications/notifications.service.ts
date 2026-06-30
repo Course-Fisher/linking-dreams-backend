@@ -87,6 +87,21 @@ export class NotificationsService {
     return notification;
   }
 
+  async createMany(notifications: CreateNotificationDto[]) {
+    if (notifications.length === 0) return [];
+
+    const created = await this.database
+      .insert(schema.notifications)
+      .values(notifications)
+      .returning();
+
+    for (const notification of created) {
+      this.broadcast(notification);
+    }
+
+    return created;
+  }
+
   async notifyAdmins(
     notification: Pick<CreateNotificationDto, 'type' | 'message' | 'relatedId'>,
   ) {
@@ -95,8 +110,8 @@ export class NotificationsService {
       columns: { id: true },
     });
 
-    await Promise.all(
-      admins.map((admin) => this.create({ ...notification, userId: admin.id })),
+    await this.createMany(
+      admins.map((admin) => ({ ...notification, userId: admin.id })),
     );
   }
 

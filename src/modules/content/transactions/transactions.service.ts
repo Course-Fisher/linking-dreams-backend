@@ -73,14 +73,18 @@ export class TransactionsService {
     return conditions.length > 0 ? and(...conditions) : undefined;
   }
 
-  async create(data: {
-    studentId: string;
-    courseId: number;
-    amount: string;
-    image?: string;
-    remarks?: string;
-  }) {
-    const [transaction] = await this.database
+  async create(
+    data: {
+      studentId: string;
+      courseId: number;
+      amount: string;
+      image?: string;
+      remarks?: string;
+      status?: TransactionStatus;
+    },
+    tx: Pick<NodePgDatabase<typeof schema>, 'insert'> = this.database,
+  ) {
+    const [transaction] = await tx
       .insert(schema.transactions)
       .values({
         studentId: data.studentId,
@@ -88,6 +92,7 @@ export class TransactionsService {
         amount: data.amount,
         image: data.image ?? null,
         remarks: data.remarks ?? null,
+        status: data.status ?? 'pending',
       })
       .returning();
 

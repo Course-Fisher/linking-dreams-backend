@@ -247,25 +247,31 @@ export class QuizzesService {
     quizId: number,
     questions: CreateQuizQuestionDto[],
   ) {
-    for (const [qIndex, question] of questions.entries()) {
-      const [created] = await tx
-        .insert(schema.quizQuestions)
-        .values({
+    if (questions.length === 0) return;
+
+    const createdQuestions = await tx
+      .insert(schema.quizQuestions)
+      .values(
+        questions.map((question, qIndex) => ({
           quizId,
           prompt: question.prompt,
           points: question.points ?? 1,
           order: question.order ?? qIndex,
-        })
-        .returning({ id: schema.quizQuestions.id });
-
-      await tx.insert(schema.quizOptions).values(
-        question.options.map((opt, oIndex) => ({
-          questionId: created.id,
-          text: opt.text,
-          isCorrect: opt.isCorrect ?? false,
-          order: opt.order ?? oIndex,
         })),
-      );
+      )
+      .returning({ id: schema.quizQuestions.id });
+
+    const options = questions.flatMap((question, qIndex) =>
+      question.options.map((opt, oIndex) => ({
+        questionId: createdQuestions[qIndex].id,
+        text: opt.text,
+        isCorrect: opt.isCorrect ?? false,
+        order: opt.order ?? oIndex,
+      })),
+    );
+
+    if (options.length > 0) {
+      await tx.insert(schema.quizOptions).values(options);
     }
   }
 

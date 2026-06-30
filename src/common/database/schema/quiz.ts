@@ -1,6 +1,7 @@
 import { relations } from 'drizzle-orm';
 import {
   boolean,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -12,66 +13,84 @@ import {
 import { user } from './auth';
 import { courses } from './course';
 
-export const quizzes = pgTable('quizzes', {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  courseId: integer('course_id')
-    .notNull()
-    .references(() => courses.id, { onDelete: 'cascade' }),
+export const quizzes = pgTable(
+  'quizzes',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    courseId: integer('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
 
-  title: varchar({ length: 255 }).notNull(),
-  description: text(),
+    title: varchar({ length: 255 }).notNull(),
+    description: text(),
 
-  passingScore: integer('passing_score').notNull().default(70),
-  order: integer('order').notNull().default(0),
-  isPublished: boolean('is_published').default(false).notNull(),
+    passingScore: integer('passing_score').notNull().default(70),
+    order: integer('order').notNull().default(0),
+    isPublished: boolean('is_published').default(false).notNull(),
 
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at')
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [index('idx_quizzes_course').on(t.courseId)],
+);
 
-export const quizQuestions = pgTable('quiz_questions', {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  quizId: integer('quiz_id')
-    .notNull()
-    .references(() => quizzes.id, { onDelete: 'cascade' }),
+export const quizQuestions = pgTable(
+  'quiz_questions',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    quizId: integer('quiz_id')
+      .notNull()
+      .references(() => quizzes.id, { onDelete: 'cascade' }),
 
-  prompt: text().notNull(),
-  points: integer().notNull().default(1),
-  order: integer('order').notNull().default(0),
+    prompt: text().notNull(),
+    points: integer().notNull().default(1),
+    order: integer('order').notNull().default(0),
 
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [index('idx_quiz_questions_quiz').on(t.quizId)],
+);
 
-export const quizOptions = pgTable('quiz_options', {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  questionId: integer('question_id')
-    .notNull()
-    .references(() => quizQuestions.id, { onDelete: 'cascade' }),
+export const quizOptions = pgTable(
+  'quiz_options',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    questionId: integer('question_id')
+      .notNull()
+      .references(() => quizQuestions.id, { onDelete: 'cascade' }),
 
-  text: text().notNull(),
-  isCorrect: boolean('is_correct').default(false).notNull(),
-  order: integer('order').notNull().default(0),
-});
+    text: text().notNull(),
+    isCorrect: boolean('is_correct').default(false).notNull(),
+    order: integer('order').notNull().default(0),
+  },
+  (t) => [index('idx_quiz_options_question').on(t.questionId)],
+);
 
-export const quizAttempts = pgTable('quiz_attempts', {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  quizId: integer('quiz_id')
-    .notNull()
-    .references(() => quizzes.id, { onDelete: 'cascade' }),
-  studentId: text('student_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
+export const quizAttempts = pgTable(
+  'quiz_attempts',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    quizId: integer('quiz_id')
+      .notNull()
+      .references(() => quizzes.id, { onDelete: 'cascade' }),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
 
-  score: integer().notNull(),
-  passed: boolean().notNull(),
+    score: integer().notNull(),
+    passed: boolean().notNull(),
 
-  answers: jsonb().$type<Record<string, number>>().notNull(),
+    answers: jsonb().$type<Record<string, number>>().notNull(),
 
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    index('idx_quiz_attempts_quiz_student').on(t.quizId, t.studentId),
+  ],
+);
 
 export const quizzesRelations = relations(quizzes, ({ one, many }) => ({
   course: one(courses, {
