@@ -1,0 +1,157 @@
+import { expo } from '@better-auth/expo';
+import { i18n } from '@better-auth/i18n';
+import { passkey } from '@better-auth/passkey';
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { AuthModule } from '@thallesp/nestjs-better-auth';
+import { betterAuth } from 'better-auth';
+import { admin } from 'better-auth/plugins/admin';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { bearer } from 'better-auth/plugins/bearer';
+import { lastLoginMethod } from 'better-auth/plugins';
+import { organization } from 'better-auth/plugins/organization';
+import { tanstackStartCookies } from 'better-auth/tanstack-start';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import { DATABASE_CONNECTION } from '../common/database/database-connection';
+import type { schema } from '../common/database/schema';
+import { EmailService } from '../common/email/email.service';
+import { ac, instructorOwnerRole, memberRole, ownerRole } from './auth';
+
+@Module({
+  imports: [
+    AuthModule.forRootAsync({
+      useFactory: (
+        database: NodePgDatabase<typeof schema>,
+        config: ConfigService,
+        emailService: EmailService,
+      ) => ({
+        auth: betterAuth({
+          database: drizzleAdapter(database, {
+            provider: 'pg',
+          }),
+          emailAndPassword: {
+            enabled: true,
+            sendResetPassword: async ({ user, url }) => {
+              await emailService.send(
+                user.email,
+                'Reset your Linking Dreams password',
+                `<p>Click the link below to reset your password. This link expires in 1 hour.</p>
+                 <p><a href="${url}">${url}</a></p>`,
+              );
+            },
+          },
+          emailVerification: {
+            sendVerificationEmail: async ({ user, url }) => {
+              await emailService.send(
+                user.email,
+                'Verify your Linking Dreams email address',
+                `<p>Click the link below to verify your email address.</p>
+                 <p><a href="${url}">${url}</a></p>`,
+              );
+            },
+          },
+          user: {
+            additionalFields: {
+              accountType: {
+                type: 'string',
+                required: false,
+                input: true,
+              },
+              phoneNumber: {
+                type: 'string',
+                required: false,
+                input: true,
+              },
+            },
+          },
+          session: {
+            additionalFields: {
+              activeOrganizationKind: {
+                type: 'string',
+                required: false,
+                input: false,
+              },
+            },
+          },
+          plugins: [
+            expo(),
+            passkey(),
+            admin(),
+            bearer(),
+            tanstackStartCookies(),
+            lastLoginMethod(),
+            i18n({
+              translations: {
+                en: {
+                  USER_NOT_FOUND: 'User not found',
+                  INVALID_EMAIL_OR_PASSWORD: 'Invalid email or password',
+                  INVALID_PASSWORD: 'Invalid password',
+                },
+                ne: {
+                  USER_NOT_FOUND: 'प्रयोगकर्ता फेला परेन',
+                  INVALID_EMAIL_OR_PASSWORD: 'इमेल वा पासवर्ड अमान्य छ',
+                  INVALID_PASSWORD: 'पासवर्ड अमान्य छ',
+                },
+              },
+            }),
+            organization({
+              ac,
+              roles: {
+                owner: ownerRole,
+                member: memberRole,
+                'instructor-owner': instructorOwnerRole,
+              },
+              dynamicAccessControl: { enabled: true },
+              teams: { enabled: false },
+              schema: {
+                organization: {
+                  additionalFields: {
+                    kind: {
+                      type: 'string',
+                      defaultValue: 'instructor',
+                      input: false,
+                    },
+                  },
+                },
+              },
+              sendInvitationEmail: async (data) => {
+                const inviteUrl = `${config.getOrThrow<string>('ADMIN_URLS').split(',')[0].trim()}/accept-invite?id=${data.invitation.id}`;
+                await emailService.send(
+                  data.email,
+                  `You're invited to join ${data.organization.name} on Linking Dreams`,
+                  `<p>${data.inviter.user.name} invited you to join ${data.organization.name}.</p>
+                   <p><a href="${inviteUrl}">Accept the invitation</a></p>`,
+                );
+              },
+            }),
+          ],
+          databaseHooks: {},
+          trustedOrigins: [
+            ...config
+              .getOrThrow<string>('ADMIN_URLS')
+              .split(',')
+              .map((origin) => origin.trim())
+              .filter(Boolean),
+
+            'linkingdreams://',
+            'linkingdreams://*',
+            'exp://',
+            'exp://**',
+            'exp://192.168.*.*:*/**',
+          ],
+          advanced: {
+            defaultCookieAttributes: {
+              sameSite: 'none',
+              secure: true,
+              partitioned: true,
+            },
+          },
+        }),
+      }),
+      inject: [DATABASE_CONNECTION, ConfigService, EmailService],
+    }),
+  ],
+  exports: [AuthModule],
+})
+export class AppAuthModule {}

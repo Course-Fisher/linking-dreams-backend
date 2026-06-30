@@ -1,24 +1,15 @@
 import { Module } from '@nestjs/common';
 
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 
-import { AuthModule } from '@thallesp/nestjs-better-auth';
-import { expo } from '@better-auth/expo';
-import { betterAuth } from 'better-auth';
-import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { admin, organization } from 'better-auth/plugins';
-import { tanstackStartCookies } from 'better-auth/tanstack-start';
-import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-
-import { ac, ownerRole, memberRole, instructorOwnerRole } from './config/auth';
-import { DATABASE_CONNECTION } from './common/database/database-connection';
+import { AppAuthModule } from './config/auth.module';
 import { DatabaseModule } from './common/database/database.module';
 import { SharedModule } from './common/shared/shared.module';
 import { CloudinaryModule } from './common/cloudinary/cloudinary.module';
-import { schema } from './common/database/schema';
+import { EmailModule } from './common/email/email.module';
 
 import { ContentModule } from './modules/content/content.module';
 import { AdminModule } from './modules/admin/admin.module';
@@ -33,87 +24,8 @@ import { OrganizationModule } from './modules/organization/organization.module';
     DatabaseModule,
     SharedModule,
     CloudinaryModule,
-
-    AuthModule.forRootAsync({
-      useFactory: (
-        database: NodePgDatabase<typeof schema>,
-        config: ConfigService,
-      ) => ({
-        auth: betterAuth({
-          database: drizzleAdapter(database, {
-            provider: 'pg',
-          }),
-          emailAndPassword: {
-            enabled: true,
-          },
-          user: {
-            additionalFields: {
-              accountType: {
-                type: 'string',
-                required: false,
-                input: true,
-              },
-            },
-          },
-          session: {
-            additionalFields: {
-              activeOrganizationKind: {
-                type: 'string',
-                required: false,
-                input: false,
-              },
-            },
-          },
-          plugins: [
-            expo(),
-            admin(),
-            tanstackStartCookies(),
-            organization({
-              ac,
-              roles: {
-                owner: ownerRole,
-                member: memberRole,
-                'instructor-owner': instructorOwnerRole,
-              },
-              dynamicAccessControl: { enabled: true },
-              teams: { enabled: false },
-              schema: {
-                organization: {
-                  additionalFields: {
-                    kind: {
-                      type: 'string',
-                      defaultValue: 'instructor',
-                      input: false,
-                    },
-                  },
-                },
-              },
-            }),
-          ],
-          trustedOrigins: [
-            ...config
-              .getOrThrow<string>('ADMIN_URLS')
-              .split(',')
-              .map((origin) => origin.trim())
-              .filter(Boolean),
-
-            'linkingdreams://',
-            'linkingdreams://*',
-            'exp://',
-            'exp://**',
-            'exp://192.168.*.*:*/**',
-          ],
-          advanced: {
-            defaultCookieAttributes: {
-              sameSite: 'none',
-              secure: true,
-              partitioned: true,
-            },
-          },
-        }),
-      }),
-      inject: [DATABASE_CONNECTION, ConfigService],
-    }),
+    EmailModule,
+    AppAuthModule,
 
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
