@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
@@ -105,20 +110,46 @@ export class LessonsService {
     return paginate(lessons, limit, page);
   }
 
-  async findOneForStudent(lessonId: number, sectionId: number) {
+  async findOneForStudent(
+    lessonId: number,
+    sectionId: number,
+    session: UserSession,
+  ) {
     const lesson = await this.database.query.lessons.findFirst({
       where: and(
         eq(schema.lessons.id, lessonId),
         eq(schema.lessons.sectionId, sectionId),
         eq(schema.lessons.isPublished, true),
       ),
+      with: {
+        section: { columns: { isFree: true, courseId: true } },
+      },
     });
 
     if (!lesson) {
       throw new NotFoundException();
     }
 
-    return lesson;
+    const { section, ...lessonData } = lesson;
+    const hasFreeAccess = lessonData.isFreePreview || section.isFree;
+
+    if (!hasFreeAccess) {
+      const enrollment = await this.database.query.enrollments.findFirst({
+        where: and(
+          eq(schema.enrollments.studentId, session.user.id),
+          eq(schema.enrollments.courseId, section.courseId),
+          inArray(schema.enrollments.status, ['active', 'completed']),
+        ),
+      });
+
+      if (!enrollment) {
+        throw new ForbiddenException(
+          'You must be enrolled in this course to access this lesson',
+        );
+      }
+    }
+
+    return lessonData;
   }
 
   async findOneForInstructor(

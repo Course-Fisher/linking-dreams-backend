@@ -23,6 +23,7 @@ import { Observable } from 'rxjs';
 import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
+import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
 import { NotificationsService } from './notifications.service';
 
@@ -69,6 +70,22 @@ export class NotificationsController {
   @Get('unread')
   async getUnreadCount(@Session() session: UserSession) {
     return this.notificationsService.getUnreadCount(session);
+  }
+
+  @Post('device-tokens')
+  async registerDeviceToken(
+    @Body() dto: RegisterDeviceTokenDto,
+    @Session() session: UserSession,
+  ) {
+    return this.notificationsService.registerDeviceToken(dto, session);
+  }
+
+  @Delete('device-tokens/:token')
+  async unregisterDeviceToken(
+    @Param('token') token: string,
+    @Session() session: UserSession,
+  ) {
+    return this.notificationsService.unregisterDeviceToken(token, session);
   }
 
   @Get(':id')

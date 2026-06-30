@@ -1,10 +1,13 @@
 import { Module } from '@nestjs/common';
+import { OrganizationModule } from '../../organization/organization.module';
 import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsListener } from './notifications.listener';
+import { PushService } from './push.service';
 
 @Module({
-  providers: [NotificationsService, NotificationsListener],
+  imports: [OrganizationModule],
+  providers: [NotificationsService, NotificationsListener, PushService],
   controllers: [NotificationsController],
   exports: [NotificationsService],
 })

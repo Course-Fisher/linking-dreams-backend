@@ -91,6 +91,23 @@ export class ProgressService {
     return { progress, courseCompleted };
   }
 
+  async checkAndCompleteCourseIfEligible(
+    courseId: number,
+    studentId: string,
+  ): Promise<boolean> {
+    const enrollment = await this.database.query.enrollments.findFirst({
+      where: and(
+        eq(schema.enrollments.studentId, studentId),
+        eq(schema.enrollments.courseId, courseId),
+      ),
+      columns: { id: true, status: true },
+    });
+
+    if (!enrollment || enrollment.status !== 'active') return false;
+
+    return this.maybeCompleteCourse(courseId, enrollment.id, studentId);
+  }
+
   async getCourseProgress(courseId: number, session: UserSession) {
     await this.requireEnrollment(courseId, session.user.id);
 
@@ -154,7 +171,9 @@ export class ProgressService {
         completedAt: true,
       },
       with: {
-        student: { columns: { id: true, name: true, email: true, image: true } },
+        student: {
+          columns: { id: true, name: true, email: true, image: true },
+        },
       },
     });
 
@@ -227,6 +246,7 @@ export class ProgressService {
       );
 
     if (completed.length < lessonIds.length) return false;
+    if (!(await this.allQuizzesPassed(courseId, studentId))) return false;
 
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, courseId),
@@ -247,6 +267,37 @@ export class ProgressService {
     });
 
     return true;
+  }
+
+  private async allQuizzesPassed(
+    courseId: number,
+    studentId: string,
+  ): Promise<boolean> {
+    const quizzes = await this.database
+      .select({ id: schema.quizzes.id })
+      .from(schema.quizzes)
+      .where(
+        and(
+          eq(schema.quizzes.courseId, courseId),
+          eq(schema.quizzes.isPublished, true),
+        ),
+      );
+
+    if (quizzes.length === 0) return true;
+    const quizIds = quizzes.map((q) => q.id);
+
+    const passedAttempts = await this.database
+      .selectDistinct({ quizId: schema.quizAttempts.quizId })
+      .from(schema.quizAttempts)
+      .where(
+        and(
+          eq(schema.quizAttempts.studentId, studentId),
+          eq(schema.quizAttempts.passed, true),
+          inArray(schema.quizAttempts.quizId, quizIds),
+        ),
+      );
+
+    return passedAttempts.length >= quizIds.length;
   }
 
   private async publishedLessonIds(courseId: number) {

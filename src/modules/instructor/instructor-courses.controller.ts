@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -15,7 +16,8 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { CourseOwnershipService } from '../../common/shared/course-ownership.service';
+import { RequireCourseOwnership } from '../../common/decorators/course-ownership.decorator';
+import { CourseOwnershipGuard } from '../../common/shared/course-ownership.guard';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { ReorderDto } from '../../common/dto/reorder.dto';
 import { AnnouncementsService } from '../content/courses/announcements/announcements.service';
@@ -35,6 +37,7 @@ import { StudentsService } from '../content/students/students.service';
 import { WishlistsService } from '../content/wishlists/wishlists.service';
 
 @Controller('instructor/courses')
+@UseGuards(CourseOwnershipGuard)
 export class InstructorCoursesController {
   constructor(
     private readonly coursesService: CoursesService,
@@ -45,7 +48,6 @@ export class InstructorCoursesController {
     private readonly studentsService: StudentsService,
     private readonly wishlistsService: WishlistsService,
     private readonly resourcesService: ResourcesService,
-    private readonly courseOwnership: CourseOwnershipService,
   ) {}
 
   @Post()
@@ -175,12 +177,11 @@ export class InstructorCoursesController {
 
   @Get(':id/sections')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  async findSections(
+  @RequireCourseOwnership('id')
+  findSections(
     @Param('id', ParseIntPipe) id: number,
-    @Session() session: UserSession,
     @Query() query: PaginationQueryDto,
   ) {
-    await this.courseOwnership.assertCourseOwnership(id, session);
     return this.sectionsService.findAllByCourse(id, {
       page: query.page ?? 1,
       limit: query.limit,
@@ -189,12 +190,11 @@ export class InstructorCoursesController {
 
   @Get(':id/announcements')
   @MemberHasPermission({ permissions: { announcements: ['read'] } })
-  async findAnnouncements(
+  @RequireCourseOwnership('id')
+  findAnnouncements(
     @Param('id', ParseIntPipe) id: number,
-    @Session() session: UserSession,
     @Query() query: AnnouncementsQueryDto,
   ) {
-    await this.courseOwnership.assertCourseOwnership(id, session);
     return this.announcementsService.findAllByCourse(id, {
       type: query.type,
       page: query.page ?? 1,
@@ -204,12 +204,11 @@ export class InstructorCoursesController {
 
   @Get(':id/reviews')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  async findReviews(
+  @RequireCourseOwnership('id')
+  findReviews(
     @Param('id', ParseIntPipe) id: number,
-    @Session() session: UserSession,
     @Query() query: ReviewsQueryDto,
   ) {
-    await this.courseOwnership.assertCourseOwnership(id, session);
     return this.reviewsService.findAllByCourse(id, {
       studentId: String(query.studentId),
       rating: query.rating,

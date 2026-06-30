@@ -64,6 +64,30 @@ export class CoursesService {
     return newCourse;
   }
 
+  private buildCourseFilterConditions(params: {
+    categoryId?: number;
+    isFeatured?: boolean;
+    level?: 'beginner' | 'intermediate' | 'advanced';
+    isPublished?: boolean;
+    search?: string;
+  }): SQL[] {
+    const conditions: SQL[] = [];
+
+    if (params.categoryId !== undefined)
+      conditions.push(eq(schema.courses.categoryId, params.categoryId));
+    if (params.isFeatured !== undefined)
+      conditions.push(eq(schema.courses.isFeatured, params.isFeatured));
+    if (params.level) conditions.push(eq(schema.courses.level, params.level));
+    if (params.isPublished !== undefined)
+      conditions.push(eq(schema.courses.isPublished, params.isPublished));
+    if (params.search)
+      conditions.push(
+        sql`${schema.courses.title} ILIKE ${'%' + params.search + '%'}`,
+      );
+
+    return conditions;
+  }
+
   async findAllForStudent(params: CoursesQueryParams) {
     const {
       search,
@@ -77,17 +101,15 @@ export class CoursesService {
 
     const offset = (page - 1) * limit;
 
-    const conditions: (SQL | undefined)[] = [
+    const conditions: SQL[] = [
       eq(schema.courses.isPublished, true),
+      ...this.buildCourseFilterConditions({
+        categoryId,
+        isFeatured,
+        level,
+        search,
+      }),
     ];
-
-    if (categoryId !== undefined)
-      conditions.push(eq(schema.courses.categoryId, categoryId));
-    if (isFeatured !== undefined)
-      conditions.push(eq(schema.courses.isFeatured, isFeatured));
-    if (level) conditions.push(eq(schema.courses.level, level));
-    if (search)
-      conditions.push(sql`${schema.courses.title} ILIKE ${'%' + search + '%'}`);
 
     const orderBy = this.resolveOrderBy(sortBy);
 
@@ -166,19 +188,16 @@ export class CoursesService {
     const instructorId =
       await this.instructorContext.resolveInstructorId(session);
 
-    const conditions: (SQL | undefined)[] = [
+    const conditions: SQL[] = [
       eq(schema.courses.teacherId, instructorId),
+      ...this.buildCourseFilterConditions({
+        categoryId,
+        isFeatured,
+        level,
+        isPublished,
+        search,
+      }),
     ];
-
-    if (categoryId !== undefined)
-      conditions.push(eq(schema.courses.categoryId, categoryId));
-    if (isFeatured !== undefined)
-      conditions.push(eq(schema.courses.isFeatured, isFeatured));
-    if (level) conditions.push(eq(schema.courses.level, level));
-    if (isPublished !== undefined)
-      conditions.push(eq(schema.courses.isPublished, isPublished));
-    if (search)
-      conditions.push(sql`${schema.courses.title} ILIKE ${'%' + search + '%'}`);
 
     const orderBy = this.resolveOrderBy(sortBy);
 
@@ -256,17 +275,13 @@ export class CoursesService {
 
     const offset = (page - 1) * limit;
 
-    const conditions: (SQL | undefined)[] = [];
-
-    if (categoryId !== undefined)
-      conditions.push(eq(schema.courses.categoryId, categoryId));
-    if (isFeatured !== undefined)
-      conditions.push(eq(schema.courses.isFeatured, isFeatured));
-    if (level) conditions.push(eq(schema.courses.level, level));
-    if (isPublished !== undefined)
-      conditions.push(eq(schema.courses.isPublished, isPublished));
-    if (search)
-      conditions.push(sql`${schema.courses.title} ILIKE ${'%' + search + '%'}`);
+    const conditions = this.buildCourseFilterConditions({
+      categoryId,
+      isFeatured,
+      level,
+      isPublished,
+      search,
+    });
 
     const orderBy = this.resolveOrderBy(sortBy);
     const where = conditions.length > 0 ? and(...conditions) : undefined;

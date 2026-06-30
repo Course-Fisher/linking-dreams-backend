@@ -16,7 +16,9 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { Request } from 'express';
+import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { AddMemberDto } from './dto/add-member.dto';
+import { InviteMemberDto } from './dto/invite-member.dto';
 import { UpdateMemberRoleDto } from './dto/update-member-role.dto';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
@@ -89,6 +91,51 @@ export class OrganizationController {
       fromNodeHeaders(request.headers),
       session.session,
       memberId,
+    );
+  }
+
+  @Post('invitations')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @MemberHasPermission({ permissions: { organization: ['manage'] } })
+  inviteMember(
+    @Req() request: Request,
+    @Session() session: UserSession,
+    @Body() dto: InviteMemberDto,
+  ) {
+    return this.organizationService.inviteMember(
+      fromNodeHeaders(request.headers),
+      session.session,
+      dto.email,
+      dto.role,
+    );
+  }
+
+  @Get('invitations')
+  @MemberHasPermission({ permissions: { organization: ['read'] } })
+  listInvitations(@Req() request: Request, @Session() session: UserSession) {
+    return this.organizationService.listInvitations(
+      fromNodeHeaders(request.headers),
+      session.session,
+    );
+  }
+
+  @Post('invitations/accept')
+  acceptInvitation(@Req() request: Request, @Body() dto: AcceptInvitationDto) {
+    return this.organizationService.acceptInvitation(
+      fromNodeHeaders(request.headers),
+      dto.invitationId,
+    );
+  }
+
+  @Delete('invitations/:invitationId')
+  @MemberHasPermission({ permissions: { organization: ['manage'] } })
+  cancelInvitation(
+    @Req() request: Request,
+    @Param('invitationId') invitationId: string,
+  ) {
+    return this.organizationService.cancelInvitation(
+      fromNodeHeaders(request.headers),
+      invitationId,
     );
   }
 

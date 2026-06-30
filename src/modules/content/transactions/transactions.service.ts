@@ -99,6 +99,34 @@ export class TransactionsService {
     return transaction;
   }
 
+  assertOwnTransaction(
+    transaction: { studentId: string },
+    session: UserSession,
+  ): void {
+    if (transaction.studentId !== session.user.id) {
+      throw new ForbiddenException(
+        'You can only upload receipts for your own transactions',
+      );
+    }
+  }
+
+  async assertCanAccessReceipt(
+    transaction: { studentId: string; course: { teacherId: string } },
+    session: UserSession,
+  ): Promise<void> {
+    const isStudent = transaction.studentId === session.user.id;
+    const isAdmin = this.authorizationService.isAdmin(session);
+    const instructorId = isAdmin
+      ? null
+      : await this.instructorContext.tryResolveInstructorId(session);
+    const isInstructor =
+      instructorId !== null && transaction.course.teacherId === instructorId;
+
+    if (!isStudent && !isInstructor && !isAdmin) {
+      throw new NotFoundException('Transaction not found');
+    }
+  }
+
   async updateReceipt(
     id: number,
     data: { image: string; cloudinaryPublicId: string },

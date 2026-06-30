@@ -11,7 +11,6 @@ import {
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { EnrollmentsService } from './enrollments.service';
-import { CreateEnrollmentDto } from './dto/create-enrollment.dto';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
@@ -26,14 +25,6 @@ export class EnrollmentsController {
     @Session() session: UserSession,
   ) {
     return this.enrollmentsService.createIntent(dto, session);
-  }
-
-  @Post()
-  async create(
-    @Body() createEnrollmentDto: CreateEnrollmentDto,
-    @Session() session: UserSession,
-  ) {
-    return this.enrollmentsService.create(createEnrollmentDto, session);
   }
 
   @Get('history')

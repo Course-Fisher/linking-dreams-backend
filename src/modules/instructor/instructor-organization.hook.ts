@@ -7,7 +7,7 @@ import {
   BeforeUpdate,
   DatabaseHook,
 } from '@thallesp/nestjs-better-auth';
-import { eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../common/database/database-connection';
@@ -50,41 +50,58 @@ export class InstructorOrganizationHook {
 
   @BeforeCreate('session')
   async beforeSessionCreate(session: HookSession) {
-    let firstMembership = await this.database.query.member.findFirst({
-      where: eq(schema.member.userId, session.userId),
-    });
+    let picked = await this.pickActiveMembership(session.userId);
 
-    if (!firstMembership) {
+    if (!picked) {
       const user = await this.database.query.user.findFirst({
         where: eq(schema.user.id, session.userId),
         columns: { id: true, name: true, accountType: true },
       });
       if (user?.accountType === 'instructor') {
-        firstMembership = await this.createInstructorOrganization(user);
+        const membership = await this.createInstructorOrganization(user);
+        picked = {
+          organizationId: membership.organizationId,
+          kind: 'instructor',
+        };
       }
     }
-
-    const organization = firstMembership
-      ? await this.database.query.organization.findFirst({
-          where: eq(schema.organization.id, firstMembership.organizationId),
-          columns: { kind: true },
-        })
-      : null;
 
     return {
       data: {
         ...session,
-        activeOrganizationId: firstMembership?.organizationId,
-        activeOrganizationKind: organization?.kind,
+        activeOrganizationId: picked?.organizationId,
+        activeOrganizationKind: picked?.kind,
       },
     };
+  }
+
+  private async pickActiveMembership(
+    userId: string,
+  ): Promise<{ organizationId: string; kind: string } | null> {
+    const [membership] = await this.database
+      .select({
+        organizationId: schema.member.organizationId,
+        kind: schema.organization.kind,
+      })
+      .from(schema.member)
+      .innerJoin(
+        schema.organization,
+        eq(schema.member.organizationId, schema.organization.id),
+      )
+      .where(eq(schema.member.userId, userId))
+      .orderBy(
+        sql`CASE WHEN ${schema.organization.kind} = 'platform' THEN 0 ELSE 1 END`,
+        asc(schema.member.createdAt),
+      )
+      .limit(1);
+
+    return membership ?? null;
   }
 
   @BeforeUpdate('session')
   async beforeSessionUpdate(sessionUpdate: HookSession) {
     const activeOrganizationId = sessionUpdate.activeOrganizationId as
-      | string
-      | undefined;
+      string | undefined;
     if (!activeOrganizationId) {
       return { data: sessionUpdate };
     }

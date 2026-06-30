@@ -15,11 +15,14 @@ import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
 import { Page } from '../../../common/dto/cursor-page.dto';
 import { AuthorizationService } from '../../../common/shared/authorization.service';
+import { OrganizationService } from '../../organization/organization.service';
 import {
   CreateNotificationDto,
   NotificationType,
 } from './dto/create-notification.dto';
+import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
+import { PushService } from './push.service';
 
 type Notification = typeof schema.notifications.$inferSelect;
 
@@ -39,6 +42,8 @@ export class NotificationsService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly authorizationService: AuthorizationService,
+    private readonly pushService: PushService,
+    private readonly organizationService: OrganizationService,
   ) {}
 
   private getOrCreateChannel(userId: string): Subject<Notification> {
@@ -82,9 +87,54 @@ export class NotificationsService {
 
     if (notification) {
       this.broadcast(notification);
+      await this.pushOne(notification);
     }
 
     return notification;
+  }
+
+  private async pushOne(notification: Notification): Promise<void> {
+    const tokens = await this.database
+      .select({ token: schema.deviceTokens.token })
+      .from(schema.deviceTokens)
+      .where(eq(schema.deviceTokens.userId, notification.userId));
+
+    if (tokens.length === 0) return;
+
+    await this.pushService.sendToTokens(
+      tokens.map((t) => t.token),
+      { title: 'Linking Dreams', body: notification.message },
+    );
+  }
+
+  async registerDeviceToken(dto: RegisterDeviceTokenDto, session: UserSession) {
+    const [registered] = await this.database
+      .insert(schema.deviceTokens)
+      .values({
+        userId: session.user.id,
+        token: dto.token,
+        platform: dto.platform,
+      })
+      .onConflictDoUpdate({
+        target: schema.deviceTokens.token,
+        set: { userId: session.user.id, platform: dto.platform },
+      })
+      .returning();
+
+    return registered;
+  }
+
+  async unregisterDeviceToken(token: string, session: UserSession) {
+    await this.database
+      .delete(schema.deviceTokens)
+      .where(
+        and(
+          eq(schema.deviceTokens.token, token),
+          eq(schema.deviceTokens.userId, session.user.id),
+        ),
+      );
+
+    return { success: true };
   }
 
   async createMany(notifications: CreateNotificationDto[]) {
@@ -97,6 +147,7 @@ export class NotificationsService {
 
     for (const notification of created) {
       this.broadcast(notification);
+      await this.pushOne(notification);
     }
 
     return created;
@@ -105,13 +156,11 @@ export class NotificationsService {
   async notifyAdmins(
     notification: Pick<CreateNotificationDto, 'type' | 'message' | 'relatedId'>,
   ) {
-    const admins = await this.database.query.user.findMany({
-      where: eq(schema.user.role, 'admin'),
-      columns: { id: true },
-    });
+    const adminUserIds =
+      await this.organizationService.getPlatformAdminUserIds();
 
     await this.createMany(
-      admins.map((admin) => ({ ...notification, userId: admin.id })),
+      adminUserIds.map((userId) => ({ ...notification, userId })),
     );
   }
 

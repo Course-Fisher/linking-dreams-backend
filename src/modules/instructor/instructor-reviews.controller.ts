@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -14,26 +15,24 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { CourseOwnershipService } from '../../common/shared/course-ownership.service';
+import { RequireCourseOwnership } from '../../common/decorators/course-ownership.decorator';
+import { CourseOwnershipGuard } from '../../common/shared/course-ownership.guard';
 import { ReviewsQueryDto } from '../content/courses/reviews/dto/reviews-query.dto';
 import { UpdateReviewDto } from '../content/courses/reviews/dto/update-review.dto';
 import { ReviewsService } from '../content/courses/reviews/reviews.service';
 
 @Controller('instructor/courses/:courseId/reviews')
+@UseGuards(CourseOwnershipGuard)
 export class InstructorReviewsController {
-  constructor(
-    private readonly reviewsService: ReviewsService,
-    private readonly courseOwnership: CourseOwnershipService,
-  ) {}
+  constructor(private readonly reviewsService: ReviewsService) {}
 
   @Get()
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  async findAll(
+  @RequireCourseOwnership('courseId')
+  findAll(
     @Param('courseId', ParseIntPipe) courseId: number,
-    @Session() session: UserSession,
     @Query() query: ReviewsQueryDto,
   ) {
-    await this.courseOwnership.assertCourseOwnership(courseId, session);
     return this.reviewsService.findAllByCourse(courseId, {
       studentId: String(query.studentId),
       rating: query.rating,

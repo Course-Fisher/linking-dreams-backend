@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -15,18 +16,17 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { CourseOwnershipService } from '../../common/shared/course-ownership.service';
+import { RequireCourseOwnership } from '../../common/decorators/course-ownership.decorator';
+import { CourseOwnershipGuard } from '../../common/shared/course-ownership.guard';
 import { AnnouncementsQueryDto } from '../content/courses/announcements/dto/announcements-query.dto';
 import { CreateAnnouncementDto } from '../content/courses/announcements/dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from '../content/courses/announcements/dto/update-announcement.dto';
 import { AnnouncementsService } from '../content/courses/announcements/announcements.service';
 
 @Controller('instructor/courses/:courseId/announcements')
+@UseGuards(CourseOwnershipGuard)
 export class InstructorAnnouncementsController {
-  constructor(
-    private readonly announcementsService: AnnouncementsService,
-    private readonly courseOwnership: CourseOwnershipService,
-  ) {}
+  constructor(private readonly announcementsService: AnnouncementsService) {}
 
   @Post()
   @MemberHasPermission({ permissions: { announcements: ['create'] } })
@@ -40,12 +40,11 @@ export class InstructorAnnouncementsController {
 
   @Get()
   @MemberHasPermission({ permissions: { announcements: ['read'] } })
-  async findAll(
+  @RequireCourseOwnership('courseId')
+  findAll(
     @Param('courseId', ParseIntPipe) courseId: number,
-    @Session() session: UserSession,
     @Query() query: AnnouncementsQueryDto,
   ) {
-    await this.courseOwnership.assertCourseOwnership(courseId, session);
     return this.announcementsService.findAllByCourse(courseId, {
       type: query.type,
       page: query.page ?? 1,

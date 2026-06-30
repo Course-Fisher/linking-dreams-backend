@@ -8,14 +8,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '@thallesp/nestjs-better-auth';
-import { eq, inArray } from 'drizzle-orm';
+import { and, count, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../common/database/database-connection';
 import { schema } from '../../common/database/schema';
+import { PLATFORM_ORG_NAME, PLATFORM_ORG_SLUG } from '../../config/auth';
 
-const PLATFORM_ORG_SLUG = 'platform';
-const PLATFORM_ORG_NAME = 'Platform';
+const INSTRUCTOR_FULL_ACCESS_ROLE = 'instructor-owner';
 
 const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
   platform: [
@@ -35,6 +35,7 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
     'transactions',
     'reviews',
     'announcements',
+    'organization',
   ],
 };
 
@@ -86,6 +87,22 @@ interface OrganizationApi {
     headers: Headers;
     body: { organizationId: string; roleId: string };
   }) => Promise<unknown>;
+  createInvitation: (args: {
+    headers: Headers;
+    body: { organizationId: string; email: string; role: string };
+  }) => Promise<unknown>;
+  listInvitations: (args: {
+    headers: Headers;
+    query: { organizationId: string };
+  }) => Promise<unknown>;
+  acceptInvitation: (args: {
+    headers: Headers;
+    body: { invitationId: string };
+  }) => Promise<unknown>;
+  cancelInvitation: (args: {
+    headers: Headers;
+    body: { invitationId: string };
+  }) => Promise<unknown>;
 }
 
 @Injectable()
@@ -100,6 +117,19 @@ export class OrganizationService implements OnApplicationBootstrap {
   async onApplicationBootstrap() {
     const organization = await this.getOrCreatePlatformOrganizationDirect();
     await this.promoteConfiguredAdminsWithoutMembership(organization.id);
+  }
+
+  async getPlatformAdminUserIds(): Promise<string[]> {
+    const rows = await this.database
+      .select({ userId: schema.member.userId })
+      .from(schema.member)
+      .innerJoin(
+        schema.organization,
+        eq(schema.member.organizationId, schema.organization.id),
+      )
+      .where(eq(schema.organization.slug, PLATFORM_ORG_SLUG));
+
+    return rows.map((row) => row.userId);
   }
 
   private async getOrCreatePlatformOrganizationDirect() {
@@ -258,6 +288,12 @@ export class OrganizationService implements OnApplicationBootstrap {
     role: string,
   ) {
     const organization = await this.getActiveOrganization(session);
+    await this.assertNotRemovingLastFullAccessMember(
+      organization.id,
+      organization.kind,
+      memberId,
+      role,
+    );
     return this.authService.api.updateMemberRole({
       headers,
       body: { organizationId: organization.id, memberId, role },
@@ -270,10 +306,59 @@ export class OrganizationService implements OnApplicationBootstrap {
     memberId: string,
   ) {
     const organization = await this.getActiveOrganization(session);
+    await this.assertNotRemovingLastFullAccessMember(
+      organization.id,
+      organization.kind,
+      memberId,
+    );
     return this.authService.api.removeMember({
       headers,
       body: { organizationId: organization.id, memberIdOrEmail: memberId },
     });
+  }
+
+  private async assertNotRemovingLastFullAccessMember(
+    organizationId: string,
+    organizationKind: string,
+    memberId: string,
+    newRole?: string,
+  ): Promise<void> {
+    if (organizationKind !== 'instructor') return;
+
+    const member = await this.database.query.member.findFirst({
+      where: eq(schema.member.id, memberId),
+    });
+    if (!member) return;
+
+    const currentRoles = member.role.split(',').map((r) => r.trim());
+    const isCurrentlyFullAccess = currentRoles.includes(
+      INSTRUCTOR_FULL_ACCESS_ROLE,
+    );
+    if (!isCurrentlyFullAccess) return;
+
+    const stillFullAccess =
+      newRole !== undefined &&
+      newRole
+        .split(',')
+        .map((r) => r.trim())
+        .includes(INSTRUCTOR_FULL_ACCESS_ROLE);
+    if (stillFullAccess) return;
+
+    const [{ value: fullAccessCount }] = await this.database
+      .select({ value: count() })
+      .from(schema.member)
+      .where(
+        and(
+          eq(schema.member.organizationId, organizationId),
+          eq(schema.member.role, INSTRUCTOR_FULL_ACCESS_ROLE),
+        ),
+      );
+
+    if (fullAccessCount <= 1) {
+      throw new ForbiddenException(
+        'Cannot remove or demote the last owner of this organization',
+      );
+    }
   }
 
   async listRoles(
@@ -322,6 +407,44 @@ export class OrganizationService implements OnApplicationBootstrap {
     return this.authService.api.deleteOrgRole({
       headers,
       body: { organizationId: organization.id, roleId },
+    });
+  }
+
+  async inviteMember(
+    headers: Headers,
+    session: { activeOrganizationId?: string },
+    email: string,
+    role = 'member',
+  ) {
+    const organization = await this.getActiveOrganization(session);
+    return this.authService.api.createInvitation({
+      headers,
+      body: { organizationId: organization.id, email, role },
+    });
+  }
+
+  async listInvitations(
+    headers: Headers,
+    session: { activeOrganizationId?: string },
+  ) {
+    const organization = await this.getActiveOrganization(session);
+    return this.authService.api.listInvitations({
+      headers,
+      query: { organizationId: organization.id },
+    });
+  }
+
+  async acceptInvitation(headers: Headers, invitationId: string) {
+    return this.authService.api.acceptInvitation({
+      headers,
+      body: { invitationId },
+    });
+  }
+
+  async cancelInvitation(headers: Headers, invitationId: string) {
+    return this.authService.api.cancelInvitation({
+      headers,
+      body: { invitationId },
     });
   }
 }

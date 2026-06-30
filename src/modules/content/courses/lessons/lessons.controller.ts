@@ -1,4 +1,5 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { LessonsService } from './lessons.service';
 import { SearchQueryDto } from '../../../../common/dto/pagination.dto';
@@ -23,7 +24,8 @@ export class LessonsController {
   findOne(
     @Param('sectionId', ParseIntPipe) sectionId: number,
     @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
   ) {
-    return this.lessonsService.findOneForStudent(id, sectionId);
+    return this.lessonsService.findOneForStudent(id, sectionId, session);
   }
 }

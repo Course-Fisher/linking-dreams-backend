@@ -1,12 +1,11 @@
 import {
   Controller,
   Get,
+  NotFoundException,
   Param,
   ParseIntPipe,
   Post,
   Query,
-  NotFoundException,
-  ForbiddenException,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -16,8 +15,6 @@ import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { TransactionsService } from './transactions.service';
 import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
-import { InstructorContextService } from '../../../common/shared/instructor-context.service';
-import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { TransactionsQueryDto } from './dto/transactions-query.dto';
 
 @Controller('transactions')
@@ -25,8 +22,6 @@ export class TransactionsController {
   constructor(
     private readonly transactionsService: TransactionsService,
     private readonly cloudinary: CloudinaryService,
-    private readonly instructorContext: InstructorContextService,
-    private readonly authorizationService: AuthorizationService,
   ) {}
 
   @Get('my')
@@ -57,12 +52,7 @@ export class TransactionsController {
     @Session() session: UserSession,
   ) {
     const transaction = await this.transactionsService.findOneForAdmin(id);
-
-    if (transaction.studentId !== session.user.id) {
-      throw new ForbiddenException(
-        'You can only upload receipts for your own transactions',
-      );
-    }
+    this.transactionsService.assertOwnTransaction(transaction, session);
 
     const result = await this.cloudinary.upload(file, 'transaction-receipts', {
       type: 'authenticated',
@@ -85,17 +75,7 @@ export class TransactionsController {
     @Session() session: UserSession,
   ) {
     const transaction = await this.transactionsService.findOneForAdmin(id);
-
-    const isStudent = transaction.studentId === session.user.id;
-    const instructorId =
-      await this.instructorContext.tryResolveInstructorId(session);
-    const isInstructor =
-      instructorId !== null && transaction.course.teacherId === instructorId;
-    const isAdmin = this.authorizationService.isAdmin(session);
-
-    if (!isStudent && !isInstructor && !isAdmin) {
-      throw new NotFoundException('Transaction not found');
-    }
+    await this.transactionsService.assertCanAccessReceipt(transaction, session);
 
     if (!transaction.cloudinaryPublicId) {
       if (!transaction.image) {

@@ -94,7 +94,9 @@ export class CertificatesService {
       where: eq(schema.certificates.courseId, courseId),
       orderBy: desc(schema.certificates.issuedAt),
       with: {
-        student: { columns: { id: true, name: true, email: true, image: true } },
+        student: {
+          columns: { id: true, name: true, email: true, image: true },
+        },
       },
     });
   }

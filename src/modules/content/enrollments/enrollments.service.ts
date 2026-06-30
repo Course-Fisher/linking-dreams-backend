@@ -17,7 +17,6 @@ import { CourseOwnershipService } from '../../../common/shared/course-ownership.
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { CreateEnrollmentDto } from './dto/create-enrollment.dto';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 
@@ -58,40 +57,6 @@ export class EnrollmentsService {
       conditions.push(eq(schema.enrollments.courseId, params.courseId));
 
     return conditions.length > 0 ? and(...conditions) : undefined;
-  }
-
-  async create(createEnrollmentDto: CreateEnrollmentDto, session: UserSession) {
-    const [existing, course] = await Promise.all([
-      this.database.query.enrollments.findFirst({
-        where: and(
-          eq(schema.enrollments.studentId, session.user.id),
-          eq(schema.enrollments.courseId, createEnrollmentDto.courseId),
-        ),
-      }),
-      this.database.query.courses.findFirst({
-        where: eq(schema.courses.id, createEnrollmentDto.courseId),
-        columns: { id: true, price: true, isPublished: true },
-      }),
-    ]);
-
-    if (existing) {
-      throw new ConflictException('Already enrolled in this course');
-    }
-
-    if (!course || !course.isPublished) {
-      throw new NotFoundException('Course not found');
-    }
-
-    const [newEnrollment] = await this.database
-      .insert(schema.enrollments)
-      .values({
-        studentId: session.user.id,
-        courseId: createEnrollmentDto.courseId,
-        pricePaid: course.price,
-      })
-      .returning();
-
-    return newEnrollment;
   }
 
   async createIntent(dto: CreateEnrollmentIntentDto, session: UserSession) {
@@ -566,11 +531,21 @@ export class EnrollmentsService {
       throw new NotFoundException();
     }
 
-    if (
-      !this.authorizationService.isAdmin(session) &&
-      enrollment.studentId !== session.user.id
-    ) {
+    const isAdmin = this.authorizationService.isAdmin(session);
+
+    if (!isAdmin && enrollment.studentId !== session.user.id) {
       throw new ForbiddenException();
+    }
+
+    if (!isAdmin) {
+      if (
+        updateEnrollmentDto.status !== 'cancelled' ||
+        enrollment.status !== 'active'
+      ) {
+        throw new ForbiddenException(
+          'Students can only cancel an active enrollment',
+        );
+      }
     }
 
     const [updated] = await this.database

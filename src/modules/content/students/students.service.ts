@@ -8,6 +8,10 @@ import {
   eq,
   inArray,
   isNotNull,
+  isNull,
+  ne,
+  notInArray,
+  or,
   sql,
 } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -19,8 +23,18 @@ import {
   PaginationQueryDto,
   SearchQueryDto,
 } from '../../../common/dto/pagination.dto';
+import { PLATFORM_ORG_SLUG } from '../../../config/auth';
 import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
+import { UpdateStudentProfileDto } from './dto/update-student-profile.dto';
+
+const MY_PROFILE_FIELDS = {
+  id: schema.user.id,
+  name: schema.user.name,
+  email: schema.user.email,
+  image: schema.user.image,
+  phoneNumber: schema.user.phoneNumber,
+} as const;
 
 const STUDENT_FIELDS = {
   id: schema.user.id,
@@ -39,18 +53,71 @@ export class StudentsService {
     private readonly instructorContext: InstructorContextService,
   ) {}
 
+  async getMyProfile(session: UserSession) {
+    const [profile] = await this.database
+      .select(MY_PROFILE_FIELDS)
+      .from(schema.user)
+      .where(eq(schema.user.id, session.user.id))
+      .limit(1);
+
+    if (!profile) {
+      throw new NotFoundException();
+    }
+
+    return profile;
+  }
+
+  async updateMyProfile(dto: UpdateStudentProfileDto, session: UserSession) {
+    const [updated] = await this.database
+      .update(schema.user)
+      .set({
+        ...(dto.phoneNumber !== undefined && { phoneNumber: dto.phoneNumber }),
+      })
+      .where(eq(schema.user.id, session.user.id))
+      .returning(MY_PROFILE_FIELDS);
+
+    if (!updated) {
+      throw new NotFoundException();
+    }
+
+    return updated;
+  }
+
+  private buildStudentSearchCondition(search?: string): SQL | undefined {
+    if (!search) return undefined;
+    const pattern = `%${search}%`;
+    return sql`(${schema.user.name} ILIKE ${pattern} OR ${schema.user.email} ILIKE ${pattern})`;
+  }
+
+  private isNotInstructorCondition(): SQL {
+    return or(
+      isNull(schema.user.accountType),
+      ne(schema.user.accountType, 'instructor'),
+    )!;
+  }
+
+  private nonStudentUserIdsSubquery() {
+    return this.database
+      .select({ userId: schema.member.userId })
+      .from(schema.member)
+      .innerJoin(
+        schema.organization,
+        eq(schema.member.organizationId, schema.organization.id),
+      )
+      .where(eq(schema.organization.slug, PLATFORM_ORG_SLUG));
+  }
+
   async findAllForAdmin(params: SearchQueryDto) {
     const { search, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
 
-    const conditions: SQL[] = [eq(schema.user.role, 'user')];
-    if (search) {
-      const pattern = `%${search}%`;
-      conditions.push(
-        sql`(${schema.user.name} ILIKE ${pattern} OR ${schema.user.email} ILIKE ${pattern})`,
-      );
-    }
+    const conditions: SQL[] = [
+      this.isNotInstructorCondition(),
+      notInArray(schema.user.id, this.nonStudentUserIdsSubquery()),
+    ];
+    const searchCondition = this.buildStudentSearchCondition(search);
+    if (searchCondition) conditions.push(searchCondition);
 
     const rows = await this.database
       .select(STUDENT_FIELDS)
@@ -71,12 +138,8 @@ export class StudentsService {
       await this.instructorContext.resolveInstructorId(session);
 
     const conditions: SQL[] = [eq(schema.courses.teacherId, instructorId)];
-    if (search) {
-      const pattern = `%${search}%`;
-      conditions.push(
-        sql`(${schema.user.name} ILIKE ${pattern} OR ${schema.user.email} ILIKE ${pattern})`,
-      );
-    }
+    const searchCondition = this.buildStudentSearchCondition(search);
+    if (searchCondition) conditions.push(searchCondition);
 
     const rows = await this.database
       .selectDistinct(STUDENT_FIELDS)
@@ -409,7 +472,13 @@ export class StudentsService {
     const [student] = await this.database
       .select(STUDENT_FIELDS)
       .from(schema.user)
-      .where(and(eq(schema.user.id, studentId), eq(schema.user.role, 'user')))
+      .where(
+        and(
+          eq(schema.user.id, studentId),
+          this.isNotInstructorCondition(),
+          notInArray(schema.user.id, this.nonStudentUserIdsSubquery()),
+        ),
+      )
       .limit(1);
 
     if (!student) throw new NotFoundException('Student not found');

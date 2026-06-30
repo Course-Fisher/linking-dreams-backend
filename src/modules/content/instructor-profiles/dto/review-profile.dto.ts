@@ -1,10 +1,11 @@
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsString, ValidateIf } from 'class-validator';
 
 export class ReviewProfileDto {
   @IsEnum(['approve', 'reject'])
   action: 'approve' | 'reject';
 
-  @IsOptional()
+  @ValidateIf((dto: ReviewProfileDto) => dto.action === 'reject')
+  @IsNotEmpty({ message: 'reason is required when rejecting a profile' })
   @IsString()
   reason?: string;
 }

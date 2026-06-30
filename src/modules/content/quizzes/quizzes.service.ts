@@ -12,6 +12,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
 import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { ProgressService } from '../progress/progress.service';
 import { CreateQuizDto, CreateQuizQuestionDto } from './dto/create-quiz.dto';
 import { SubmitAttemptDto } from './dto/submit-attempt.dto';
 import { UpdateQuizDto } from './dto/update-quiz.dto';
@@ -25,6 +26,7 @@ export class QuizzesService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnership: CourseOwnershipService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly progressService: ProgressService,
   ) {}
 
   async create(courseId: number, dto: CreateQuizDto, session: UserSession) {
@@ -220,6 +222,11 @@ export class QuizzesService {
         studentId: session.user.id,
         score,
       });
+
+      await this.progressService.checkAndCompleteCourseIfEligible(
+        quiz.courseId,
+        session.user.id,
+      );
     }
 
     return {

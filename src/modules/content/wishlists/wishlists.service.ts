@@ -56,7 +56,10 @@ export class WishlistsService {
         },
       })
       .from(schema.wishlists)
-      .leftJoin(schema.courses, eq(schema.wishlists.courseId, schema.courses.id))
+      .leftJoin(
+        schema.courses,
+        eq(schema.wishlists.courseId, schema.courses.id),
+      )
       .where(and(...conditions))
       .orderBy(desc(schema.wishlists.createdAt))
       .limit(limit + 1)
