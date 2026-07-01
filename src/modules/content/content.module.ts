@@ -22,6 +22,8 @@ import { QaModule } from './qa/qa.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { CouponsModule } from './coupons/coupons.module';
 import { RefundsModule } from './refunds/refunds.module';
+import { FinanceModule } from './finance/finance.module';
+import { SettingsModule } from './settings/settings.module';
 
 @Module({
   imports: [
@@ -48,6 +50,8 @@ import { RefundsModule } from './refunds/refunds.module';
     AttendanceModule,
     CouponsModule,
     RefundsModule,
+    FinanceModule,
+    SettingsModule,
   ],
 })
 export class ContentModule {}

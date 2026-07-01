@@ -16,6 +16,8 @@ const statement = {
   notifications: ['create', 'update', 'delete'],
   coupons: ['create', 'read', 'update', 'delete'],
   refunds: ['read', 'update'],
+  finance: ['read', 'update'],
+  settings: ['read', 'update'],
   ac: ['create', 'read', 'update', 'delete'],
 } as const;
 
@@ -34,6 +36,8 @@ export const ownerRole = ac.newRole({
   notifications: ['create', 'update', 'delete'],
   coupons: ['create', 'read', 'update', 'delete'],
   refunds: ['read', 'update'],
+  finance: ['read', 'update'],
+  settings: ['read', 'update'],
   ac: ['create', 'read', 'update', 'delete'],
 });
 
@@ -49,6 +53,7 @@ export const instructorOwnerRole = ac.newRole({
   notifications: ['create', 'update', 'delete'],
   coupons: ['read'],
   refunds: ['read', 'update'],
+  finance: ['read'],
   ac: ['create', 'read', 'update', 'delete'],
 });
 
@@ -64,5 +69,6 @@ export const memberRole = ac.newRole({
   organization: ['read'],
   coupons: ['read'],
   refunds: ['read'],
+  finance: ['read'],
   ac: ['read'],
 });

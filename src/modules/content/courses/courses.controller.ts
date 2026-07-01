@@ -31,7 +31,15 @@ export class CoursesController {
       level: query.level,
       type: query.type,
       sortBy: query.sortBy,
+      minPrice: query.minPrice,
+      maxPrice: query.maxPrice,
+      minRating: query.minRating,
     });
+  }
+
+  @Get('recommended')
+  async findRecommended(@Session() session: UserSession) {
+    return this.coursesService.findRecommendedForStudent(session);
   }
 
   @Get(':id')

@@ -18,7 +18,30 @@ export class InstructorListener {
 
   @OnEvent('instructor.profile.approved')
   async handleProfileApproved(payload: { userId: string; profileId: number }) {
+    await this.tryUpgradeToOwner(payload);
+  }
+
+  @OnEvent('instructor.finance.split-accepted')
+  async handleSplitAccepted(payload: { userId: string; profileId: number }) {
+    await this.tryUpgradeToOwner(payload);
+  }
+
+  private async tryUpgradeToOwner(payload: {
+    userId: string;
+    profileId: number;
+  }) {
     try {
+      const profile = await this.database.query.instructorProfiles.findFirst({
+        where: eq(schema.instructorProfiles.id, payload.profileId),
+      });
+      if (
+        !profile ||
+        profile.verificationStatus !== 'approved' ||
+        profile.splitPercentage === null
+      ) {
+        return;
+      }
+
       const membership = await this.database.query.member.findFirst({
         where: eq(schema.member.userId, payload.userId),
       });

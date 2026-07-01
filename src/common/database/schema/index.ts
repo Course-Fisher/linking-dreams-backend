@@ -8,6 +8,9 @@ import * as quiz from './quiz';
 import * as qa from './qa';
 import * as attendance from './attendance';
 import * as payment from './payment';
+import * as settlement from './settlement';
+import * as settings from './settings';
+import * as notificationPreference from './notification-preference';
 
 export * from './auth';
 export * from './course';
@@ -19,6 +22,9 @@ export * from './quiz';
 export * from './qa';
 export * from './attendance';
 export * from './payment';
+export * from './settlement';
+export * from './settings';
+export * from './notification-preference';
 
 export const schema = {
   ...auth,
@@ -31,6 +37,9 @@ export const schema = {
   ...qa,
   ...attendance,
   ...payment,
+  ...settlement,
+  ...settings,
+  ...notificationPreference,
 };
 
 export type Schema = typeof schema;

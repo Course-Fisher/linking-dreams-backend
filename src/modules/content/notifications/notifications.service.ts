@@ -21,10 +21,34 @@ import {
   NotificationType,
 } from './dto/create-notification.dto';
 import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
+import { SetNotificationPreferencesDto } from './dto/set-notification-preferences.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
 import { PushService } from './push.service';
 
 type Notification = typeof schema.notifications.$inferSelect;
+
+const DEFAULT_PREFERENCES = {
+  pushEnabled: true,
+  courseUpdates: true,
+  transactionUpdates: true,
+  qaUpdates: true,
+} as const;
+
+const PUSH_CATEGORY_BY_TYPE: Partial<
+  Record<NotificationType, keyof typeof DEFAULT_PREFERENCES>
+> = {
+  announcement: 'courseUpdates',
+  course_published: 'courseUpdates',
+  course_unpublished: 'courseUpdates',
+  certificate_issued: 'courseUpdates',
+  transaction_initiated: 'transactionUpdates',
+  transaction_completed: 'transactionUpdates',
+  refund_requested: 'transactionUpdates',
+  refund_approved: 'transactionUpdates',
+  refund_rejected: 'transactionUpdates',
+  qa_question: 'qaUpdates',
+  qa_answer: 'qaUpdates',
+};
 
 interface NotificationsQueryParams {
   userId?: string;
@@ -94,6 +118,12 @@ export class NotificationsService {
   }
 
   private async pushOne(notification: Notification): Promise<void> {
+    const prefs = await this.getPreferencesRow(notification.userId);
+    if (!prefs.pushEnabled) return;
+
+    const category = PUSH_CATEGORY_BY_TYPE[notification.type];
+    if (category && !prefs[category]) return;
+
     const tokens = await this.database
       .select({ token: schema.deviceTokens.token })
       .from(schema.deviceTokens)
@@ -105,6 +135,33 @@ export class NotificationsService {
       tokens.map((t) => t.token),
       { title: 'Linking Dreams', body: notification.message },
     );
+  }
+
+  private async getPreferencesRow(userId: string) {
+    const row = await this.database.query.notificationPreferences.findFirst({
+      where: eq(schema.notificationPreferences.userId, userId),
+    });
+    return row ?? DEFAULT_PREFERENCES;
+  }
+
+  async getPreferences(session: UserSession) {
+    return this.getPreferencesRow(session.user.id);
+  }
+
+  async setPreferences(
+    dto: SetNotificationPreferencesDto,
+    session: UserSession,
+  ) {
+    const [updated] = await this.database
+      .insert(schema.notificationPreferences)
+      .values({ userId: session.user.id, ...dto })
+      .onConflictDoUpdate({
+        target: schema.notificationPreferences.userId,
+        set: { ...dto, updatedAt: new Date() },
+      })
+      .returning();
+
+    return updated;
   }
 
   async registerDeviceToken(dto: RegisterDeviceTokenDto, session: UserSession) {

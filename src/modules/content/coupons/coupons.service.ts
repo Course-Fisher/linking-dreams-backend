@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -248,6 +249,49 @@ export class CouponsService {
     const discountAmount = Math.min(rawDiscount, amountNum);
 
     return { couponId: coupon.id, discountAmount: discountAmount.toFixed(2) };
+  }
+
+  async lockAndRevalidateRedemption(
+    tx: NodePgDatabase<typeof schema>,
+    couponId: number,
+    studentId: string,
+  ) {
+    const [coupon] = await tx
+      .select()
+      .from(schema.coupons)
+      .where(eq(schema.coupons.id, couponId))
+      .for('update');
+
+    if (!coupon) {
+      throw new NotFoundException(`Coupon with ID ${couponId} not found`);
+    }
+
+    if (coupon.maxRedemptions !== null) {
+      const [{ value: totalRedemptions }] = await tx
+        .select({ value: count() })
+        .from(schema.couponRedemptions)
+        .where(eq(schema.couponRedemptions.couponId, couponId));
+
+      if (totalRedemptions >= coupon.maxRedemptions) {
+        throw new ConflictException('Coupon redemption limit reached');
+      }
+    }
+
+    const [{ value: studentRedemptions }] = await tx
+      .select({ value: count() })
+      .from(schema.couponRedemptions)
+      .where(
+        and(
+          eq(schema.couponRedemptions.couponId, couponId),
+          eq(schema.couponRedemptions.studentId, studentId),
+        ),
+      );
+
+    if (studentRedemptions >= coupon.perUserLimit) {
+      throw new ConflictException(
+        'You have already used this coupon the maximum number of times',
+      );
+    }
   }
 
   async recordRedemption(

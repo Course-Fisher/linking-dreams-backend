@@ -15,10 +15,14 @@ import { AdminAnalyticsModule } from '../content/admin-analytics/admin-analytics
 import { InstructorProfilesModule } from '../content/instructor-profiles/instructor-profiles.module';
 import { CouponsModule } from '../content/coupons/coupons.module';
 import { RefundsModule } from '../content/refunds/refunds.module';
+import { FinanceModule } from '../content/finance/finance.module';
+import { SettingsModule } from '../content/settings/settings.module';
 
 import { AdminController } from './admin.controller';
+import { AdminSettingsController } from './admin-settings.controller';
 import { AdminCouponsController } from './admin-coupons.controller';
 import { AdminRefundsController } from './admin-refunds.controller';
+import { AdminFinanceController } from './admin-finance.controller';
 import { AdminBannersController } from './admin-banners.controller';
 import { AdminEnrollmentsController } from './admin-enrollments.controller';
 import { AdminStudentsController } from './admin-students.controller';
@@ -48,9 +52,12 @@ import { AdminResourcesController } from './admin-resources.controller';
     InstructorProfilesModule,
     CouponsModule,
     RefundsModule,
+    FinanceModule,
+    SettingsModule,
   ],
   controllers: [
     AdminController,
+    AdminSettingsController,
     AdminBannersController,
     AdminEnrollmentsController,
     AdminStudentsController,
@@ -64,6 +71,7 @@ import { AdminResourcesController } from './admin-resources.controller';
     AdminResourcesController,
     AdminCouponsController,
     AdminRefundsController,
+    AdminFinanceController,
   ],
   providers: [],
   exports: [],

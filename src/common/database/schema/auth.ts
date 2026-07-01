@@ -23,6 +23,7 @@ export const user = pgTable('user', {
   role: text('role').default('user').notNull(),
   accountType: text('account_type'),
   phoneNumber: text('phone_number'),
+  bio: text('bio'),
   banned: boolean('banned').default(false),
   banReason: text('ban_reason'),
   banExpires: timestamp('ban_expires'),

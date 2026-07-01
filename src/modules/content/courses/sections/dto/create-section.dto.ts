@@ -25,5 +25,5 @@ export class CreateSectionDto {
   @IsNumber()
   @Type(() => Number)
   @Min(0)
-  price?: number;
+  price?: number | null;
 }

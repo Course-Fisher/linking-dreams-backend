@@ -6,12 +6,14 @@ import {
   ParseIntPipe,
   Post,
   Query,
+  Res,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import type { Response } from 'express';
 
 import { TransactionsService } from './transactions.service';
 import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
@@ -41,6 +43,24 @@ export class TransactionsController {
     @Session() session: UserSession,
   ) {
     return this.transactionsService.findOneForStudent(id, session);
+  }
+
+  @Get(':id/invoice')
+  async getInvoice(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+    @Res() res: Response,
+  ) {
+    const pdf = await this.transactionsService.getInvoicePdfForStudent(
+      id,
+      session,
+    );
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="invoice-${id}.pdf"`,
+      'Content-Length': pdf.length,
+    });
+    res.send(pdf);
   }
 
   @Post(':id/receipt')

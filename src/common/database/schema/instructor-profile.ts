@@ -1,6 +1,7 @@
 import { relations } from 'drizzle-orm';
 import {
   integer,
+  numeric,
   pgTable,
   text,
   timestamp,
@@ -27,6 +28,7 @@ export const instructorProfiles = pgTable('instructor_profiles', {
   profileImage: text('profile_image'),
   verificationStatus: text('verification_status').default('pending').notNull(),
   rejectionReason: text('rejection_reason'),
+  splitPercentage: numeric('split_percentage', { precision: 5, scale: 2 }),
   verifiedAt: timestamp('verified_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at')

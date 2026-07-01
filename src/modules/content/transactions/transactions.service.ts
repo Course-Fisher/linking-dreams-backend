@@ -8,6 +8,7 @@ import {
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import PDFDocument from 'pdfkit';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
@@ -16,6 +17,19 @@ import { paginate } from '../../../common/utils/pagination.util';
 import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { VerifyTransactionDto } from './dto/verify-transaction.dto';
+
+interface InvoiceData {
+  invoiceNumber: string;
+  studentName: string;
+  studentEmail: string;
+  courseTitle: string;
+  originalAmount: string;
+  discountAmount: string;
+  amount: string;
+  status: string;
+  issuedAt: Date;
+  paidAt: Date | null;
+}
 
 type TransactionStatus = 'pending' | 'completed' | 'failed' | 'refunded';
 
@@ -297,6 +311,113 @@ export class TransactionsService {
     }
 
     return transaction;
+  }
+
+  async getInvoiceForStudent(
+    id: number,
+    session: UserSession,
+  ): Promise<InvoiceData> {
+    const transaction = await this.database.query.transactions.findFirst({
+      columns: {
+        id: true,
+        studentId: true,
+        amount: true,
+        originalAmount: true,
+        discountAmount: true,
+        status: true,
+        createdAt: true,
+        reviewedAt: true,
+      },
+      with: {
+        course: { columns: { title: true } },
+        student: { columns: { name: true, email: true } },
+      },
+      where: eq(schema.transactions.id, id),
+    });
+
+    if (!transaction || transaction.studentId !== session.user.id) {
+      throw new NotFoundException('Transaction not found');
+    }
+
+    return {
+      invoiceNumber: `INV-${transaction.id.toString().padStart(6, '0')}`,
+      studentName: transaction.student.name,
+      studentEmail: transaction.student.email,
+      courseTitle: transaction.course.title,
+      originalAmount: transaction.originalAmount ?? transaction.amount,
+      discountAmount: transaction.discountAmount,
+      amount: transaction.amount,
+      status: transaction.status,
+      issuedAt: transaction.createdAt,
+      paidAt:
+        transaction.status === 'completed' ? transaction.reviewedAt : null,
+    };
+  }
+
+  async getInvoicePdfForStudent(
+    id: number,
+    session: UserSession,
+  ): Promise<Buffer> {
+    const invoice = await this.getInvoiceForStudent(id, session);
+    return this.renderInvoicePdf(invoice);
+  }
+
+  private renderInvoicePdf(invoice: InvoiceData): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const doc = new PDFDocument({ size: 'A4', margin: 50 });
+      const chunks: Buffer[] = [];
+      doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      doc.fontSize(20).text('Linking Dreams');
+      doc.fontSize(10).fillColor('#666666').text('Invoice');
+      doc.moveDown(1.5);
+
+      doc.fillColor('#000000').fontSize(11);
+      doc.text(`Invoice Number: ${invoice.invoiceNumber}`);
+      doc.text(`Issued: ${invoice.issuedAt.toLocaleDateString()}`);
+      if (invoice.paidAt)
+        doc.text(`Paid: ${invoice.paidAt.toLocaleDateString()}`);
+      doc.text(`Status: ${invoice.status.toUpperCase()}`);
+      doc.moveDown(1);
+
+      doc.text(`Billed to: ${invoice.studentName}`);
+      doc.text(invoice.studentEmail);
+      doc.moveDown(1);
+
+      doc.fontSize(13).text('Course');
+      doc.fontSize(11).text(invoice.courseTitle);
+      doc.moveDown(1.5);
+
+      const left = 50;
+      const right = 500;
+      let y = doc.y;
+      doc.text('Original amount', left, y);
+      doc.text(`$${invoice.originalAmount}`, right - 100, y, {
+        width: 100,
+        align: 'right',
+      });
+
+      y += 20;
+      doc.text('Discount', left, y);
+      doc.text(`-$${invoice.discountAmount}`, right - 100, y, {
+        width: 100,
+        align: 'right',
+      });
+
+      y += 25;
+      doc.moveTo(left, y).lineTo(right, y).stroke();
+
+      y += 10;
+      doc.fontSize(13).text('Total paid', left, y);
+      doc.text(`$${invoice.amount}`, right - 100, y, {
+        width: 100,
+        align: 'right',
+      });
+
+      doc.end();
+    });
   }
 
   async findOneForInstructor(id: number, session: UserSession) {

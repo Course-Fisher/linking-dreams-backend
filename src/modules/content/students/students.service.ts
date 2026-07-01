@@ -35,6 +35,7 @@ const MY_PROFILE_FIELDS = {
   email: schema.user.email,
   image: schema.user.image,
   phoneNumber: schema.user.phoneNumber,
+  bio: schema.user.bio,
 } as const;
 
 const STUDENT_FIELDS = {
@@ -73,6 +74,7 @@ export class StudentsService {
       .update(schema.user)
       .set({
         ...(dto.phoneNumber !== undefined && { phoneNumber: dto.phoneNumber }),
+        ...(dto.bio !== undefined && { bio: dto.bio }),
       })
       .where(eq(schema.user.id, session.user.id))
       .returning(MY_PROFILE_FIELDS);

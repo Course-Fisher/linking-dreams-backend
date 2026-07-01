@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -50,7 +51,7 @@ export class SectionsService {
       ),
     });
     if (existingSection) {
-      throw new BadRequestException(`"${title}" section already exists`);
+      throw new ConflictException(`"${title}" section already exists`);
     }
 
     const [{ count: maxOrder }] = await this.database
@@ -67,7 +68,7 @@ export class SectionsService {
         title,
         courseId,
         order: maxOrder + 1,
-        price: price !== undefined ? price.toString() : undefined,
+        price: price == null ? null : price.toString(),
       })
       .returning();
 
@@ -201,7 +202,7 @@ export class SectionsService {
         ),
       });
       if (existingSection) {
-        throw new BadRequestException(`"${title}" section already exists`);
+        throw new ConflictException(`"${title}" section already exists`);
       }
     }
 
@@ -209,7 +210,9 @@ export class SectionsService {
       ...rest,
       ...(title && { title }),
       ...(newSlug && { slug: newSlug }),
-      ...(price !== undefined && { price: price.toString() }),
+      ...(price !== undefined && {
+        price: price === null ? null : price.toString(),
+      }),
     };
 
     const [updatedSection] = await this.database

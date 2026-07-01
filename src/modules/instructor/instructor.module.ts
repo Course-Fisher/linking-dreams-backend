@@ -16,10 +16,12 @@ import { InstructorProfilesModule } from '../content/instructor-profiles/instruc
 import { InstructorAnalyticsModule } from '../content/instructor-analytics/instructor-analytics.module';
 import { CouponsModule } from '../content/coupons/coupons.module';
 import { RefundsModule } from '../content/refunds/refunds.module';
+import { FinanceModule } from '../content/finance/finance.module';
 
 import { InstructorController } from './instructor.controller';
 import { InstructorCouponsController } from './instructor-coupons.controller';
 import { InstructorRefundsController } from './instructor-refunds.controller';
+import { InstructorFinanceController } from './instructor-finance.controller';
 import { InstructorBannersController } from './instructor-banners.controller';
 import { InstructorCoursesController } from './instructor-courses.controller';
 import { InstructorSectionsController } from './instructor-sections.controller';
@@ -52,6 +54,7 @@ import { InstructorOrganizationHook } from './instructor-organization.hook';
     InstructorAnalyticsModule,
     CouponsModule,
     RefundsModule,
+    FinanceModule,
   ],
   controllers: [
     InstructorController,
@@ -68,6 +71,7 @@ import { InstructorOrganizationHook } from './instructor-organization.hook';
     InstructorDocumentsController,
     InstructorCouponsController,
     InstructorRefundsController,
+    InstructorFinanceController,
   ],
   providers: [InstructorListener, InstructorOrganizationHook],
   exports: [],

@@ -18,6 +18,23 @@ import type { schema } from '../common/database/schema';
 import { EmailService } from '../common/email/email.service';
 import { ac, instructorOwnerRole, memberRole, ownerRole } from './auth';
 
+function buildSocialProviders(config: ConfigService) {
+  return {
+    google: {
+      clientId: config.getOrThrow<string>('GOOGLE_CLIENT_ID'),
+      clientSecret: config.getOrThrow<string>('GOOGLE_CLIENT_SECRET'),
+    },
+    facebook: {
+      clientId: config.getOrThrow<string>('FACEBOOK_CLIENT_ID'),
+      clientSecret: config.getOrThrow<string>('FACEBOOK_CLIENT_SECRET'),
+    },
+    apple: {
+      clientId: config.getOrThrow<string>('APPLE_CLIENT_ID'),
+      clientSecret: config.getOrThrow<string>('APPLE_CLIENT_SECRET'),
+    },
+  };
+}
+
 @Module({
   imports: [
     AuthModule.forRootAsync({
@@ -63,8 +80,14 @@ import { ac, instructorOwnerRole, memberRole, ownerRole } from './auth';
                 required: false,
                 input: true,
               },
+              bio: {
+                type: 'string',
+                required: false,
+                input: true,
+              },
             },
           },
+          socialProviders: buildSocialProviders(config),
           session: {
             additionalFields: {
               activeOrganizationKind: {

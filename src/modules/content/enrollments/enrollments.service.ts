@@ -192,6 +192,11 @@ export class EnrollmentsService {
       );
 
       if (couponId) {
+        await this.couponsService.lockAndRevalidateRedemption(
+          tx,
+          couponId,
+          session.user.id,
+        );
         await this.couponsService.recordRedemption(tx, {
           couponId,
           studentId: session.user.id,

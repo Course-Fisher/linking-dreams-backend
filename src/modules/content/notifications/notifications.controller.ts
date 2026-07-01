@@ -24,6 +24,7 @@ import { AuthorizationService } from '../../../common/shared/authorization.servi
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
 import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
+import { SetNotificationPreferencesDto } from './dto/set-notification-preferences.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
 import { NotificationsService } from './notifications.service';
 
@@ -86,6 +87,19 @@ export class NotificationsController {
     @Session() session: UserSession,
   ) {
     return this.notificationsService.unregisterDeviceToken(token, session);
+  }
+
+  @Get('preferences')
+  async getPreferences(@Session() session: UserSession) {
+    return this.notificationsService.getPreferences(session);
+  }
+
+  @Patch('preferences')
+  async setPreferences(
+    @Body() dto: SetNotificationPreferencesDto,
+    @Session() session: UserSession,
+  ) {
+    return this.notificationsService.setPreferences(dto, session);
   }
 
   @Get(':id')
