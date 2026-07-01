@@ -1,0 +1,282 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { UserSession } from '@thallesp/nestjs-better-auth';
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
+import { schema } from '../../../common/database/schema';
+import { paginate } from '../../../common/utils/pagination.util';
+import { AuthorizationService } from '../../../common/shared/authorization.service';
+import { InstructorContextService } from '../../../common/shared/instructor-context.service';
+import { CreateRefundRequestDto } from './dto/create-refund-request.dto';
+import { ReviewRefundDto } from './dto/review-refund.dto';
+import { RefundsQueryDto } from './dto/refunds-query.dto';
+
+@Injectable()
+export class RefundsService {
+  constructor(
+    @Inject(DATABASE_CONNECTION)
+    private readonly database: NodePgDatabase<typeof schema>,
+    private readonly authorizationService: AuthorizationService,
+    private readonly instructorContext: InstructorContextService,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
+
+  async createRequest(dto: CreateRefundRequestDto, session: UserSession) {
+    const transaction = await this.database.query.transactions.findFirst({
+      where: eq(schema.transactions.id, dto.transactionId),
+      with: { course: { columns: { title: true, teacherId: true } } },
+    });
+
+    if (!transaction || transaction.studentId !== session.user.id) {
+      throw new NotFoundException('Transaction not found');
+    }
+
+    if (transaction.status !== 'completed') {
+      throw new BadRequestException(
+        'Only a completed transaction can be refunded',
+      );
+    }
+
+    const existingPending = await this.database.query.refundRequests.findFirst({
+      where: and(
+        eq(schema.refundRequests.transactionId, dto.transactionId),
+        eq(schema.refundRequests.status, 'pending'),
+      ),
+    });
+
+    if (existingPending) {
+      throw new BadRequestException(
+        'A refund request for this transaction is already pending',
+      );
+    }
+
+    const [refundRequest] = await this.database
+      .insert(schema.refundRequests)
+      .values({
+        transactionId: dto.transactionId,
+        studentId: session.user.id,
+        reason: dto.reason,
+      })
+      .returning();
+
+    this.eventEmitter.emit('refund.requested', {
+      refundRequestId: refundRequest.id,
+      studentName: session.user.name,
+      teacherId: transaction.course.teacherId,
+      courseTitle: transaction.course.title,
+    });
+
+    return refundRequest;
+  }
+
+  async findAllForAdmin(params: RefundsQueryDto) {
+    const { status, page = 1, limit = 10 } = params;
+    const offset = (page - 1) * limit;
+
+    const where = status ? eq(schema.refundRequests.status, status) : undefined;
+
+    const rows = await this.database.query.refundRequests.findMany({
+      where,
+      with: {
+        student: { columns: { id: true, name: true, email: true } },
+        transaction: {
+          columns: { id: true, amount: true, courseId: true },
+          with: { course: { columns: { title: true } } },
+        },
+      },
+      orderBy: desc(schema.refundRequests.createdAt),
+      limit: limit + 1,
+      offset,
+    });
+
+    return paginate(rows, limit, page);
+  }
+
+  async findAllForInstructor(session: UserSession, params: RefundsQueryDto) {
+    const { status, page = 1, limit = 10 } = params;
+    const offset = (page - 1) * limit;
+    const instructorId =
+      await this.instructorContext.resolveInstructorId(session);
+
+    const rows = await this.database
+      .select({
+        id: schema.refundRequests.id,
+        transactionId: schema.refundRequests.transactionId,
+        studentId: schema.refundRequests.studentId,
+        reason: schema.refundRequests.reason,
+        status: schema.refundRequests.status,
+        adminRemarks: schema.refundRequests.adminRemarks,
+        reviewedAt: schema.refundRequests.reviewedAt,
+        createdAt: schema.refundRequests.createdAt,
+        student: {
+          id: schema.user.id,
+          name: schema.user.name,
+          email: schema.user.email,
+        },
+        transaction: {
+          id: schema.transactions.id,
+          amount: schema.transactions.amount,
+          courseId: schema.transactions.courseId,
+          courseTitle: schema.courses.title,
+        },
+      })
+      .from(schema.refundRequests)
+      .innerJoin(
+        schema.transactions,
+        eq(schema.refundRequests.transactionId, schema.transactions.id),
+      )
+      .innerJoin(
+        schema.courses,
+        eq(schema.transactions.courseId, schema.courses.id),
+      )
+      .innerJoin(
+        schema.user,
+        eq(schema.refundRequests.studentId, schema.user.id),
+      )
+      .where(
+        and(
+          eq(schema.courses.teacherId, instructorId),
+          status ? eq(schema.refundRequests.status, status) : undefined,
+        ),
+      )
+      .orderBy(desc(schema.refundRequests.createdAt))
+      .limit(limit + 1)
+      .offset(offset);
+
+    return paginate(rows, limit, page);
+  }
+
+  private async findOneWithOwnership(id: number) {
+    const refundRequest = await this.database.query.refundRequests.findFirst({
+      where: eq(schema.refundRequests.id, id),
+      with: {
+        student: { columns: { name: true } },
+        transaction: {
+          columns: { id: true, studentId: true, courseId: true },
+          with: { course: { columns: { title: true, teacherId: true } } },
+        },
+      },
+    });
+
+    if (!refundRequest) {
+      throw new NotFoundException('Refund request not found');
+    }
+
+    return refundRequest;
+  }
+
+  async findOneForAdmin(id: number) {
+    return this.findOneWithOwnership(id);
+  }
+
+  async findOneForInstructor(id: number, session: UserSession) {
+    const instructorId =
+      await this.instructorContext.resolveInstructorId(session);
+    const refundRequest = await this.findOneWithOwnership(id);
+
+    if (refundRequest.transaction.course.teacherId !== instructorId) {
+      throw new NotFoundException('Refund request not found');
+    }
+
+    return refundRequest;
+  }
+
+  async review(id: number, dto: ReviewRefundDto, session: UserSession) {
+    const refundRequest = await this.findOneWithOwnership(id);
+
+    if (refundRequest.status !== 'pending') {
+      throw new BadRequestException('Refund request is not pending');
+    }
+
+    const isAdmin = this.authorizationService.isAdmin(session);
+    const instructorId = isAdmin
+      ? null
+      : await this.instructorContext.tryResolveInstructorId(session);
+
+    if (
+      !isAdmin &&
+      refundRequest.transaction.course.teacherId !== instructorId
+    ) {
+      throw new ForbiddenException(
+        'You can only review refunds for your own courses',
+      );
+    }
+
+    const [updated] = await this.database.transaction(async (tx) => {
+      if (dto.status === 'approved') {
+        await this.revokeAccess(tx, refundRequest.transaction);
+      }
+
+      return tx
+        .update(schema.refundRequests)
+        .set({
+          status: dto.status,
+          adminRemarks: dto.adminRemarks ?? null,
+          reviewedById: session.user.id,
+          reviewedAt: new Date(),
+        })
+        .where(eq(schema.refundRequests.id, id))
+        .returning();
+    });
+
+    this.eventEmitter.emit('refund.reviewed', {
+      refundRequestId: id,
+      studentId: refundRequest.transaction.studentId,
+      studentName: refundRequest.student.name,
+      teacherId: refundRequest.transaction.course.teacherId,
+      courseTitle: refundRequest.transaction.course.title,
+      status: dto.status,
+    });
+
+    return updated;
+  }
+
+  private async revokeAccess(
+    tx: Pick<NodePgDatabase<typeof schema>, 'select' | 'update'>,
+    transaction: { id: number; studentId: string; courseId: number },
+  ) {
+    await tx
+      .update(schema.transactions)
+      .set({ status: 'refunded' })
+      .where(eq(schema.transactions.id, transaction.id));
+
+    const purchasedSections = await tx
+      .select({ sectionId: schema.transactionSections.sectionId })
+      .from(schema.transactionSections)
+      .where(eq(schema.transactionSections.transactionId, transaction.id));
+
+    if (purchasedSections.length > 0) {
+      await tx
+        .update(schema.sectionEnrollments)
+        .set({ status: 'refunded' })
+        .where(
+          and(
+            eq(schema.sectionEnrollments.studentId, transaction.studentId),
+            inArray(
+              schema.sectionEnrollments.sectionId,
+              purchasedSections.map((s) => s.sectionId),
+            ),
+          ),
+        );
+      return;
+    }
+
+    await tx
+      .update(schema.enrollments)
+      .set({ status: 'refunded' })
+      .where(
+        and(
+          eq(schema.enrollments.studentId, transaction.studentId),
+          eq(schema.enrollments.courseId, transaction.courseId),
+        ),
+      );
+  }
+}

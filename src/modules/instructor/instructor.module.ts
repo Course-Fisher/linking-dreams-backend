@@ -14,8 +14,12 @@ import { WishlistsModule } from '../content/wishlists/wishlists.module';
 import { DocumentsModule } from '../content/documents/documents.module';
 import { InstructorProfilesModule } from '../content/instructor-profiles/instructor-profiles.module';
 import { InstructorAnalyticsModule } from '../content/instructor-analytics/instructor-analytics.module';
+import { CouponsModule } from '../content/coupons/coupons.module';
+import { RefundsModule } from '../content/refunds/refunds.module';
 
 import { InstructorController } from './instructor.controller';
+import { InstructorCouponsController } from './instructor-coupons.controller';
+import { InstructorRefundsController } from './instructor-refunds.controller';
 import { InstructorBannersController } from './instructor-banners.controller';
 import { InstructorCoursesController } from './instructor-courses.controller';
 import { InstructorSectionsController } from './instructor-sections.controller';
@@ -46,6 +50,8 @@ import { InstructorOrganizationHook } from './instructor-organization.hook';
     DocumentsModule,
     InstructorProfilesModule,
     InstructorAnalyticsModule,
+    CouponsModule,
+    RefundsModule,
   ],
   controllers: [
     InstructorController,
@@ -60,6 +66,8 @@ import { InstructorOrganizationHook } from './instructor-organization.hook';
     InstructorStudentsController,
     InstructorTransactionsController,
     InstructorDocumentsController,
+    InstructorCouponsController,
+    InstructorRefundsController,
   ],
   providers: [InstructorListener, InstructorOrganizationHook],
   exports: [],

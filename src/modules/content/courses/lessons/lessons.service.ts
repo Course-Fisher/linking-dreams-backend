@@ -142,7 +142,20 @@ export class LessonsService {
         ),
       });
 
-      if (!enrollment) {
+      const sectionEnrollment = enrollment
+        ? null
+        : await this.database.query.sectionEnrollments.findFirst({
+            where: and(
+              eq(schema.sectionEnrollments.studentId, session.user.id),
+              eq(schema.sectionEnrollments.sectionId, sectionId),
+              inArray(schema.sectionEnrollments.status, [
+                'active',
+                'completed',
+              ]),
+            ),
+          });
+
+      if (!enrollment && !sectionEnrollment) {
         throw new ForbiddenException(
           'You must be enrolled in this course to access this lesson',
         );

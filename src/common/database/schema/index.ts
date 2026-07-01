@@ -6,6 +6,8 @@ import * as organization from './organization';
 import * as certificate from './certificate';
 import * as quiz from './quiz';
 import * as qa from './qa';
+import * as attendance from './attendance';
+import * as payment from './payment';
 
 export * from './auth';
 export * from './course';
@@ -15,6 +17,8 @@ export * from './organization';
 export * from './certificate';
 export * from './quiz';
 export * from './qa';
+export * from './attendance';
+export * from './payment';
 
 export const schema = {
   ...auth,
@@ -25,6 +29,8 @@ export const schema = {
   ...certificate,
   ...quiz,
   ...qa,
+  ...attendance,
+  ...payment,
 };
 
 export type Schema = typeof schema;

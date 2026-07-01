@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Inject,
   Injectable,
   NotFoundException,
@@ -6,7 +7,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
@@ -16,6 +17,7 @@ import { AuthorizationService } from '../../../common/shared/authorization.servi
 import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { TransactionsService } from '../transactions/transactions.service';
+import { CouponsService } from '../coupons/coupons.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
@@ -36,6 +38,7 @@ export class EnrollmentsService {
     private readonly authorizationService: AuthorizationService,
     private readonly courseOwnershipService: CourseOwnershipService,
     private readonly transactionsService: TransactionsService,
+    private readonly couponsService: CouponsService,
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
   ) {}
@@ -105,6 +108,12 @@ export class EnrollmentsService {
       throw new NotFoundException('Course not found');
     }
 
+    if (course.isFree && (dto.sectionIds || dto.couponCode)) {
+      throw new BadRequestException(
+        'Section purchases and coupons only apply to paid courses',
+      );
+    }
+
     if (course.isFree) {
       const enrollment = await this.database.transaction(async (tx) => {
         const [created] = await tx
@@ -140,12 +149,58 @@ export class EnrollmentsService {
       return { enrollment, status: 'completed', isFree: true };
     }
 
-    const transaction = await this.transactionsService.create({
-      studentId: session.user.id,
-      courseId: dto.courseId,
-      amount: course.price ?? '0',
-      image: dto.image,
-      remarks: dto.remarks,
+    let originalAmount = course.price ?? '0';
+
+    if (dto.sectionIds && dto.sectionIds.length > 0) {
+      originalAmount = await this.resolveSectionPurchaseAmount(
+        dto.courseId,
+        dto.sectionIds,
+        session.user.id,
+      );
+    }
+
+    let discountAmount = '0';
+    let couponId: number | undefined;
+
+    if (dto.couponCode) {
+      const result = await this.couponsService.validateAndCompute(
+        dto.couponCode,
+        dto.courseId,
+        originalAmount,
+        session.user.id,
+      );
+      couponId = result.couponId;
+      discountAmount = result.discountAmount;
+    }
+
+    const amount = (Number(originalAmount) - Number(discountAmount)).toFixed(2);
+
+    const transaction = await this.database.transaction(async (tx) => {
+      const created = await this.transactionsService.create(
+        {
+          studentId: session.user.id,
+          courseId: dto.courseId,
+          amount,
+          originalAmount,
+          discountAmount,
+          couponId,
+          image: dto.image,
+          remarks: dto.remarks,
+          sectionIds: dto.sectionIds,
+        },
+        tx,
+      );
+
+      if (couponId) {
+        await this.couponsService.recordRedemption(tx, {
+          couponId,
+          studentId: session.user.id,
+          transactionId: created.id,
+          discountAmount,
+        });
+      }
+
+      return created;
     });
 
     this.eventEmitter.emit('transaction.initiated', {
@@ -157,6 +212,51 @@ export class EnrollmentsService {
     });
 
     return { transaction, status: 'pending', isFree: false };
+  }
+
+  private async resolveSectionPurchaseAmount(
+    courseId: number,
+    sectionIds: number[],
+    studentId: string,
+  ): Promise<string> {
+    const sections = await this.database.query.sections.findMany({
+      where: and(
+        inArray(schema.sections.id, sectionIds),
+        eq(schema.sections.courseId, courseId),
+        eq(schema.sections.isPublished, true),
+      ),
+    });
+
+    if (sections.length !== sectionIds.length) {
+      throw new NotFoundException(
+        'One or more sections were not found in this course',
+      );
+    }
+
+    const unpriced = sections.find((s) => s.price === null);
+    if (unpriced) {
+      throw new BadRequestException(
+        `Section "${unpriced.title}" is not available for individual purchase`,
+      );
+    }
+
+    const alreadyOwned = await this.database.query.sectionEnrollments.findFirst(
+      {
+        where: and(
+          eq(schema.sectionEnrollments.studentId, studentId),
+          inArray(schema.sectionEnrollments.sectionId, sectionIds),
+          inArray(schema.sectionEnrollments.status, ['active', 'completed']),
+        ),
+      },
+    );
+    if (alreadyOwned) {
+      throw new ConflictException(
+        'You already have access to one or more of these sections',
+      );
+    }
+
+    const total = sections.reduce((sum, s) => sum + Number(s.price), 0);
+    return total.toFixed(2);
   }
 
   private async attachTransactions<

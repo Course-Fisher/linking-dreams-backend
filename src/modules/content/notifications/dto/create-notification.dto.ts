@@ -15,7 +15,10 @@ export type NotificationType =
   | 'certificate_issued'
   | 'quiz_passed'
   | 'qa_question'
-  | 'qa_answer';
+  | 'qa_answer'
+  | 'refund_requested'
+  | 'refund_approved'
+  | 'refund_rejected';
 
 export class CreateNotificationDto {
   @IsString()

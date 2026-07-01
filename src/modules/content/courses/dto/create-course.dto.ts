@@ -52,5 +52,9 @@ export class CreateCourseDto {
 
   @IsString()
   @IsOptional()
+  type?: 'online' | 'offline' | 'private';
+
+  @IsString()
+  @IsOptional()
   promotionalVideo?: string | null;
 }

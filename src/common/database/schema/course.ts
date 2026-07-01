@@ -28,6 +28,12 @@ export const courseLevelEnum = pgEnum('course_level', [
   'advanced',
 ]);
 
+export const courseTypeEnum = pgEnum('course_type', [
+  'online',
+  'offline',
+  'private',
+]);
+
 export const transactionStatusEnum = pgEnum('transaction_status', [
   'pending',
   'completed',
@@ -51,6 +57,9 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'quiz_passed',
   'qa_question',
   'qa_answer',
+  'refund_requested',
+  'refund_approved',
+  'refund_rejected',
 ]);
 
 export const categories = pgTable('categories', {
@@ -86,6 +95,7 @@ export const courses = pgTable(
     }),
     isFeatured: boolean('is_featured').default(false).notNull(),
     level: courseLevelEnum('level').notNull().default('beginner'),
+    type: courseTypeEnum('type').notNull().default('online'),
 
     promotionalVideo: text('promotional_video'),
 
@@ -119,6 +129,8 @@ export const sections = pgTable(
 
     isFree: boolean('is_free').default(false).notNull(),
     isPublished: boolean('is_published').default(false).notNull(),
+
+    price: numeric({ precision: 10, scale: 2 }),
 
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')
@@ -169,6 +181,11 @@ export const transactions = pgTable(
       .notNull()
       .references(() => courses.id, { onDelete: 'cascade' }),
     amount: numeric({ precision: 10, scale: 2 }).notNull(),
+    originalAmount: numeric('original_amount', { precision: 10, scale: 2 }),
+    discountAmount: numeric('discount_amount', { precision: 10, scale: 2 })
+      .default('0')
+      .notNull(),
+    couponId: integer('coupon_id'),
     status: transactionStatusEnum('status').notNull().default('pending'),
     image: text(),
     cloudinaryPublicId: text('cloudinary_public_id'),
@@ -276,6 +293,26 @@ export const wishlists = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (t) => [uniqueIndex('uq_wishlist_user_course').on(t.userId, t.courseId)],
+);
+
+export const studentCategoryPreferences = pgTable(
+  'student_category_preferences',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    categoryId: integer('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_student_preference_student_category').on(
+      t.studentId,
+      t.categoryId,
+    ),
+  ],
 );
 
 export const notifications = pgTable(
@@ -442,6 +479,20 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
     references: [user.id],
   }),
 }));
+
+export const studentCategoryPreferencesRelations = relations(
+  studentCategoryPreferences,
+  ({ one }) => ({
+    student: one(user, {
+      fields: [studentCategoryPreferences.studentId],
+      references: [user.id],
+    }),
+    category: one(categories, {
+      fields: [studentCategoryPreferences.categoryId],
+      references: [categories.id],
+    }),
+  }),
+);
 
 export const announcements = pgTable(
   'announcements',

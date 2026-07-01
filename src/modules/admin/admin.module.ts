@@ -13,8 +13,12 @@ import { TransactionsModule } from '../content/transactions/transactions.module'
 import { WishlistsModule } from '../content/wishlists/wishlists.module';
 import { AdminAnalyticsModule } from '../content/admin-analytics/admin-analytics.module';
 import { InstructorProfilesModule } from '../content/instructor-profiles/instructor-profiles.module';
+import { CouponsModule } from '../content/coupons/coupons.module';
+import { RefundsModule } from '../content/refunds/refunds.module';
 
 import { AdminController } from './admin.controller';
+import { AdminCouponsController } from './admin-coupons.controller';
+import { AdminRefundsController } from './admin-refunds.controller';
 import { AdminBannersController } from './admin-banners.controller';
 import { AdminEnrollmentsController } from './admin-enrollments.controller';
 import { AdminStudentsController } from './admin-students.controller';
@@ -42,6 +46,8 @@ import { AdminResourcesController } from './admin-resources.controller';
     WishlistsModule,
     AdminAnalyticsModule,
     InstructorProfilesModule,
+    CouponsModule,
+    RefundsModule,
   ],
   controllers: [
     AdminController,
@@ -56,6 +62,8 @@ import { AdminResourcesController } from './admin-resources.controller';
     AdminAnnouncementsController,
     AdminReviewsController,
     AdminResourcesController,
+    AdminCouponsController,
+    AdminRefundsController,
   ],
   providers: [],
   exports: [],

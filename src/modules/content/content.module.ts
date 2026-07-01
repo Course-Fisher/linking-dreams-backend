@@ -19,6 +19,9 @@ import { ProgressModule } from './progress/progress.module';
 import { CertificatesModule } from './certificates/certificates.module';
 import { QuizzesModule } from './quizzes/quizzes.module';
 import { QaModule } from './qa/qa.module';
+import { AttendanceModule } from './attendance/attendance.module';
+import { CouponsModule } from './coupons/coupons.module';
+import { RefundsModule } from './refunds/refunds.module';
 
 @Module({
   imports: [
@@ -42,6 +45,9 @@ import { QaModule } from './qa/qa.module';
     CertificatesModule,
     QuizzesModule,
     QaModule,
+    AttendanceModule,
+    CouponsModule,
+    RefundsModule,
   ],
 })
 export class ContentModule {}

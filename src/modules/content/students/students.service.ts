@@ -27,6 +27,7 @@ import { PLATFORM_ORG_SLUG } from '../../../config/auth';
 import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { UpdateStudentProfileDto } from './dto/update-student-profile.dto';
+import { SetStudentPreferencesDto } from './dto/set-student-preferences.dto';
 
 const MY_PROFILE_FIELDS = {
   id: schema.user.id,
@@ -81,6 +82,52 @@ export class StudentsService {
     }
 
     return updated;
+  }
+
+  async getMyPreferences(session: UserSession) {
+    return this.database
+      .select({
+        id: schema.categories.id,
+        slug: schema.categories.slug,
+        title: schema.categories.title,
+        thumbnail: schema.categories.thumbnail,
+      })
+      .from(schema.studentCategoryPreferences)
+      .innerJoin(
+        schema.categories,
+        eq(schema.studentCategoryPreferences.categoryId, schema.categories.id),
+      )
+      .where(eq(schema.studentCategoryPreferences.studentId, session.user.id));
+  }
+
+  async setMyPreferences(dto: SetStudentPreferencesDto, session: UserSession) {
+    const categoryIds = [...new Set(dto.categoryIds)];
+
+    const existing = await this.database
+      .select({ id: schema.categories.id })
+      .from(schema.categories)
+      .where(inArray(schema.categories.id, categoryIds));
+
+    if (existing.length !== categoryIds.length) {
+      throw new NotFoundException('One or more categories not found');
+    }
+
+    await this.database.transaction(async (tx) => {
+      await tx
+        .delete(schema.studentCategoryPreferences)
+        .where(
+          eq(schema.studentCategoryPreferences.studentId, session.user.id),
+        );
+
+      await tx.insert(schema.studentCategoryPreferences).values(
+        categoryIds.map((categoryId) => ({
+          studentId: session.user.id,
+          categoryId,
+        })),
+      );
+    });
+
+    return this.getMyPreferences(session);
   }
 
   private buildStudentSearchCondition(search?: string): SQL | undefined {

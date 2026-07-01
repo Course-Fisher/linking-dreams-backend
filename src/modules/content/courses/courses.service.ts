@@ -26,6 +26,7 @@ interface CoursesQueryParams {
   categoryId?: number;
   isFeatured?: boolean;
   level?: 'beginner' | 'intermediate' | 'advanced';
+  type?: 'online' | 'offline' | 'private';
   sortBy?: 'newest' | 'popular' | 'trending';
 }
 
@@ -68,6 +69,7 @@ export class CoursesService {
     categoryId?: number;
     isFeatured?: boolean;
     level?: 'beginner' | 'intermediate' | 'advanced';
+    type?: 'online' | 'offline' | 'private';
     isPublished?: boolean;
     search?: string;
   }): SQL[] {
@@ -78,6 +80,7 @@ export class CoursesService {
     if (params.isFeatured !== undefined)
       conditions.push(eq(schema.courses.isFeatured, params.isFeatured));
     if (params.level) conditions.push(eq(schema.courses.level, params.level));
+    if (params.type) conditions.push(eq(schema.courses.type, params.type));
     if (params.isPublished !== undefined)
       conditions.push(eq(schema.courses.isPublished, params.isPublished));
     if (params.search)
@@ -96,6 +99,7 @@ export class CoursesService {
       categoryId,
       isFeatured,
       level,
+      type,
       sortBy = 'newest',
     } = params;
 
@@ -107,6 +111,7 @@ export class CoursesService {
         categoryId,
         isFeatured,
         level,
+        type,
         search,
       }),
     ];
@@ -125,6 +130,7 @@ export class CoursesService {
         description: true,
         isFree: true,
         level: true,
+        type: true,
         price: true,
         isFeatured: true,
         thumbnail: true,
@@ -180,6 +186,7 @@ export class CoursesService {
       categoryId,
       isFeatured,
       level,
+      type,
       sortBy = 'newest',
     } = params;
 
@@ -194,6 +201,7 @@ export class CoursesService {
         categoryId,
         isFeatured,
         level,
+        type,
         isPublished,
         search,
       }),
@@ -213,6 +221,7 @@ export class CoursesService {
         description: true,
         isFree: true,
         level: true,
+        type: true,
         price: true,
         isFeatured: true,
         thumbnail: true,
@@ -270,6 +279,7 @@ export class CoursesService {
       categoryId,
       isFeatured,
       level,
+      type,
       sortBy = 'newest',
     } = params;
 
@@ -279,6 +289,7 @@ export class CoursesService {
       categoryId,
       isFeatured,
       level,
+      type,
       isPublished,
       search,
     });
@@ -298,6 +309,7 @@ export class CoursesService {
         description: true,
         isFree: true,
         level: true,
+        type: true,
         price: true,
         isFeatured: true,
         thumbnail: true,
@@ -359,6 +371,7 @@ export class CoursesService {
         description: true,
         isFree: true,
         level: true,
+        type: true,
         price: true,
         isFeatured: true,
         thumbnail: true,
@@ -402,6 +415,7 @@ export class CoursesService {
         description: true,
         isFree: true,
         level: true,
+        type: true,
         price: true,
         isFeatured: true,
         thumbnail: true,
@@ -438,6 +452,7 @@ export class CoursesService {
         description: true,
         isFree: true,
         level: true,
+        type: true,
         price: true,
         isFeatured: true,
         thumbnail: true,

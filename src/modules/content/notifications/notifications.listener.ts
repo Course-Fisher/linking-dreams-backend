@@ -333,6 +333,68 @@ export class NotificationsListener {
     }
   }
 
+  @OnEvent('refund.requested')
+  async handleRefundRequested(payload: {
+    refundRequestId: number;
+    studentName: string;
+    teacherId: string | null;
+    courseTitle: string;
+  }) {
+    try {
+      const instructorNotification = payload.teacherId
+        ? this.notificationsService.create({
+            userId: payload.teacherId,
+            type: 'refund_requested',
+            relatedId: payload.refundRequestId,
+            message: `${payload.studentName} requested a refund for "${payload.courseTitle}".`,
+          })
+        : Promise.resolve();
+
+      const adminNotification = this.notificationsService.notifyAdmins({
+        type: 'refund_requested',
+        relatedId: payload.refundRequestId,
+        message: `${payload.studentName} requested a refund for "${payload.courseTitle}".`,
+      });
+
+      await Promise.all([instructorNotification, adminNotification]);
+    } catch (error) {
+      this.logger.error('Failed to handle refund.requested', error);
+    }
+  }
+
+  @OnEvent('refund.reviewed')
+  async handleRefundReviewed(payload: {
+    refundRequestId: number;
+    studentId: string;
+    studentName: string;
+    teacherId: string | null;
+    courseTitle: string;
+    status: 'approved' | 'rejected';
+  }) {
+    try {
+      const approved = payload.status === 'approved';
+
+      const studentNotification = this.notificationsService.create({
+        userId: payload.studentId,
+        type: approved ? 'refund_approved' : 'refund_rejected',
+        relatedId: payload.refundRequestId,
+        message: approved
+          ? `Your refund for "${payload.courseTitle}" has been approved.`
+          : `Your refund request for "${payload.courseTitle}" was rejected.`,
+      });
+
+      const adminNotification = this.notificationsService.notifyAdmins({
+        type: approved ? 'refund_approved' : 'refund_rejected',
+        relatedId: payload.refundRequestId,
+        message: `Refund for "${payload.courseTitle}" (${payload.studentName}) was ${payload.status}.`,
+      });
+
+      await Promise.all([studentNotification, adminNotification]);
+    } catch (error) {
+      this.logger.error('Failed to handle refund.reviewed', error);
+    }
+  }
+
   @OnEvent('review.created')
   async handleReviewCreated(payload: {
     reviewId: number;

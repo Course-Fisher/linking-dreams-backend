@@ -40,7 +40,7 @@ export class SectionsService {
       session,
     );
 
-    const { title, ...rest } = createSectionDto;
+    const { title, price, ...rest } = createSectionDto;
     const slug = slugify(title, { lower: true });
 
     const existingSection = await this.database.query.sections.findFirst({
@@ -67,6 +67,7 @@ export class SectionsService {
         title,
         courseId,
         order: maxOrder + 1,
+        price: price !== undefined ? price.toString() : undefined,
       })
       .returning();
 
@@ -186,7 +187,7 @@ export class SectionsService {
       session,
     );
 
-    const { title, ...rest } = updateSectionDto;
+    const { title, price, ...rest } = updateSectionDto;
 
     let newSlug: string | undefined;
     if (title) {
@@ -208,6 +209,7 @@ export class SectionsService {
       ...rest,
       ...(title && { title }),
       ...(newSlug && { slug: newSlug }),
+      ...(price !== undefined && { price: price.toString() }),
     };
 
     const [updatedSection] = await this.database

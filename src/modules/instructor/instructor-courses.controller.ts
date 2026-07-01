@@ -70,6 +70,7 @@ export class InstructorCoursesController {
       categoryId: query.categoryId,
       isFeatured: query.isFeatured,
       level: query.level,
+      type: query.type,
       sortBy: query.sortBy,
     });
   }

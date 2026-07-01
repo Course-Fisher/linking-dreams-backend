@@ -21,5 +21,8 @@ export class CoursesQueryDto extends SearchQueryDto {
   level?: 'beginner' | 'intermediate' | 'advanced';
 
   @IsOptional()
+  type?: 'online' | 'offline' | 'private';
+
+  @IsOptional()
   sortBy?: 'newest' | 'popular' | 'trending';
 }

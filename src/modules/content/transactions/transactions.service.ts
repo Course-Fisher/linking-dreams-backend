@@ -81,6 +81,10 @@ export class TransactionsService {
       image?: string;
       remarks?: string;
       status?: TransactionStatus;
+      originalAmount?: string;
+      discountAmount?: string;
+      couponId?: number;
+      sectionIds?: number[];
     },
     tx: Pick<NodePgDatabase<typeof schema>, 'insert'> = this.database,
   ) {
@@ -90,11 +94,23 @@ export class TransactionsService {
         studentId: data.studentId,
         courseId: data.courseId,
         amount: data.amount,
+        originalAmount: data.originalAmount ?? data.amount,
+        discountAmount: data.discountAmount ?? '0',
+        couponId: data.couponId,
         image: data.image ?? null,
         remarks: data.remarks ?? null,
         status: data.status ?? 'pending',
       })
       .returning();
+
+    if (data.sectionIds && data.sectionIds.length > 0) {
+      await tx.insert(schema.transactionSections).values(
+        data.sectionIds.map((sectionId) => ({
+          transactionId: transaction.id,
+          sectionId,
+        })),
+      );
+    }
 
     return transaction;
   }
@@ -389,21 +405,42 @@ export class TransactionsService {
 
   private async createEnrollment(
     transaction: {
+      id: number;
       studentId: string;
       courseId: number;
       amount: string;
     },
-    tx: Pick<NodePgDatabase<typeof schema>, 'insert'> = this.database,
-  ): Promise<number> {
-    const [enrollment] = await tx
-      .insert(schema.enrollments)
-      .values({
-        studentId: transaction.studentId,
-        courseId: transaction.courseId,
-        pricePaid: transaction.amount,
+    tx: Pick<NodePgDatabase<typeof schema>, 'insert' | 'select'> = this
+      .database,
+  ): Promise<void> {
+    const purchasedSections = await tx
+      .select({
+        sectionId: schema.transactionSections.sectionId,
+        price: schema.sections.price,
       })
-      .returning();
+      .from(schema.transactionSections)
+      .innerJoin(
+        schema.sections,
+        eq(schema.transactionSections.sectionId, schema.sections.id),
+      )
+      .where(eq(schema.transactionSections.transactionId, transaction.id));
 
-    return enrollment.id;
+    if (purchasedSections.length > 0) {
+      await tx.insert(schema.sectionEnrollments).values(
+        purchasedSections.map((section) => ({
+          studentId: transaction.studentId,
+          sectionId: section.sectionId,
+          courseId: transaction.courseId,
+          pricePaid: section.price,
+        })),
+      );
+      return;
+    }
+
+    await tx.insert(schema.enrollments).values({
+      studentId: transaction.studentId,
+      courseId: transaction.courseId,
+      pricePaid: transaction.amount,
+    });
   }
 }
