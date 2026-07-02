@@ -12,6 +12,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
 import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { StudentCourseAccessService } from '../../../common/shared/student-course-access.service';
 import { ProgressService } from '../progress/progress.service';
 import { CreateQuizDto, CreateQuizQuestionDto } from './dto/create-quiz.dto';
 import { SubmitAttemptDto } from './dto/submit-attempt.dto';
@@ -27,6 +28,7 @@ export class QuizzesService {
     private readonly courseOwnership: CourseOwnershipService,
     private readonly eventEmitter: EventEmitter2,
     private readonly progressService: ProgressService,
+    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   async create(courseId: number, dto: CreateQuizDto, session: UserSession) {
@@ -283,18 +285,12 @@ export class QuizzesService {
   }
 
   private async requireEnrollment(courseId: number, studentId: string) {
-    const enrollment = await this.database.query.enrollments.findFirst({
-      where: and(
-        eq(schema.enrollments.studentId, studentId),
-        eq(schema.enrollments.courseId, courseId),
-      ),
-      columns: { id: true, status: true },
-    });
-
-    if (!enrollment || enrollment.status === 'cancelled') {
+    const hasAccess = await this.studentAccess.hasFullCourseAccess(
+      courseId,
+      studentId,
+    );
+    if (!hasAccess) {
       throw new ForbiddenException('You must be enrolled in this course');
     }
-
-    return enrollment;
   }
 }

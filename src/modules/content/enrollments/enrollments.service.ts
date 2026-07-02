@@ -94,10 +94,6 @@ export class EnrollmentsService {
       }),
     ]);
 
-    if (existing) {
-      throw new ConflictException('Already enrolled in this course');
-    }
-
     if (pendingRows[0]) {
       throw new ConflictException(
         'You already have a pending enrollment request for this course',
@@ -108,19 +104,25 @@ export class EnrollmentsService {
       throw new NotFoundException('Course not found');
     }
 
-    if (course.isFree && (dto.sectionIds || dto.couponCode)) {
-      throw new BadRequestException(
-        'Section purchases and coupons only apply to paid courses',
-      );
-    }
+    const wantsFreeTier = dto.mode === 'free';
 
     if (course.isFree) {
+      if (dto.sectionIds || dto.couponCode) {
+        throw new BadRequestException(
+          'Section purchases and coupons only apply to paid courses',
+        );
+      }
+      if (existing) {
+        throw new ConflictException('Already enrolled in this course');
+      }
+
       const enrollment = await this.database.transaction(async (tx) => {
         const [created] = await tx
           .insert(schema.enrollments)
           .values({
             studentId: session.user.id,
             courseId: dto.courseId,
+            accessType: 'full',
             pricePaid: '0',
           })
           .returning();
@@ -147,6 +149,45 @@ export class EnrollmentsService {
       });
 
       return { enrollment, status: 'completed', isFree: true };
+    }
+
+    if (existing) {
+      if (existing.accessType === 'full') {
+        throw new ConflictException('Already enrolled in this course');
+      }
+      if (wantsFreeTier) {
+        throw new ConflictException(
+          'You are already enrolled in the free tier of this course',
+        );
+      }
+    }
+
+    if (wantsFreeTier) {
+      if (dto.sectionIds || dto.couponCode) {
+        throw new BadRequestException(
+          'Section purchases and coupons require a full or partial purchase',
+        );
+      }
+
+      const [enrollment] = await this.database
+        .insert(schema.enrollments)
+        .values({
+          studentId: session.user.id,
+          courseId: dto.courseId,
+          accessType: 'free',
+          pricePaid: '0',
+        })
+        .returning();
+
+      this.eventEmitter.emit('enrollment.created', {
+        enrollmentId: enrollment.id,
+        studentId: session.user.id,
+        studentName: session.user.name,
+        teacherId: course.teacherId,
+        courseTitle: course.title,
+      });
+
+      return { enrollment, status: 'active', isFree: true };
     }
 
     let originalAmount = course.price ?? '0';
@@ -651,6 +692,15 @@ export class EnrollmentsService {
           'Students can only cancel an active enrollment',
         );
       }
+    }
+
+    if (
+      updateEnrollmentDto.status === 'completed' &&
+      enrollment.accessType !== 'full'
+    ) {
+      throw new BadRequestException(
+        'Only a full-access enrollment can be marked completed',
+      );
     }
 
     const [updated] = await this.database

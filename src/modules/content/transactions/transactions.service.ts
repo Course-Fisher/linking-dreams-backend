@@ -558,10 +558,22 @@ export class TransactionsService {
       return;
     }
 
-    await tx.insert(schema.enrollments).values({
-      studentId: transaction.studentId,
-      courseId: transaction.courseId,
-      pricePaid: transaction.amount,
-    });
+    await tx
+      .insert(schema.enrollments)
+      .values({
+        studentId: transaction.studentId,
+        courseId: transaction.courseId,
+        accessType: 'full',
+        pricePaid: transaction.amount,
+        status: 'active',
+      })
+      .onConflictDoUpdate({
+        target: [schema.enrollments.studentId, schema.enrollments.courseId],
+        set: {
+          accessType: 'full',
+          pricePaid: transaction.amount,
+          status: 'active',
+        },
+      });
   }
 }

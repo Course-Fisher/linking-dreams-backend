@@ -16,6 +16,7 @@ import { schema } from '../../../../common/database/schema';
 import { paginate } from '../../../../common/utils/pagination.util';
 import { AuthorizationService } from '../../../../common/shared/authorization.service';
 import { InstructorContextService } from '../../../../common/shared/instructor-context.service';
+import { StudentCourseAccessService } from '../../../../common/shared/student-course-access.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
 
@@ -37,6 +38,7 @@ export class ReviewsService {
     private readonly authorizationService: AuthorizationService,
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
+    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   async create(
@@ -259,15 +261,7 @@ export class ReviewsService {
     courseId: number,
     studentId: string,
   ): Promise<boolean> {
-    const enrollment = await this.database.query.enrollments.findFirst({
-      where: and(
-        eq(schema.enrollments.studentId, studentId),
-        eq(schema.enrollments.courseId, courseId),
-        eq(schema.enrollments.status, 'active'),
-      ),
-    });
-
-    return !!enrollment;
+    return this.studentAccess.hasFullCourseAccess(courseId, studentId);
   }
 
   private async validateReviewOwnership(

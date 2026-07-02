@@ -47,7 +47,12 @@ export class InstructorDashboardService {
           schema.courses,
           eq(schema.enrollments.courseId, schema.courses.id),
         )
-        .where(eq(schema.courses.teacherId, userId)),
+        .where(
+          and(
+            eq(schema.courses.teacherId, userId),
+            eq(schema.enrollments.accessType, 'full'),
+          ),
+        ),
       this.database
         .select({
           total: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), '0')`,
@@ -57,7 +62,12 @@ export class InstructorDashboardService {
           schema.courses,
           eq(schema.enrollments.courseId, schema.courses.id),
         )
-        .where(eq(schema.courses.teacherId, userId)),
+        .where(
+          and(
+            eq(schema.courses.teacherId, userId),
+            eq(schema.enrollments.accessType, 'full'),
+          ),
+        ),
       this.database
         .select({ count: count() })
         .from(schema.courses)
@@ -78,6 +88,7 @@ export class InstructorDashboardService {
           and(
             eq(schema.courses.teacherId, userId),
             eq(schema.enrollments.status, 'active'),
+            eq(schema.enrollments.accessType, 'full'),
           ),
         ),
       this.database
@@ -91,6 +102,7 @@ export class InstructorDashboardService {
           and(
             eq(schema.courses.teacherId, userId),
             eq(schema.enrollments.status, 'completed'),
+            eq(schema.enrollments.accessType, 'full'),
           ),
         ),
       this.database
@@ -165,9 +177,10 @@ export class InstructorDashboardService {
       dateFilter = sql`${schema.enrollments.enrolledAt} >= ${startDate!.toISOString()}`;
     }
 
+    const accessFilter = eq(schema.enrollments.accessType, 'full');
     const whereCondition: SQL | undefined = dateFilter
-      ? and(eq(schema.courses.teacherId, userId), dateFilter)
-      : eq(schema.courses.teacherId, userId);
+      ? and(eq(schema.courses.teacherId, userId), dateFilter, accessFilter)
+      : and(eq(schema.courses.teacherId, userId), accessFilter);
 
     const totalRevenue = await this.database
       .select({
@@ -248,8 +261,15 @@ export class InstructorDashboardService {
       )
       .where(
         dateFilter
-          ? and(eq(schema.courses.teacherId, userId), dateFilter)
-          : eq(schema.courses.teacherId, userId),
+          ? and(
+              eq(schema.courses.teacherId, userId),
+              dateFilter,
+              eq(schema.enrollments.accessType, 'full'),
+            )
+          : and(
+              eq(schema.courses.teacherId, userId),
+              eq(schema.enrollments.accessType, 'full'),
+            ),
       )
       .groupBy(sql`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`)
       .orderBy(sql`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`);

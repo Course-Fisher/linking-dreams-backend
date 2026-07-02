@@ -12,6 +12,7 @@ import { DATABASE_CONNECTION } from '../../../common/database/database-connectio
 import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
 import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { StudentCourseAccessService } from '../../../common/shared/student-course-access.service';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
 import { MarkAttendanceDto } from './dto/mark-attendance.dto';
@@ -22,6 +23,7 @@ export class AttendanceService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnership: CourseOwnershipService,
+    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   async createSession(
@@ -188,14 +190,11 @@ export class AttendanceService {
   }
 
   async getMyAttendance(courseId: number, session: UserSession) {
-    const enrollment = await this.database.query.enrollments.findFirst({
-      where: and(
-        eq(schema.enrollments.studentId, session.user.id),
-        eq(schema.enrollments.courseId, courseId),
-      ),
-      columns: { status: true },
-    });
-    if (!enrollment || enrollment.status === 'cancelled') {
+    const isEnrolled = await this.studentAccess.isEnrolled(
+      courseId,
+      session.user.id,
+    );
+    if (!isEnrolled) {
       throw new ForbiddenException('You must be enrolled in this course');
     }
 
@@ -235,14 +234,11 @@ export class AttendanceService {
     );
     if (canManage) return;
 
-    const enrollment = await this.database.query.enrollments.findFirst({
-      where: and(
-        eq(schema.enrollments.studentId, session.user.id),
-        eq(schema.enrollments.courseId, courseId),
-      ),
-      columns: { status: true },
-    });
-    if (!enrollment || enrollment.status === 'cancelled') {
+    const isEnrolled = await this.studentAccess.isEnrolled(
+      courseId,
+      session.user.id,
+    );
+    if (!isEnrolled) {
       throw new ForbiddenException('You must be enrolled in this course');
     }
   }

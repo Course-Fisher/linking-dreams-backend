@@ -12,8 +12,9 @@ export class LessonsController {
   findAll(
     @Param('sectionId', ParseIntPipe) sectionId: number,
     @Query() query: SearchQueryDto,
+    @Session() session: UserSession,
   ) {
-    return this.lessonsService.findAllBySection(sectionId, {
+    return this.lessonsService.findAllBySectionForStudent(sectionId, session, {
       search: query.search,
       page: query.page ?? 1,
       limit: query.limit,

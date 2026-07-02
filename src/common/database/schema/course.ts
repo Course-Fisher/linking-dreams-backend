@@ -20,6 +20,11 @@ export const enrollmentStatusEnum = pgEnum('enrollment_status', [
   'refunded',
 ]);
 
+export const enrollmentAccessTypeEnum = pgEnum('enrollment_access_type', [
+  'free',
+  'full',
+]);
+
 export const lessonTypeEnum = pgEnum('lesson_type', ['video', 'article']);
 
 export const courseLevelEnum = pgEnum('course_level', [
@@ -220,6 +225,9 @@ export const enrollments = pgTable(
       .references(() => courses.id, { onDelete: 'cascade' }),
 
     status: enrollmentStatusEnum('status').notNull().default('active'),
+    accessType: enrollmentAccessTypeEnum('access_type')
+      .notNull()
+      .default('full'),
     pricePaid: numeric('price_paid', { precision: 10, scale: 2 }),
 
     enrolledAt: timestamp('enrolled_at').defaultNow().notNull(),

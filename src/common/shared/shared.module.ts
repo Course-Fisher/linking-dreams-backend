@@ -3,6 +3,7 @@ import { AuthorizationService } from './authorization.service';
 import { CourseOwnershipGuard } from './course-ownership.guard';
 import { CourseOwnershipService } from './course-ownership.service';
 import { InstructorContextService } from './instructor-context.service';
+import { StudentCourseAccessService } from './student-course-access.service';
 
 @Global()
 @Module({
@@ -11,12 +12,14 @@ import { InstructorContextService } from './instructor-context.service';
     CourseOwnershipService,
     InstructorContextService,
     CourseOwnershipGuard,
+    StudentCourseAccessService,
   ],
   exports: [
     AuthorizationService,
     CourseOwnershipService,
     InstructorContextService,
     CourseOwnershipGuard,
+    StudentCourseAccessService,
   ],
 })
 export class SharedModule {}

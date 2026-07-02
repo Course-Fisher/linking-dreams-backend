@@ -6,13 +6,14 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
 import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { StudentCourseAccessService } from '../../../common/shared/student-course-access.service';
 import { CreateAnswerDto } from './dto/create-answer.dto';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateAnswerDto } from './dto/update-answer.dto';
@@ -25,6 +26,7 @@ export class QaService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnership: CourseOwnershipService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   async createQuestion(
@@ -255,14 +257,11 @@ export class QaService {
     );
     if (canManage) return { canManage };
 
-    const enrollment = await this.database.query.enrollments.findFirst({
-      where: and(
-        eq(schema.enrollments.studentId, session.user.id),
-        eq(schema.enrollments.courseId, courseId),
-      ),
-      columns: { status: true },
-    });
-    if (!enrollment || enrollment.status === 'cancelled') {
+    const isEnrolled = await this.studentAccess.isEnrolled(
+      courseId,
+      session.user.id,
+    );
+    if (!isEnrolled) {
       throw new ForbiddenException('You must be enrolled in this course');
     }
     return { canManage };

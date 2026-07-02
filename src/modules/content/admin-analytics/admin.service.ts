@@ -34,12 +34,16 @@ export class AdminService {
         .select({ count: count() })
         .from(schema.user)
         .where(eq(schema.user.role, 'user')),
-      this.database.select({ count: count() }).from(schema.enrollments),
+      this.database
+        .select({ count: count() })
+        .from(schema.enrollments)
+        .where(eq(schema.enrollments.accessType, 'full')),
       this.database
         .select({
           total: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), '0')`,
         })
-        .from(schema.enrollments),
+        .from(schema.enrollments)
+        .where(eq(schema.enrollments.accessType, 'full')),
       this.database
         .select({ count: count() })
         .from(schema.courses)
@@ -47,11 +51,21 @@ export class AdminService {
       this.database
         .select({ count: count() })
         .from(schema.enrollments)
-        .where(eq(schema.enrollments.status, 'active')),
+        .where(
+          and(
+            eq(schema.enrollments.status, 'active'),
+            eq(schema.enrollments.accessType, 'full'),
+          ),
+        ),
       this.database
         .select({ count: count() })
         .from(schema.enrollments)
-        .where(eq(schema.enrollments.status, 'completed')),
+        .where(
+          and(
+            eq(schema.enrollments.status, 'completed'),
+            eq(schema.enrollments.accessType, 'full'),
+          ),
+        ),
       this.database
         .select({ count: count() })
         .from(schema.transactions)
@@ -104,7 +118,10 @@ export class AdminService {
       dateFilter = sql`${schema.enrollments.enrolledAt} >= ${startDate.toISOString()}`;
     }
 
-    const whereCondition: SQL | undefined = dateFilter;
+    const accessFilter = eq(schema.enrollments.accessType, 'full');
+    const whereCondition: SQL | undefined = dateFilter
+      ? and(dateFilter, accessFilter)
+      : accessFilter;
 
     const totalRevenue = await this.database
       .select({

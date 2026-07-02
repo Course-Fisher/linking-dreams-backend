@@ -39,6 +39,7 @@ export class FinanceService {
         and(
           eq(schema.enrollments.courseId, schema.courses.id),
           inArray(schema.enrollments.status, SETTLED_ENROLLMENT_STATUSES),
+          eq(schema.enrollments.accessType, 'full'),
         ),
       )
       .groupBy(
@@ -98,6 +99,7 @@ export class FinanceService {
         and(
           eq(schema.enrollments.courseId, schema.courses.id),
           inArray(schema.enrollments.status, SETTLED_ENROLLMENT_STATUSES),
+          eq(schema.enrollments.accessType, 'full'),
         ),
       )
       .where(eq(schema.courses.teacherId, instructorId))
@@ -179,6 +181,7 @@ export class FinanceService {
           and(
             eq(schema.courses.teacherId, instructorId),
             inArray(schema.enrollments.status, SETTLED_ENROLLMENT_STATUSES),
+            eq(schema.enrollments.accessType, 'full'),
             isNull(schema.settlementEnrollments.id),
           ),
         );

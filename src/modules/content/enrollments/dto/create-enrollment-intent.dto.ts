@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsEnum,
   IsInt,
   IsNumber,
   IsOptional,
@@ -9,6 +10,10 @@ import {
 export class CreateEnrollmentIntentDto {
   @IsNumber()
   courseId: number;
+
+  @IsOptional()
+  @IsEnum(['free', 'full'])
+  mode?: 'free' | 'full';
 
   @IsOptional()
   @IsString()

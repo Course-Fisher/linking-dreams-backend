@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -7,6 +12,7 @@ import { DATABASE_CONNECTION } from '../../../../common/database/database-connec
 import { schema } from '../../../../common/database/schema';
 import { paginate } from '../../../../common/utils/pagination.util';
 import { CourseOwnershipService } from '../../../../common/shared/course-ownership.service';
+import { StudentCourseAccessService } from '../../../../common/shared/student-course-access.service';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateResourceDto } from './dto/update-resource.dto';
 
@@ -16,6 +22,7 @@ export class ResourcesService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnershipService: CourseOwnershipService,
+    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   async findByCourseForStudent(
@@ -27,18 +34,15 @@ export class ResourcesService {
 
     const offset = (page - 1) * limit;
 
-    const enrollment = await this.database.query.enrollments.findFirst({
-      where: and(
-        eq(schema.enrollments.studentId, session.user.id),
-        eq(schema.enrollments.courseId, courseId),
-        eq(schema.enrollments.status, 'active'),
-      ),
-    });
+    const hasAccess = await this.studentAccess.hasFullCourseAccess(
+      courseId,
+      session.user.id,
+    );
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.courseResources.courseId, courseId),
     ];
-    if (!enrollment) {
+    if (!hasAccess) {
       conditions.push(eq(schema.courseResources.isFree, true));
     }
 
@@ -113,13 +117,25 @@ export class ResourcesService {
     return resource;
   }
 
-  async findOneForStudent(resourceId: number) {
+  async findOneForStudent(resourceId: number, session: UserSession) {
     const resource = await this.database.query.courseResources.findFirst({
       where: eq(schema.courseResources.id, resourceId),
     });
 
     if (!resource) {
       throw new NotFoundException();
+    }
+
+    if (!resource.isFree) {
+      const hasAccess = await this.studentAccess.hasFullCourseAccess(
+        resource.courseId,
+        session.user.id,
+      );
+      if (!hasAccess) {
+        throw new ForbiddenException(
+          'You must be enrolled in this course to access this resource',
+        );
+      }
     }
 
     return resource;

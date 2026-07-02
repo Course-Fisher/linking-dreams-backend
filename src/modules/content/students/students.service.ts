@@ -186,7 +186,10 @@ export class StudentsService {
     const instructorId =
       await this.instructorContext.resolveInstructorId(session);
 
-    const conditions: SQL[] = [eq(schema.courses.teacherId, instructorId)];
+    const conditions: SQL[] = [
+      eq(schema.courses.teacherId, instructorId),
+      eq(schema.enrollments.accessType, 'full'),
+    ];
     const searchCondition = this.buildStudentSearchCondition(search);
     if (searchCondition) conditions.push(searchCondition);
 
@@ -214,7 +217,10 @@ export class StudentsService {
 
     const offset = (page - 1) * limit;
 
-    const conditions: SQL[] = [eq(schema.enrollments.courseId, courseId)];
+    const conditions: SQL[] = [
+      eq(schema.enrollments.courseId, courseId),
+      eq(schema.enrollments.accessType, 'full'),
+    ];
 
     const rows = await this.database
       .selectDistinct(STUDENT_FIELDS)
@@ -246,6 +252,7 @@ export class StudentsService {
     const conditions: SQL[] = [
       eq(schema.courses.teacherId, instructorId),
       eq(schema.enrollments.courseId, courseId),
+      eq(schema.enrollments.accessType, 'full'),
     ];
 
     const rows = await this.database
@@ -287,7 +294,13 @@ export class StudentsService {
             schema.courses,
             eq(schema.enrollments.courseId, schema.courses.id),
           )
-          .where(and(eq(schema.enrollments.studentId, studentId), courseScope)),
+          .where(
+            and(
+              eq(schema.enrollments.studentId, studentId),
+              eq(schema.enrollments.accessType, 'full'),
+              courseScope,
+            ),
+          ),
 
         this.database
           .select({
@@ -544,6 +557,7 @@ export class StudentsService {
           and(
             eq(schema.enrollments.studentId, studentId),
             eq(schema.courses.teacherId, teacherId),
+            eq(schema.enrollments.accessType, 'full'),
           ),
         )
         .limit(1);

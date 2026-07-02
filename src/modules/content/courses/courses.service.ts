@@ -133,7 +133,12 @@ export class CoursesService {
           ),
       })
       .from(schema.enrollments)
-      .where(inArray(schema.enrollments.status, ACTIVE_ENROLLMENT_STATUSES))
+      .where(
+        and(
+          inArray(schema.enrollments.status, ACTIVE_ENROLLMENT_STATUSES),
+          eq(schema.enrollments.accessType, 'full'),
+        ),
+      )
       .groupBy(schema.enrollments.courseId)
       .as('enrollment_agg');
 

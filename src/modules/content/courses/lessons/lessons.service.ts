@@ -13,6 +13,7 @@ import { DATABASE_CONNECTION } from '../../../../common/database/database-connec
 import { schema } from '../../../../common/database/schema';
 import { paginate } from '../../../../common/utils/pagination.util';
 import { CourseOwnershipService } from '../../../../common/shared/course-ownership.service';
+import { StudentCourseAccessService } from '../../../../common/shared/student-course-access.service';
 import { CreateLessonDto } from './dto/create-lesson.dto';
 import { UpdateLessonDto } from './dto/update-lesson.dto';
 
@@ -20,6 +21,7 @@ interface LessonsQueryParams {
   search?: string;
   page?: number;
   limit?: number;
+  publishedOnly?: boolean;
 }
 
 @Injectable()
@@ -28,6 +30,7 @@ export class LessonsService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnershipService: CourseOwnershipService,
+    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   async create(
@@ -89,13 +92,14 @@ export class LessonsService {
   }
 
   async findAllBySection(sectionId: number, params: LessonsQueryParams) {
-    const { search, page = 1, limit = 10 } = params;
+    const { search, page = 1, limit = 10, publishedOnly = false } = params;
 
     const offset = (page - 1) * limit;
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.lessons.sectionId, sectionId),
     ];
+    if (publishedOnly) conditions.push(eq(schema.lessons.isPublished, true));
     if (search)
       conditions.push(sql`${schema.lessons.title} ILIKE ${'%' + search + '%'}`);
     const whereCondition = and(...conditions);
@@ -108,6 +112,42 @@ export class LessonsService {
     });
 
     return paginate(lessons, limit, page);
+  }
+
+  async findAllBySectionForStudent(
+    sectionId: number,
+    session: UserSession,
+    params: LessonsQueryParams,
+  ) {
+    const section = await this.database.query.sections.findFirst({
+      where: eq(schema.sections.id, sectionId),
+      columns: { isFree: true, courseId: true },
+    });
+    if (!section) {
+      throw new NotFoundException();
+    }
+
+    const result = await this.findAllBySection(sectionId, {
+      ...params,
+      publishedOnly: true,
+    });
+
+    const sectionUnlocked =
+      section.isFree ||
+      (await this.studentAccess.hasSectionAccess(
+        sectionId,
+        section.courseId,
+        session.user.id,
+      ));
+
+    return {
+      ...result,
+      data: result.data.map((lesson) =>
+        sectionUnlocked || lesson.isFreePreview
+          ? lesson
+          : { ...lesson, videoUrl: null, content: null },
+      ),
+    };
   }
 
   async findOneForStudent(
@@ -131,31 +171,14 @@ export class LessonsService {
     }
 
     const { section, ...lessonData } = lesson;
-    const hasFreeAccess = lessonData.isFreePreview || section.isFree;
 
-    if (!hasFreeAccess) {
-      const enrollment = await this.database.query.enrollments.findFirst({
-        where: and(
-          eq(schema.enrollments.studentId, session.user.id),
-          eq(schema.enrollments.courseId, section.courseId),
-          inArray(schema.enrollments.status, ['active', 'completed']),
-        ),
-      });
-
-      const sectionEnrollment = enrollment
-        ? null
-        : await this.database.query.sectionEnrollments.findFirst({
-            where: and(
-              eq(schema.sectionEnrollments.studentId, session.user.id),
-              eq(schema.sectionEnrollments.sectionId, sectionId),
-              inArray(schema.sectionEnrollments.status, [
-                'active',
-                'completed',
-              ]),
-            ),
-          });
-
-      if (!enrollment && !sectionEnrollment) {
+    if (!lessonData.isFreePreview) {
+      const hasAccess = await this.studentAccess.hasSectionAccess(
+        sectionId,
+        section.courseId,
+        session.user.id,
+      );
+      if (!hasAccess) {
         throw new ForbiddenException(
           'You must be enrolled in this course to access this lesson',
         );

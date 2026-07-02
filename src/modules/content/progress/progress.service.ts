@@ -12,6 +12,10 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
 import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import {
+  ACCESS_STATUSES,
+  StudentCourseAccessService,
+} from '../../../common/shared/student-course-access.service';
 import { UpdateProgressDto } from './dto/update-progress.dto';
 
 @Injectable()
@@ -21,6 +25,7 @@ export class ProgressService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
     private readonly courseOwnership: CourseOwnershipService,
+    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   async recordProgress(
@@ -30,7 +35,7 @@ export class ProgressService {
   ) {
     const lesson = await this.database.query.lessons.findFirst({
       where: eq(schema.lessons.id, lessonId),
-      columns: { id: true },
+      columns: { id: true, sectionId: true, isFreePreview: true },
       with: {
         section: {
           columns: { courseId: true },
@@ -44,7 +49,17 @@ export class ProgressService {
     if (!lesson) throw new NotFoundException('Lesson not found');
 
     const course = lesson.section.course;
-    const enrollment = await this.requireEnrollment(course.id, session.user.id);
+
+    const canAccess =
+      lesson.isFreePreview ||
+      (await this.studentAccess.hasSectionAccess(
+        lesson.sectionId,
+        course.id,
+        session.user.id,
+      ));
+    if (!canAccess) {
+      throw new ForbiddenException('You must be enrolled in this course');
+    }
 
     const now = new Date();
     const completing = dto.isCompleted === true;
@@ -79,13 +94,27 @@ export class ProgressService {
       })
       .returning();
 
-    let courseCompleted = enrollment.status === 'completed';
-    if (completing && enrollment.status !== 'completed') {
-      courseCompleted = await this.maybeCompleteCourse(
-        course.id,
-        enrollment.id,
-        session.user.id,
-      );
+    let courseCompleted = false;
+    if (completing) {
+      const fullEnrollment = await this.database.query.enrollments.findFirst({
+        columns: { id: true, status: true },
+        where: and(
+          eq(schema.enrollments.studentId, session.user.id),
+          eq(schema.enrollments.courseId, course.id),
+          eq(schema.enrollments.accessType, 'full'),
+          inArray(schema.enrollments.status, [...ACCESS_STATUSES]),
+        ),
+      });
+      if (fullEnrollment) {
+        courseCompleted =
+          fullEnrollment.status === 'completed'
+            ? true
+            : await this.maybeCompleteCourse(
+                course.id,
+                fullEnrollment.id,
+                session.user.id,
+              );
+      }
     }
 
     return { progress, courseCompleted };
@@ -99,6 +128,7 @@ export class ProgressService {
       where: and(
         eq(schema.enrollments.studentId, studentId),
         eq(schema.enrollments.courseId, courseId),
+        eq(schema.enrollments.accessType, 'full'),
       ),
       columns: { id: true, status: true },
     });
@@ -161,6 +191,7 @@ export class ProgressService {
     const enrollments = await this.database.query.enrollments.findMany({
       where: and(
         eq(schema.enrollments.courseId, courseId),
+        eq(schema.enrollments.accessType, 'full'),
         ne(schema.enrollments.status, 'cancelled'),
       ),
       columns: {
@@ -325,7 +356,11 @@ export class ProgressService {
       columns: { id: true, status: true },
     });
 
-    if (!enrollment || enrollment.status === 'cancelled') {
+    if (
+      !enrollment ||
+      enrollment.status === 'cancelled' ||
+      enrollment.status === 'refunded'
+    ) {
       throw new ForbiddenException('You must be enrolled in this course');
     }
 
