@@ -15,6 +15,13 @@
       "when": 1783066957905,
       "tag": "0001_pretty_matthew_murdock",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1783069979423,
+      "tag": "0002_wet_annihilus",
+      "breakpoints": true
     }
   ]
 }

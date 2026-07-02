@@ -188,7 +188,7 @@ export class StudentsService {
 
     const conditions: SQL[] = [
       eq(schema.courses.teacherId, instructorId),
-      eq(schema.enrollments.accessType, 'full'),
+      ne(schema.enrollments.accessType, 'free'),
     ];
     const searchCondition = this.buildStudentSearchCondition(search);
     if (searchCondition) conditions.push(searchCondition);
@@ -219,7 +219,7 @@ export class StudentsService {
 
     const conditions: SQL[] = [
       eq(schema.enrollments.courseId, courseId),
-      eq(schema.enrollments.accessType, 'full'),
+      ne(schema.enrollments.accessType, 'free'),
     ];
 
     const rows = await this.database
@@ -252,7 +252,7 @@ export class StudentsService {
     const conditions: SQL[] = [
       eq(schema.courses.teacherId, instructorId),
       eq(schema.enrollments.courseId, courseId),
-      eq(schema.enrollments.accessType, 'full'),
+      ne(schema.enrollments.accessType, 'free'),
     ];
 
     const rows = await this.database
@@ -297,7 +297,7 @@ export class StudentsService {
           .where(
             and(
               eq(schema.enrollments.studentId, studentId),
-              eq(schema.enrollments.accessType, 'full'),
+              ne(schema.enrollments.accessType, 'free'),
               courseScope,
             ),
           ),
@@ -557,7 +557,7 @@ export class StudentsService {
           and(
             eq(schema.enrollments.studentId, studentId),
             eq(schema.courses.teacherId, teacherId),
-            eq(schema.enrollments.accessType, 'full'),
+            ne(schema.enrollments.accessType, 'free'),
           ),
         )
         .limit(1);

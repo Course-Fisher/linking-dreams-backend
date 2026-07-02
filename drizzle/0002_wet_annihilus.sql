@@ -1,0 +1,1 @@
+ALTER TYPE "public"."enrollment_access_type" ADD VALUE 'partial' BEFORE 'full';

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { count, eq, sql, and, type SQL } from 'drizzle-orm';
+import { count, eq, ne, sql, and, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
@@ -37,13 +37,13 @@ export class AdminService {
       this.database
         .select({ count: count() })
         .from(schema.enrollments)
-        .where(eq(schema.enrollments.accessType, 'full')),
+        .where(ne(schema.enrollments.accessType, 'free')),
       this.database
         .select({
           total: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), '0')`,
         })
         .from(schema.enrollments)
-        .where(eq(schema.enrollments.accessType, 'full')),
+        .where(ne(schema.enrollments.accessType, 'free')),
       this.database
         .select({ count: count() })
         .from(schema.courses)
@@ -54,7 +54,7 @@ export class AdminService {
         .where(
           and(
             eq(schema.enrollments.status, 'active'),
-            eq(schema.enrollments.accessType, 'full'),
+            ne(schema.enrollments.accessType, 'free'),
           ),
         ),
       this.database
@@ -63,7 +63,7 @@ export class AdminService {
         .where(
           and(
             eq(schema.enrollments.status, 'completed'),
-            eq(schema.enrollments.accessType, 'full'),
+            ne(schema.enrollments.accessType, 'free'),
           ),
         ),
       this.database
@@ -118,7 +118,7 @@ export class AdminService {
       dateFilter = sql`${schema.enrollments.enrolledAt} >= ${startDate.toISOString()}`;
     }
 
-    const accessFilter = eq(schema.enrollments.accessType, 'full');
+    const accessFilter = ne(schema.enrollments.accessType, 'free');
     const whereCondition: SQL | undefined = dateFilter
       ? and(dateFilter, accessFilter)
       : accessFilter;

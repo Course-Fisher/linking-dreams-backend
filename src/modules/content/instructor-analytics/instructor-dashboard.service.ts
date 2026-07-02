@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, count, eq, sql, type SQL } from 'drizzle-orm';
+import { and, count, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
@@ -50,7 +50,7 @@ export class InstructorDashboardService {
         .where(
           and(
             eq(schema.courses.teacherId, userId),
-            eq(schema.enrollments.accessType, 'full'),
+            ne(schema.enrollments.accessType, 'free'),
           ),
         ),
       this.database
@@ -65,7 +65,7 @@ export class InstructorDashboardService {
         .where(
           and(
             eq(schema.courses.teacherId, userId),
-            eq(schema.enrollments.accessType, 'full'),
+            ne(schema.enrollments.accessType, 'free'),
           ),
         ),
       this.database
@@ -88,7 +88,7 @@ export class InstructorDashboardService {
           and(
             eq(schema.courses.teacherId, userId),
             eq(schema.enrollments.status, 'active'),
-            eq(schema.enrollments.accessType, 'full'),
+            ne(schema.enrollments.accessType, 'free'),
           ),
         ),
       this.database
@@ -102,7 +102,7 @@ export class InstructorDashboardService {
           and(
             eq(schema.courses.teacherId, userId),
             eq(schema.enrollments.status, 'completed'),
-            eq(schema.enrollments.accessType, 'full'),
+            ne(schema.enrollments.accessType, 'free'),
           ),
         ),
       this.database
@@ -177,7 +177,7 @@ export class InstructorDashboardService {
       dateFilter = sql`${schema.enrollments.enrolledAt} >= ${startDate!.toISOString()}`;
     }
 
-    const accessFilter = eq(schema.enrollments.accessType, 'full');
+    const accessFilter = ne(schema.enrollments.accessType, 'free');
     const whereCondition: SQL | undefined = dateFilter
       ? and(eq(schema.courses.teacherId, userId), dateFilter, accessFilter)
       : and(eq(schema.courses.teacherId, userId), accessFilter);
@@ -264,11 +264,11 @@ export class InstructorDashboardService {
           ? and(
               eq(schema.courses.teacherId, userId),
               dateFilter,
-              eq(schema.enrollments.accessType, 'full'),
+              ne(schema.enrollments.accessType, 'free'),
             )
           : and(
               eq(schema.courses.teacherId, userId),
-              eq(schema.enrollments.accessType, 'full'),
+              ne(schema.enrollments.accessType, 'free'),
             ),
       )
       .groupBy(sql`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`)

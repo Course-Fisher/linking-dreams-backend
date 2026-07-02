@@ -22,6 +22,7 @@ export const enrollmentStatusEnum = pgEnum('enrollment_status', [
 
 export const enrollmentAccessTypeEnum = pgEnum('enrollment_access_type', [
   'free',
+  'partial',
   'full',
 ]);
 

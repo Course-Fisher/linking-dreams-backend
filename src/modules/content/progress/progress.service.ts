@@ -191,7 +191,7 @@ export class ProgressService {
     const enrollments = await this.database.query.enrollments.findMany({
       where: and(
         eq(schema.enrollments.courseId, courseId),
-        eq(schema.enrollments.accessType, 'full'),
+        ne(schema.enrollments.accessType, 'free'),
         ne(schema.enrollments.status, 'cancelled'),
       ),
       columns: {

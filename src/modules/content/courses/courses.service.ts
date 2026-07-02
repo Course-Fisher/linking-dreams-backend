@@ -12,6 +12,7 @@ import {
   desc,
   eq,
   inArray,
+  ne,
   notInArray,
   sql,
   type SQL,
@@ -136,7 +137,7 @@ export class CoursesService {
       .where(
         and(
           inArray(schema.enrollments.status, ACTIVE_ENROLLMENT_STATUSES),
-          eq(schema.enrollments.accessType, 'full'),
+          ne(schema.enrollments.accessType, 'free'),
         ),
       )
       .groupBy(schema.enrollments.courseId)

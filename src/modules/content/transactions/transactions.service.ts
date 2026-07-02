@@ -531,8 +531,10 @@ export class TransactionsService {
       courseId: number;
       amount: string;
     },
-    tx: Pick<NodePgDatabase<typeof schema>, 'insert' | 'select'> = this
-      .database,
+    tx: Pick<
+      NodePgDatabase<typeof schema>,
+      'insert' | 'select' | 'update'
+    > = this.database,
   ): Promise<void> {
     const purchasedSections = await tx
       .select({
@@ -555,6 +557,30 @@ export class TransactionsService {
           pricePaid: section.price,
         })),
       );
+
+      await tx
+        .insert(schema.enrollments)
+        .values({
+          studentId: transaction.studentId,
+          courseId: transaction.courseId,
+          accessType: 'partial',
+          pricePaid: '0',
+          status: 'active',
+        })
+        .onConflictDoNothing({
+          target: [schema.enrollments.studentId, schema.enrollments.courseId],
+        });
+
+      await tx
+        .update(schema.enrollments)
+        .set({ accessType: 'partial', status: 'active' })
+        .where(
+          and(
+            eq(schema.enrollments.studentId, transaction.studentId),
+            eq(schema.enrollments.courseId, transaction.courseId),
+            eq(schema.enrollments.accessType, 'free'),
+          ),
+        );
       return;
     }
 
