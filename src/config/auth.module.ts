@@ -42,139 +42,148 @@ function buildSocialProviders(config: ConfigService) {
         database: NodePgDatabase<typeof schema>,
         config: ConfigService,
         emailService: EmailService,
-      ) => ({
-        auth: betterAuth({
-          database: drizzleAdapter(database, {
-            provider: 'pg',
-          }),
-          emailAndPassword: {
-            enabled: true,
-            sendResetPassword: async ({ user, url }) => {
-              await emailService.send(
-                user.email,
-                'Reset your Linking Dreams password',
-                `<p>Click the link below to reset your password. This link expires in 1 hour.</p>
-                 <p><a href="${url}">${url}</a></p>`,
-              );
-            },
-          },
-          emailVerification: {
-            sendVerificationEmail: async ({ user, url }) => {
-              await emailService.send(
-                user.email,
-                'Verify your Linking Dreams email address',
-                `<p>Click the link below to verify your email address.</p>
-                 <p><a href="${url}">${url}</a></p>`,
-              );
-            },
-          },
-          user: {
-            additionalFields: {
-              accountType: {
-                type: 'string',
-                required: false,
-                input: true,
-              },
-              phoneNumber: {
-                type: 'string',
-                required: false,
-                input: true,
-              },
-              bio: {
-                type: 'string',
-                required: false,
-                input: true,
-              },
-            },
-          },
-          socialProviders: buildSocialProviders(config),
-          session: {
-            additionalFields: {
-              activeOrganizationKind: {
-                type: 'string',
-                required: false,
-                input: false,
-              },
-            },
-          },
-          plugins: [
-            expo(),
-            passkey(),
-            admin(),
-            bearer(),
-            lastLoginMethod(),
-            i18n({
-              translations: {
-                en: {
-                  USER_NOT_FOUND: 'User not found',
-                  INVALID_EMAIL_OR_PASSWORD: 'Invalid email or password',
-                  INVALID_PASSWORD: 'Invalid password',
-                },
-                ne: {
-                  USER_NOT_FOUND: 'प्रयोगकर्ता फेला परेन',
-                  INVALID_EMAIL_OR_PASSWORD: 'इमेल वा पासवर्ड अमान्य छ',
-                  INVALID_PASSWORD: 'पासवर्ड अमान्य छ',
-                },
-              },
+      ) => {
+        const adminOrigins = config
+          .getOrThrow<string>('ADMIN_URLS')
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter(Boolean);
+        const passkeyRpId = new URL(adminOrigins[0]).hostname;
+
+        return {
+          auth: betterAuth({
+            database: drizzleAdapter(database, {
+              provider: 'pg',
             }),
-            organization({
-              ac,
-              roles: {
-                owner: ownerRole,
-                member: memberRole,
-                'instructor-owner': instructorOwnerRole,
+            emailAndPassword: {
+              enabled: true,
+              sendResetPassword: async ({ user, url }) => {
+                await emailService.send(
+                  user.email,
+                  'Reset your Linking Dreams password',
+                  `<p>Click the link below to reset your password. This link expires in 1 hour.</p>
+                 <p><a href="${url}">${url}</a></p>`,
+                );
               },
-              dynamicAccessControl: { enabled: true },
-              teams: { enabled: false },
-              schema: {
-                organization: {
-                  additionalFields: {
-                    kind: {
-                      type: 'string',
-                      defaultValue: 'instructor',
-                      input: false,
+            },
+            emailVerification: {
+              sendVerificationEmail: async ({ user, url }) => {
+                await emailService.send(
+                  user.email,
+                  'Verify your Linking Dreams email address',
+                  `<p>Click the link below to verify your email address.</p>
+                 <p><a href="${url}">${url}</a></p>`,
+                );
+              },
+            },
+            user: {
+              additionalFields: {
+                accountType: {
+                  type: 'string',
+                  required: false,
+                  input: true,
+                },
+                phoneNumber: {
+                  type: 'string',
+                  required: false,
+                  input: true,
+                },
+                bio: {
+                  type: 'string',
+                  required: false,
+                  input: true,
+                },
+              },
+            },
+            socialProviders: buildSocialProviders(config),
+            session: {
+              additionalFields: {
+                activeOrganizationKind: {
+                  type: 'string',
+                  required: false,
+                  input: false,
+                },
+              },
+            },
+            plugins: [
+              expo(),
+              passkey({
+                rpID: passkeyRpId,
+                rpName: 'Linking Dreams',
+                origin: adminOrigins,
+              }),
+              admin(),
+              bearer(),
+              lastLoginMethod(),
+              i18n({
+                translations: {
+                  en: {
+                    USER_NOT_FOUND: 'User not found',
+                    INVALID_EMAIL_OR_PASSWORD: 'Invalid email or password',
+                    INVALID_PASSWORD: 'Invalid password',
+                  },
+                  ne: {
+                    USER_NOT_FOUND: 'प्रयोगकर्ता फेला परेन',
+                    INVALID_EMAIL_OR_PASSWORD: 'इमेल वा पासवर्ड अमान्य छ',
+                    INVALID_PASSWORD: 'पासवर्ड अमान्य छ',
+                  },
+                },
+              }),
+              organization({
+                ac,
+                roles: {
+                  owner: ownerRole,
+                  member: memberRole,
+                  'instructor-owner': instructorOwnerRole,
+                },
+                dynamicAccessControl: { enabled: true },
+                teams: { enabled: false },
+                schema: {
+                  organization: {
+                    additionalFields: {
+                      kind: {
+                        type: 'string',
+                        defaultValue: 'instructor',
+                        input: false,
+                      },
                     },
                   },
                 },
-              },
-              sendInvitationEmail: async (data) => {
-                const inviteUrl = `${config.getOrThrow<string>('ADMIN_URLS').split(',')[0].trim()}/accept-invite?id=${data.invitation.id}`;
-                await emailService.send(
-                  data.email,
-                  `You're invited to join ${data.organization.name} on Linking Dreams`,
-                  `<p>${data.inviter.user.name} invited you to join ${data.organization.name}.</p>
+                sendInvitationEmail: async (data) => {
+                  const inviteUrl = `${config.getOrThrow<string>('ADMIN_URLS').split(',')[0].trim()}/accept-invite?id=${data.invitation.id}`;
+                  await emailService.send(
+                    data.email,
+                    `You're invited to join ${data.organization.name} on Linking Dreams`,
+                    `<p>${data.inviter.user.name} invited you to join ${data.organization.name}.</p>
                    <p><a href="${inviteUrl}">Accept the invitation</a></p>`,
-                );
-              },
-            }),
-            tanstackStartCookies(),
-          ],
-          databaseHooks: {},
-          trustedOrigins: [
-            ...config
-              .getOrThrow<string>('ADMIN_URLS')
-              .split(',')
-              .map((origin) => origin.trim())
-              .filter(Boolean),
+                  );
+                },
+              }),
+              tanstackStartCookies(),
+            ],
+            databaseHooks: {},
+            trustedOrigins: [
+              ...adminOrigins,
 
-            'linkingdreams://',
-            'linkingdreams://*',
-            'exp://',
-            'exp://**',
-            'exp://192.168.*.*:*/**',
-          ],
-          advanced:
-            process.env.NODE_ENV === 'production'
-              ? {
-                  defaultCookieAttributes: {
-                    sameSite: 'none',
-                    secure: true,
-                    partitioned: true,
-                  },
-                }
-              : undefined,
-        }),
-      }),
+              'linkingdreams://',
+              'linkingdreams://*',
+              'exp://',
+              'exp://**',
+              'exp://192.168.*.*:*/**',
+            ],
+            advanced:
+              process.env.NODE_ENV === 'production'
+                ? {
+                    defaultCookieAttributes: {
+                      sameSite: 'none',
+                      secure: true,
+                      partitioned: true,
+                    },
+                  }
+                : undefined,
+          }),
+        };
+      },
       inject: [DATABASE_CONNECTION, ConfigService, EmailService],
     }),
   ],
