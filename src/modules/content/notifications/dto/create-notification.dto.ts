@@ -18,7 +18,8 @@ export type NotificationType =
   | 'qa_answer'
   | 'refund_requested'
   | 'refund_approved'
-  | 'refund_rejected';
+  | 'refund_rejected'
+  | 'student_checked_in';
 
 export class CreateNotificationDto {
   @IsString()

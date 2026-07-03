@@ -7,7 +7,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, inArray, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
@@ -42,6 +42,10 @@ export class EnrollmentsService {
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
   ) {}
+
+  private nextCrn(courseId: number) {
+    return sql<number>`(SELECT COALESCE(MAX(${schema.enrollments.crn}), 0) + 1 FROM ${schema.enrollments} WHERE ${schema.enrollments.courseId} = ${courseId})`;
+  }
 
   private buildEnrollmentConditions(params: {
     studentId?: number | string;
@@ -124,6 +128,7 @@ export class EnrollmentsService {
             courseId: dto.courseId,
             accessType: 'full',
             pricePaid: '0',
+            crn: this.nextCrn(dto.courseId),
           })
           .returning();
 
@@ -176,6 +181,7 @@ export class EnrollmentsService {
           courseId: dto.courseId,
           accessType: 'free',
           pricePaid: '0',
+          crn: this.nextCrn(dto.courseId),
         })
         .returning();
 

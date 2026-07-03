@@ -18,6 +18,7 @@ export enum NotificationType {
   QUIZ_PASSED = 'quiz_passed',
   QA_QUESTION = 'qa_question',
   QA_ANSWER = 'qa_answer',
+  STUDENT_CHECKED_IN = 'student_checked_in',
 }
 
 export class NotificationsQueryDto extends PaginationQueryDto {

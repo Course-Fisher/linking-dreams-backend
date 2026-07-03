@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
@@ -36,7 +36,7 @@ export class AnnouncementsService {
       session,
     );
 
-    const { isPublished, ...rest } = createDto;
+    const { isPublished, studentIds, ...rest } = createDto;
     const publishedAt = isPublished ? new Date() : null;
 
     const [newAnnouncement] = await this.database
@@ -51,6 +51,14 @@ export class AnnouncementsService {
       .returning();
 
     if (newAnnouncement) {
+      const targetIds = new Set(studentIds);
+      const enrollmentConditions = studentIds?.length
+        ? and(
+            eq(schema.enrollments.courseId, courseId),
+            inArray(schema.enrollments.studentId, [...targetIds]),
+          )
+        : eq(schema.enrollments.courseId, courseId);
+
       const [course, enrollments] = await Promise.all([
         this.database.query.courses.findFirst({
           where: eq(schema.courses.id, courseId),
@@ -58,7 +66,7 @@ export class AnnouncementsService {
         this.database
           .select({ studentId: schema.enrollments.studentId })
           .from(schema.enrollments)
-          .where(eq(schema.enrollments.courseId, courseId)),
+          .where(enrollmentConditions),
       ]);
 
       this.eventEmitter.emit('announcement.created', {

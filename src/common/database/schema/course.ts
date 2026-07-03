@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -72,6 +73,7 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'refund_requested',
   'refund_approved',
   'refund_rejected',
+  'student_checked_in',
 ]);
 
 export const categories = pgTable('categories', {
@@ -238,6 +240,7 @@ export const enrollments = pgTable(
       .notNull()
       .default('full'),
     pricePaid: numeric('price_paid', { precision: 10, scale: 2 }),
+    crn: integer('crn').notNull(),
 
     enrolledAt: timestamp('enrolled_at').defaultNow().notNull(),
     completedAt: timestamp('completed_at'),
@@ -245,6 +248,7 @@ export const enrollments = pgTable(
   (t) => [
     uniqueIndex('uq_enrollment_student_course').on(t.studentId, t.courseId),
     index('idx_enrollments_course').on(t.courseId),
+    uniqueIndex('uq_enrollment_course_crn').on(t.courseId, t.crn),
   ],
 );
 
@@ -364,6 +368,21 @@ export const deviceTokens = pgTable(
   (t) => [index('idx_device_tokens_user').on(t.userId)],
 );
 
+export const resourceScopeEnum = pgEnum('resource_scope', [
+  'course',
+  'section',
+  'student',
+]);
+
+export const resourceTypeEnum = pgEnum('resource_type', [
+  'text',
+  'image',
+  'video',
+  'pdf',
+  'link',
+  'assignment',
+]);
+
 export const courseResources = pgTable(
   'course_resources',
   {
@@ -371,9 +390,18 @@ export const courseResources = pgTable(
     courseId: integer('course_id')
       .notNull()
       .references(() => courses.id, { onDelete: 'cascade' }),
+    sectionId: integer('section_id').references(() => sections.id, {
+      onDelete: 'cascade',
+    }),
+    studentId: text('student_id').references(() => user.id, {
+      onDelete: 'cascade',
+    }),
+    scope: resourceScopeEnum('scope').notNull().default('course'),
+    type: resourceTypeEnum('type').notNull().default('link'),
     title: varchar({ length: 255 }).notNull(),
-    url: text().notNull(),
+    url: text(),
     description: text(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}),
     order: integer().notNull().default(0),
     isFree: boolean('is_free').default(false).notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -382,7 +410,11 @@ export const courseResources = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (t) => [index('idx_course_resources_course').on(t.courseId)],
+  (t) => [
+    index('idx_course_resources_course').on(t.courseId),
+    index('idx_course_resources_section').on(t.sectionId),
+    index('idx_course_resources_student').on(t.studentId),
+  ],
 );
 
 export const coursesRelations = relations(courses, ({ one, many }) => ({

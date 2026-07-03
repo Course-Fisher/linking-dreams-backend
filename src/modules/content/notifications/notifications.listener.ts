@@ -555,6 +555,26 @@ export class NotificationsListener {
     }
   }
 
+  @OnEvent('student.checked-in')
+  async handleStudentCheckedIn(payload: {
+    courseId: number;
+    teacherId: string;
+    studentId: string;
+    studentName: string;
+    courseTitle: string;
+  }) {
+    try {
+      await this.notificationsService.create({
+        userId: payload.teacherId,
+        type: 'student_checked_in',
+        relatedId: payload.courseId,
+        message: `${payload.studentName} checked in to "${payload.courseTitle}".`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle student.checked-in', error);
+    }
+  }
+
   @OnEvent('qa.answer.created')
   async handleAnswerCreated(payload: {
     answerId: number;

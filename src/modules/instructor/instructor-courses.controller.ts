@@ -21,6 +21,7 @@ import { CourseOwnershipGuard } from '../../common/shared/course-ownership.guard
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { ReorderDto } from '../../common/dto/reorder.dto';
 import { AnnouncementsService } from '../content/courses/announcements/announcements.service';
+import { AttendanceService } from '../content/attendance/attendance.service';
 import { CoursesService } from '../content/courses/courses.service';
 import { CourseReviewService } from '../content/courses/course-review/course-review.service';
 import { PostFeedbackDto } from '../content/courses/course-review/dto/post-feedback.dto';
@@ -53,6 +54,7 @@ export class InstructorCoursesController {
     private readonly studentsService: StudentsService,
     private readonly wishlistsService: WishlistsService,
     private readonly resourcesService: ResourcesService,
+    private readonly attendanceService: AttendanceService,
   ) {}
 
   @Post()
@@ -211,6 +213,15 @@ export class InstructorCoursesController {
     });
   }
 
+  @Get(':id/attendance-summary')
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  getAttendanceSummary(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    return this.attendanceService.getCourseAttendanceSummary(id, session);
+  }
+
   @Get(':id/resources')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
   findResources(
@@ -221,6 +232,7 @@ export class InstructorCoursesController {
     return this.resourcesService.findByCourseForInstructor(id, session, {
       page: query.page ?? 1,
       limit: query.limit,
+      type: query.type,
     });
   }
 

@@ -4,8 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
@@ -24,6 +25,7 @@ export class AttendanceService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnership: CourseOwnershipService,
     private readonly studentAccess: StudentCourseAccessService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async createSession(
@@ -215,6 +217,130 @@ export class AttendanceService {
       )
       .where(eq(schema.classSessions.courseId, courseId))
       .orderBy(asc(schema.classSessions.scheduledAt));
+  }
+
+  async getStudentAttendanceSummary(
+    courseId: number,
+    studentId: string,
+    session: UserSession,
+  ) {
+    await this.courseOwnership.assertCourseOwnership(courseId, session);
+    return this.computeStudentSummary(courseId, studentId);
+  }
+
+  async getCourseAttendanceSummary(courseId: number, session: UserSession) {
+    await this.courseOwnership.assertCourseOwnership(courseId, session);
+
+    const [{ total }] = await this.database
+      .select({ total: count() })
+      .from(schema.classSessions)
+      .where(eq(schema.classSessions.courseId, courseId));
+
+    const enrolled = await this.database
+      .select({
+        studentId: schema.user.id,
+        name: schema.user.name,
+        email: schema.user.email,
+      })
+      .from(schema.enrollments)
+      .innerJoin(schema.user, eq(schema.enrollments.studentId, schema.user.id))
+      .where(
+        and(
+          eq(schema.enrollments.courseId, courseId),
+          eq(schema.enrollments.status, 'active'),
+        ),
+      );
+
+    const statusRows = await this.database
+      .select({
+        studentId: schema.attendanceRecords.studentId,
+        status: schema.attendanceRecords.status,
+        cnt: count(),
+      })
+      .from(schema.attendanceRecords)
+      .innerJoin(
+        schema.classSessions,
+        eq(schema.attendanceRecords.sessionId, schema.classSessions.id),
+      )
+      .where(eq(schema.classSessions.courseId, courseId))
+      .groupBy(
+        schema.attendanceRecords.studentId,
+        schema.attendanceRecords.status,
+      );
+
+    const byStudent = new Map<string, { present: number; late: number }>();
+    for (const row of statusRows) {
+      const entry = byStudent.get(row.studentId) ?? { present: 0, late: 0 };
+      if (row.status === 'present') entry.present = row.cnt;
+      if (row.status === 'late') entry.late = row.cnt;
+      byStudent.set(row.studentId, entry);
+    }
+
+    return enrolled.map((student) => {
+      const { present = 0, late = 0 } = byStudent.get(student.studentId) ?? {};
+      const absent = total - present - late;
+      const percentage =
+        total > 0 ? Math.round((present / total) * 10000) / 100 : 0;
+      return { ...student, total, present, late, absent, percentage };
+    });
+  }
+
+  private async computeStudentSummary(courseId: number, studentId: string) {
+    const [{ total }] = await this.database
+      .select({ total: count() })
+      .from(schema.classSessions)
+      .where(eq(schema.classSessions.courseId, courseId));
+
+    const statusRows = await this.database
+      .select({ status: schema.attendanceRecords.status, cnt: count() })
+      .from(schema.attendanceRecords)
+      .innerJoin(
+        schema.classSessions,
+        eq(schema.attendanceRecords.sessionId, schema.classSessions.id),
+      )
+      .where(
+        and(
+          eq(schema.classSessions.courseId, courseId),
+          eq(schema.attendanceRecords.studentId, studentId),
+        ),
+      )
+      .groupBy(schema.attendanceRecords.status);
+
+    const present = statusRows.find((r) => r.status === 'present')?.cnt ?? 0;
+    const late = statusRows.find((r) => r.status === 'late')?.cnt ?? 0;
+    const absent = total - present - late;
+    const percentage =
+      total > 0 ? Math.round((present / total) * 10000) / 100 : 0;
+
+    return { total, present, late, absent, percentage };
+  }
+
+  async checkIn(courseId: number, session: UserSession) {
+    const isEnrolled = await this.studentAccess.isEnrolled(
+      courseId,
+      session.user.id,
+    );
+    if (!isEnrolled) {
+      throw new ForbiddenException('You must be enrolled in this course');
+    }
+
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { teacherId: true, title: true },
+    });
+    if (!course) throw new NotFoundException('Course not found');
+
+    if (course.teacherId) {
+      this.eventEmitter.emit('student.checked-in', {
+        courseId,
+        teacherId: course.teacherId,
+        studentId: session.user.id,
+        studentName: session.user.name,
+        courseTitle: course.title,
+      });
+    }
+
+    return { success: true };
   }
 
   private async getSessionOrThrow(id: number) {

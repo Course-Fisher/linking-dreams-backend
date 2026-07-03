@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AnnouncementsModule } from '../content/courses/announcements/announcements.module';
+import { AttendanceModule } from '../content/attendance/attendance.module';
 import { BannersModule } from '../content/banners/banners.module';
 import { CoursesModule } from '../content/courses/courses.module';
 import { EnrollmentsModule } from '../content/enrollments/enrollments.module';
@@ -29,6 +30,7 @@ import { InstructorLessonsController } from './instructor-lessons.controller';
 import { InstructorAnnouncementsController } from './instructor-announcements.controller';
 import { InstructorReviewsController } from './instructor-reviews.controller';
 import { InstructorResourcesController } from './instructor-resources.controller';
+import { InstructorSectionResourcesController } from './instructor-section-resources.controller';
 import { InstructorEnrollmentsController } from './instructor-enrollments.controller';
 import { InstructorStudentsController } from './instructor-students.controller';
 import { InstructorTransactionsController } from './instructor-transactions.controller';
@@ -39,6 +41,7 @@ import { InstructorOrganizationHook } from './instructor-organization.hook';
 @Module({
   imports: [
     BannersModule,
+    AttendanceModule,
     CoursesModule,
     SectionsModule,
     LessonsModule,
@@ -65,6 +68,7 @@ import { InstructorOrganizationHook } from './instructor-organization.hook';
     InstructorAnnouncementsController,
     InstructorReviewsController,
     InstructorResourcesController,
+    InstructorSectionResourcesController,
     InstructorEnrollmentsController,
     InstructorStudentsController,
     InstructorTransactionsController,

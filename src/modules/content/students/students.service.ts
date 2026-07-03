@@ -28,6 +28,7 @@ import { AuthorizationService } from '../../../common/shared/authorization.servi
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { UpdateStudentProfileDto } from './dto/update-student-profile.dto';
 import { SetStudentPreferencesDto } from './dto/set-student-preferences.dto';
+import { AttendanceService } from '../attendance/attendance.service';
 
 const MY_PROFILE_FIELDS = {
   id: schema.user.id,
@@ -46,6 +47,11 @@ const STUDENT_FIELDS = {
   createdAt: schema.user.createdAt,
 } as const;
 
+const STUDENT_FIELDS_WITH_CRN = {
+  ...STUDENT_FIELDS,
+  crn: schema.enrollments.crn,
+} as const;
+
 @Injectable()
 export class StudentsService {
   constructor(
@@ -53,6 +59,7 @@ export class StudentsService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly authorizationService: AuthorizationService,
     private readonly instructorContext: InstructorContextService,
+    private readonly attendanceService: AttendanceService,
   ) {}
 
   async getMyProfile(session: UserSession) {
@@ -223,7 +230,7 @@ export class StudentsService {
     ];
 
     const rows = await this.database
-      .selectDistinct(STUDENT_FIELDS)
+      .selectDistinct(STUDENT_FIELDS_WITH_CRN)
       .from(schema.enrollments)
       .innerJoin(schema.user, eq(schema.enrollments.studentId, schema.user.id))
       .innerJoin(
@@ -256,7 +263,7 @@ export class StudentsService {
     ];
 
     const rows = await this.database
-      .selectDistinct(STUDENT_FIELDS)
+      .selectDistinct(STUDENT_FIELDS_WITH_CRN)
       .from(schema.enrollments)
       .innerJoin(schema.user, eq(schema.enrollments.studentId, schema.user.id))
       .innerJoin(
@@ -349,6 +356,7 @@ export class StudentsService {
             enrolledAt: schema.enrollments.enrolledAt,
             completedAt: schema.enrollments.completedAt,
             pricePaid: schema.enrollments.pricePaid,
+            crn: schema.enrollments.crn,
           })
           .from(schema.enrollments)
           .innerJoin(
@@ -378,6 +386,121 @@ export class StudentsService {
         lastActiveAt: progressStats[0]?.lastActiveAt ?? null,
       },
       courses,
+    };
+  }
+
+  async getStudentPerformanceReport(
+    studentId: string,
+    courseId: number,
+    session: UserSession,
+  ) {
+    const teacherId = await this.resolveTeacherScope(session);
+    await this.ensureStudentInScope(studentId, teacherId);
+
+    const [assignmentStats, performanceRows, attendanceSummary, progressStats] =
+      await Promise.all([
+        this.database
+          .select({
+            totalAssignments: count(schema.courseResources.id),
+            submitted: sql<string>`COUNT(${schema.resourceSubmissions.id})`,
+            avgScore: sql<
+              string | null
+            >`AVG(${schema.resourceSubmissions.score})`,
+          })
+          .from(schema.courseResources)
+          .leftJoin(
+            schema.resourceSubmissions,
+            and(
+              eq(
+                schema.resourceSubmissions.resourceId,
+                schema.courseResources.id,
+              ),
+              eq(schema.resourceSubmissions.studentId, studentId),
+            ),
+          )
+          .where(
+            and(
+              eq(schema.courseResources.courseId, courseId),
+              eq(schema.courseResources.type, 'assignment'),
+            ),
+          ),
+
+        this.database
+          .select({
+            category: schema.performanceRecords.category,
+            avgScore: sql<
+              string | null
+            >`AVG(${schema.performanceRecords.score})`,
+            count: count(),
+          })
+          .from(schema.performanceRecords)
+          .where(
+            and(
+              eq(schema.performanceRecords.studentId, studentId),
+              eq(schema.performanceRecords.courseId, courseId),
+            ),
+          )
+          .groupBy(schema.performanceRecords.category),
+
+        this.attendanceService.getStudentAttendanceSummary(
+          courseId,
+          studentId,
+          session,
+        ),
+
+        this.database
+          .select({
+            total: count(schema.lessons.id),
+            completed: sql<string>`COUNT(*) FILTER (WHERE ${schema.lessonProgress.isCompleted})`,
+          })
+          .from(schema.lessons)
+          .innerJoin(
+            schema.sections,
+            eq(schema.lessons.sectionId, schema.sections.id),
+          )
+          .leftJoin(
+            schema.lessonProgress,
+            and(
+              eq(schema.lessonProgress.lessonId, schema.lessons.id),
+              eq(schema.lessonProgress.studentId, studentId),
+            ),
+          )
+          .where(eq(schema.sections.courseId, courseId)),
+      ]);
+
+    const totalAssignments = assignmentStats[0]?.totalAssignments ?? 0;
+    const submitted = Number(assignmentStats[0]?.submitted ?? 0);
+    const averageScore = assignmentStats[0]?.avgScore
+      ? Number(assignmentStats[0].avgScore)
+      : null;
+
+    const totalLessons = progressStats[0]?.total ?? 0;
+    const lessonsCompleted = Number(progressStats[0]?.completed ?? 0);
+
+    return {
+      assignments: {
+        total: totalAssignments,
+        submitted,
+        completionPercent:
+          totalAssignments > 0
+            ? Math.round((submitted / totalAssignments) * 100)
+            : 0,
+        averageScore,
+      },
+      performance: performanceRows.map((r) => ({
+        category: r.category,
+        averageScore: r.avgScore ? Number(r.avgScore) : null,
+        count: r.count,
+      })),
+      attendance: attendanceSummary,
+      overallProgress: {
+        totalLessons,
+        lessonsCompleted,
+        progressPercent:
+          totalLessons > 0
+            ? Math.round((lessonsCompleted / totalLessons) * 100)
+            : 0,
+      },
     };
   }
 
@@ -577,6 +700,7 @@ export class StudentsService {
       enrolledAt: Date;
       completedAt: Date | null;
       pricePaid: string | null;
+      crn: number;
     }>,
   ) {
     if (courseRows.length === 0) return [];
@@ -634,6 +758,7 @@ export class StudentsService {
         enrolledAt: c.enrolledAt,
         completedAt: c.completedAt,
         pricePaid: c.pricePaid,
+        crn: c.crn,
         lessonsCompleted,
         totalLessons,
         progressPercent,

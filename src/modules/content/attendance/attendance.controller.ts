@@ -51,6 +51,14 @@ export class AttendanceController {
     return this.attendanceService.getMyAttendance(courseId, session);
   }
 
+  @Post('courses/:courseId/check-in')
+  checkIn(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Session() session: UserSession,
+  ) {
+    return this.attendanceService.checkIn(courseId, session);
+  }
+
   @Get('sessions/:id')
   findSession(
     @Param('id', ParseIntPipe) id: number,

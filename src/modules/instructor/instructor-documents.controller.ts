@@ -39,7 +39,7 @@ export class InstructorDocumentsController {
 
   @Get('files/:fileId/download')
   async downloadFile(
-    @Param('fileId', ParseIntPipe) fileId: number,
+    @Param('fileId') fileId: string,
     @Session() session: UserSession,
   ) {
     const profileId = await this.documentsService.resolveProfileId(session);
@@ -67,7 +67,7 @@ export class InstructorDocumentsController {
   @Delete(':groupId/files/:fileId')
   async removeFile(
     @Param('groupId', ParseIntPipe) groupId: number,
-    @Param('fileId', ParseIntPipe) fileId: number,
+    @Param('fileId') fileId: string,
     @Session() session: UserSession,
   ) {
     const profileId = await this.documentsService.resolveProfileId(session);

@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, type SQL } from 'drizzle-orm';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import PDFDocument from 'pdfkit';
 
@@ -69,6 +69,10 @@ export class TransactionsService {
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
   ) {}
+
+  private nextCrn(courseId: number) {
+    return sql<number>`(SELECT COALESCE(MAX(${schema.enrollments.crn}), 0) + 1 FROM ${schema.enrollments} WHERE ${schema.enrollments.courseId} = ${courseId})`;
+  }
 
   private buildTransactionConditions(params: {
     status?: TransactionStatus;
@@ -566,6 +570,7 @@ export class TransactionsService {
           accessType: 'partial',
           pricePaid: '0',
           status: 'active',
+          crn: this.nextCrn(transaction.courseId),
         })
         .onConflictDoNothing({
           target: [schema.enrollments.studentId, schema.enrollments.courseId],
@@ -592,6 +597,7 @@ export class TransactionsService {
         accessType: 'full',
         pricePaid: transaction.amount,
         status: 'active',
+        crn: this.nextCrn(transaction.courseId),
       })
       .onConflictDoUpdate({
         target: [schema.enrollments.studentId, schema.enrollments.courseId],

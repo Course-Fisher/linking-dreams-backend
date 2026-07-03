@@ -12,6 +12,7 @@ import * as payment from './payment';
 import * as settlement from './settlement';
 import * as settings from './settings';
 import * as notificationPreference from './notification-preference';
+import * as learningContent from './learning-content';
 
 export * from './auth';
 export * from './course';
@@ -27,6 +28,7 @@ export * from './payment';
 export * from './settlement';
 export * from './settings';
 export * from './notification-preference';
+export * from './learning-content';
 
 export const schema = {
   ...auth,
@@ -43,6 +45,7 @@ export const schema = {
   ...settlement,
   ...settings,
   ...notificationPreference,
+  ...learningContent,
 };
 
 export type Schema = typeof schema;
