@@ -32,6 +32,7 @@ import { UpdateCourseDto } from './dto/update-course.dto';
 interface CoursesQueryParams {
   search?: string;
   isPublished?: boolean;
+  status?: 'draft' | 'pending' | 'reviewed';
   page?: number;
   limit?: number;
   categoryId?: number;
@@ -75,6 +76,8 @@ export class CoursesService {
         teacherId: await this.instructorContext.resolveInstructorId(session),
         price: createCourseDto.price?.toString(),
         discountedPrice: createCourseDto.discountedPrice?.toString(),
+        isPublished: false,
+        status: 'draft',
       })
       .returning();
 
@@ -87,6 +90,7 @@ export class CoursesService {
     level?: 'beginner' | 'intermediate' | 'advanced';
     type?: 'online' | 'offline' | 'private';
     isPublished?: boolean;
+    status?: 'draft' | 'pending' | 'reviewed';
     search?: string;
   }): SQL[] {
     const conditions: SQL[] = [];
@@ -99,6 +103,8 @@ export class CoursesService {
     if (params.type) conditions.push(eq(schema.courses.type, params.type));
     if (params.isPublished !== undefined)
       conditions.push(eq(schema.courses.isPublished, params.isPublished));
+    if (params.status)
+      conditions.push(eq(schema.courses.status, params.status));
     if (params.search)
       conditions.push(
         sql`${schema.courses.title} ILIKE ${'%' + params.search + '%'}`,
@@ -346,6 +352,7 @@ export class CoursesService {
     const {
       search,
       isPublished,
+      status,
       page = 1,
       limit = 10,
       categoryId,
@@ -368,6 +375,7 @@ export class CoursesService {
         level,
         type,
         isPublished,
+        status,
         search,
       }),
     ];
@@ -394,6 +402,8 @@ export class CoursesService {
         promotionalVideo: true,
         createdAt: true,
         isPublished: true,
+        status: true,
+        splitPercentage: true,
         teacherId: true,
       },
       with: {
@@ -439,6 +449,7 @@ export class CoursesService {
     const {
       search,
       isPublished,
+      status,
       page = 1,
       limit = 10,
       categoryId,
@@ -456,6 +467,7 @@ export class CoursesService {
       level,
       type,
       isPublished,
+      status,
       search,
     });
 
@@ -482,6 +494,8 @@ export class CoursesService {
         promotionalVideo: true,
         createdAt: true,
         isPublished: true,
+        status: true,
+        splitPercentage: true,
         teacherId: true,
         categoryId: true,
         updatedAt: true,
@@ -588,6 +602,8 @@ export class CoursesService {
         promotionalVideo: true,
         createdAt: true,
         isPublished: true,
+        status: true,
+        splitPercentage: true,
         teacherId: true,
       },
       with: {
@@ -625,6 +641,8 @@ export class CoursesService {
         promotionalVideo: true,
         createdAt: true,
         isPublished: true,
+        status: true,
+        splitPercentage: true,
         teacherId: true,
         categoryId: true,
         updatedAt: true,
@@ -681,20 +699,10 @@ export class CoursesService {
       throw new NotFoundException();
     }
 
-    if (isPublished === true && !isAdmin) {
-      const [profile] = await this.database
-        .select({
-          verificationStatus: schema.instructorProfiles.verificationStatus,
-        })
-        .from(schema.instructorProfiles)
-        .where(eq(schema.instructorProfiles.userId, instructorId!))
-        .limit(1);
-
-      if (!profile || profile.verificationStatus !== 'approved') {
-        throw new ForbiddenException(
-          'Your instructor profile must be verified before publishing courses',
-        );
-      }
+    if (isPublished !== undefined && !isAdmin) {
+      throw new ForbiddenException(
+        'Only an admin can publish or unpublish a course',
+      );
     }
 
     let newSlug: string | undefined;

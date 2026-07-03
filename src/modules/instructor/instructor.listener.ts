@@ -21,11 +21,6 @@ export class InstructorListener {
     await this.tryUpgradeToOwner(payload);
   }
 
-  @OnEvent('instructor.finance.split-accepted')
-  async handleSplitAccepted(payload: { userId: string; profileId: number }) {
-    await this.tryUpgradeToOwner(payload);
-  }
-
   private async tryUpgradeToOwner(payload: {
     userId: string;
     profileId: number;
@@ -34,11 +29,7 @@ export class InstructorListener {
       const profile = await this.database.query.instructorProfiles.findFirst({
         where: eq(schema.instructorProfiles.id, payload.profileId),
       });
-      if (
-        !profile ||
-        profile.verificationStatus !== 'approved' ||
-        profile.splitPercentage === null
-      ) {
+      if (!profile || profile.verificationStatus !== 'approved') {
         return;
       }
 

@@ -70,6 +70,11 @@ export class InstructorOnboardingService {
       where: eq(schema.member.userId, userId),
     });
 
+    await this.database
+      .update(schema.user)
+      .set({ role: 'instructor', phoneNumber: dto.phoneNumber, bio: dto.bio })
+      .where(eq(schema.user.id, userId));
+
     const [profile] = await this.database
       .insert(schema.instructorProfiles)
       .values({

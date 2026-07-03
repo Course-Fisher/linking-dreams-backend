@@ -25,15 +25,10 @@ export class FinanceService {
         instructorId: schema.courses.teacherId,
         name: schema.user.name,
         email: schema.user.email,
-        splitPercentage: schema.instructorProfiles.splitPercentage,
-        totalEarned: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric * COALESCE(${schema.instructorProfiles.splitPercentage}::numeric, 0) / 100), '0')`,
+        totalEarned: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric * COALESCE(${schema.courses.splitPercentage}::numeric, 0) / 100), '0')`,
       })
       .from(schema.courses)
       .innerJoin(schema.user, eq(schema.courses.teacherId, schema.user.id))
-      .leftJoin(
-        schema.instructorProfiles,
-        eq(schema.instructorProfiles.userId, schema.courses.teacherId),
-      )
       .leftJoin(
         schema.enrollments,
         and(
@@ -42,12 +37,7 @@ export class FinanceService {
           eq(schema.enrollments.accessType, 'full'),
         ),
       )
-      .groupBy(
-        schema.courses.teacherId,
-        schema.user.name,
-        schema.user.email,
-        schema.instructorProfiles.splitPercentage,
-      )
+      .groupBy(schema.courses.teacherId, schema.user.name, schema.user.email)
       .orderBy(desc(sql`SUM(${schema.enrollments.pricePaid}::numeric)`))
       .limit(limit + 1)
       .offset(offset);
@@ -61,7 +51,6 @@ export class FinanceService {
         instructorId: row.instructorId,
         name: row.name,
         email: row.email,
-        splitPercentage: row.splitPercentage,
         totalEarned: earned.toFixed(2),
         totalSettled: settled.toFixed(2),
         balanceDue: (earned - settled).toFixed(2),
@@ -86,14 +75,9 @@ export class FinanceService {
   async getInstructorBalance(instructorId: string) {
     const [earnedRow] = await this.database
       .select({
-        splitPercentage: schema.instructorProfiles.splitPercentage,
-        totalEarned: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric * COALESCE(${schema.instructorProfiles.splitPercentage}::numeric, 0) / 100), '0')`,
+        totalEarned: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric * COALESCE(${schema.courses.splitPercentage}::numeric, 0) / 100), '0')`,
       })
       .from(schema.courses)
-      .leftJoin(
-        schema.instructorProfiles,
-        eq(schema.instructorProfiles.userId, schema.courses.teacherId),
-      )
       .leftJoin(
         schema.enrollments,
         and(
@@ -102,8 +86,7 @@ export class FinanceService {
           eq(schema.enrollments.accessType, 'full'),
         ),
       )
-      .where(eq(schema.courses.teacherId, instructorId))
-      .groupBy(schema.instructorProfiles.splitPercentage);
+      .where(eq(schema.courses.teacherId, instructorId));
 
     const [settledRow] = await this.database
       .select({
@@ -117,7 +100,6 @@ export class FinanceService {
 
     return {
       instructorId,
-      splitPercentage: earnedRow?.splitPercentage ?? null,
       totalEarned: earned.toFixed(2),
       totalSettled: settled.toFixed(2),
       balanceDue: (earned - settled).toFixed(2),
@@ -152,21 +134,12 @@ export class FinanceService {
   }
 
   async releasePayment(instructorId: string, releasedById: string) {
-    const profile = await this.database.query.instructorProfiles.findFirst({
-      where: eq(schema.instructorProfiles.userId, instructorId),
-    });
-    if (!profile || profile.splitPercentage === null) {
-      throw new ConflictException(
-        'No accepted revenue split for this instructor',
-      );
-    }
-    const splitPercentage = Number(profile.splitPercentage);
-
     return this.database.transaction(async (tx) => {
       const unsettled = await tx
         .select({
           id: schema.enrollments.id,
           pricePaid: schema.enrollments.pricePaid,
+          splitPercentage: schema.courses.splitPercentage,
         })
         .from(schema.enrollments)
         .innerJoin(
@@ -188,7 +161,8 @@ export class FinanceService {
 
       const amount = unsettled.reduce(
         (sum, row) =>
-          sum + Number(row.pricePaid ?? 0) * (splitPercentage / 100),
+          sum +
+          Number(row.pricePaid ?? 0) * (Number(row.splitPercentage ?? 0) / 100),
         0,
       );
 

@@ -4,8 +4,6 @@ import {
   Post,
   Patch,
   Body,
-  Param,
-  ParseIntPipe,
   Query,
   UploadedFiles,
   UseInterceptors,
@@ -18,13 +16,10 @@ import {
 } from '@thallesp/nestjs-better-auth';
 
 import { InstructorOnboardingService } from '../content/instructor-profiles/instructor-onboarding.service';
-import { SplitNegotiationService } from '../content/instructor-profiles/split-negotiation.service';
 import { InstructorDashboardService } from '../content/instructor-analytics/instructor-dashboard.service';
 import { InstructorDocumentsService } from '../content/documents/documents.service';
 import { CreateProfileDto } from '../content/instructor-profiles/dto/create-profile.dto';
 import { UpdateProfileDto } from '../content/instructor-profiles/dto/update-profile.dto';
-import { ProposeSplitDto } from '../content/instructor-profiles/dto/propose-split.dto';
-import { RespondSplitDto } from '../content/instructor-profiles/dto/respond-split.dto';
 import { CoursesQueryDto } from '../content/courses/dto/courses-query.dto';
 import { EnrollmentsQueryDto } from '../content/enrollments/dto/enrollments-query.dto';
 import { RevenueQueryDto } from '../../common/dto/revenue-query.dto';
@@ -39,7 +34,6 @@ import { StudentsService } from '../content/students/students.service';
 export class InstructorController {
   constructor(
     private readonly onboardingService: InstructorOnboardingService,
-    private readonly splitNegotiationService: SplitNegotiationService,
     private readonly dashboardService: InstructorDashboardService,
     private readonly transactionsService: TransactionsService,
     private readonly coursesService: CoursesService,
@@ -128,46 +122,5 @@ export class InstructorController {
     @Session() session: UserSession,
   ) {
     return this.onboardingService.updateProfile(session, dto, documents);
-  }
-
-  @Get('instructor/onboarding/split-offers')
-  async getSplitOffers(@Session() session: UserSession) {
-    const profileId = await this.splitNegotiationService.getProfileIdForUser(
-      session.user.id,
-    );
-    return this.splitNegotiationService.getThread(profileId);
-  }
-
-  @Post('instructor/onboarding/split-offers')
-  async proposeSplitOffer(
-    @Body() dto: ProposeSplitDto,
-    @Session() session: UserSession,
-  ) {
-    const profileId = await this.splitNegotiationService.getProfileIdForUser(
-      session.user.id,
-    );
-    return this.splitNegotiationService.proposeOrCounter(
-      profileId,
-      'instructor',
-      dto.percentage,
-      session.user.id,
-    );
-  }
-
-  @Patch('instructor/onboarding/split-offers/:offerId')
-  async respondSplitOffer(
-    @Param('offerId', ParseIntPipe) offerId: number,
-    @Body() dto: RespondSplitDto,
-    @Session() session: UserSession,
-  ) {
-    await this.splitNegotiationService.assertOwnsOffer(
-      offerId,
-      session.user.id,
-    );
-    return this.splitNegotiationService.respond(
-      offerId,
-      dto.action,
-      session.user.id,
-    );
   }
 }

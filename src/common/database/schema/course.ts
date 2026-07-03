@@ -40,6 +40,12 @@ export const courseTypeEnum = pgEnum('course_type', [
   'private',
 ]);
 
+export const courseStatusEnum = pgEnum('course_status', [
+  'draft',
+  'pending',
+  'reviewed',
+]);
+
 export const transactionStatusEnum = pgEnum('transaction_status', [
   'pending',
   'completed',
@@ -92,6 +98,8 @@ export const courses = pgTable(
 
     isFree: boolean('is_free').default(false).notNull(),
     isPublished: boolean('is_published').default(false).notNull(),
+    status: courseStatusEnum('status').notNull().default('draft'),
+    splitPercentage: numeric('split_percentage', { precision: 5, scale: 2 }),
 
     price: numeric({ precision: 10, scale: 2 }),
     discountedPrice: numeric('discounted_price', { precision: 10, scale: 2 }),

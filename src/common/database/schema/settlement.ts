@@ -3,7 +3,6 @@ import {
   index,
   integer,
   numeric,
-  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -11,40 +10,6 @@ import {
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { enrollments } from './course';
-import { instructorProfiles } from './instructor-profile';
-
-export const splitOfferProposedByEnum = pgEnum('split_offer_proposed_by', [
-  'admin',
-  'instructor',
-]);
-
-export const splitOfferStatusEnum = pgEnum('split_offer_status', [
-  'pending',
-  'accepted',
-  'countered',
-  'rejected',
-]);
-
-export const splitOffers = pgTable(
-  'split_offers',
-  {
-    id: integer().primaryKey().generatedAlwaysAsIdentity(),
-    profileId: integer('profile_id')
-      .notNull()
-      .references(() => instructorProfiles.id, { onDelete: 'cascade' }),
-    proposedBy: splitOfferProposedByEnum('proposed_by').notNull(),
-    percentage: numeric({ precision: 5, scale: 2 }).notNull(),
-    status: splitOfferStatusEnum('status').notNull().default('pending'),
-    respondedById: text('responded_by_id').references(() => user.id, {
-      onDelete: 'set null',
-    }),
-    respondedAt: timestamp('responded_at'),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-  },
-  (t) => [
-    index('idx_split_offers_profile_created').on(t.profileId, t.createdAt),
-  ],
-);
 
 export const settlements = pgTable(
   'settlements',
@@ -75,17 +40,6 @@ export const settlementEnrollments = pgTable(
   },
   (t) => [uniqueIndex('uq_settlement_enrollment').on(t.enrollmentId)],
 );
-
-export const splitOffersRelations = relations(splitOffers, ({ one }) => ({
-  profile: one(instructorProfiles, {
-    fields: [splitOffers.profileId],
-    references: [instructorProfiles.id],
-  }),
-  respondedBy: one(user, {
-    fields: [splitOffers.respondedById],
-    references: [user.id],
-  }),
-}));
 
 export const settlementsRelations = relations(settlements, ({ one, many }) => ({
   instructor: one(user, {

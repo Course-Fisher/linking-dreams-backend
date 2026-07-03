@@ -20,6 +20,10 @@ import { ReorderDto } from '../../common/dto/reorder.dto';
 import { AnnouncementsService } from '../content/courses/announcements/announcements.service';
 import { AnnouncementsQueryDto } from '../content/courses/announcements/dto/announcements-query.dto';
 import { CoursesService } from '../content/courses/courses.service';
+import { CourseReviewService } from '../content/courses/course-review/course-review.service';
+import { PostFeedbackDto } from '../content/courses/course-review/dto/post-feedback.dto';
+import { ProposeSplitDto } from '../content/courses/course-review/dto/propose-split.dto';
+import { RespondSplitDto } from '../content/courses/course-review/dto/respond-split.dto';
 import { CoursesQueryDto } from '../content/courses/dto/courses-query.dto';
 import { CreateCourseDto } from '../content/courses/dto/create-course.dto';
 import { UpdateCourseDto } from '../content/courses/dto/update-course.dto';
@@ -37,6 +41,7 @@ import { WishlistsService } from '../content/wishlists/wishlists.service';
 export class AdminCoursesController {
   constructor(
     private readonly coursesService: CoursesService,
+    private readonly courseReviewService: CourseReviewService,
     private readonly enrollmentsService: EnrollmentsService,
     private readonly announcementsService: AnnouncementsService,
     private readonly reviewsService: ReviewsService,
@@ -61,6 +66,7 @@ export class AdminCoursesController {
     return this.coursesService.findAllForAdmin({
       search: query.search,
       isPublished: query.isPublished,
+      status: query.status,
       page: query.page ?? 1,
       limit: query.limit,
       categoryId: query.categoryId,
@@ -94,6 +100,63 @@ export class AdminCoursesController {
     @Session() session: UserSession,
   ) {
     return this.coursesService.remove(id, session);
+  }
+
+  @Post(':id/publish')
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  publish(@Param('id', ParseIntPipe) id: number) {
+    return this.courseReviewService.publish(id);
+  }
+
+  @Get(':id/review-events')
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  getReviewThread(@Param('id', ParseIntPipe) id: number) {
+    return this.courseReviewService.getThread(id);
+  }
+
+  @Post(':id/review-events/feedback')
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  postFeedback(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PostFeedbackDto,
+    @Session() session: UserSession,
+  ) {
+    return this.courseReviewService.postFeedback(
+      id,
+      session.user.id,
+      'admin',
+      dto.message,
+    );
+  }
+
+  @Post(':id/review-events/split-offers')
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  proposeSplitOffer(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ProposeSplitDto,
+    @Session() session: UserSession,
+  ) {
+    return this.courseReviewService.proposeOrCounter(
+      id,
+      session.user.id,
+      'admin',
+      dto.percentage,
+      session.user.id,
+    );
+  }
+
+  @Patch(':id/review-events/split-offers/:offerId')
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  respondSplitOffer(
+    @Param('offerId', ParseIntPipe) offerId: number,
+    @Body() dto: RespondSplitDto,
+    @Session() session: UserSession,
+  ) {
+    return this.courseReviewService.respond(
+      offerId,
+      dto.action,
+      session.user.id,
+    );
   }
 
   @Get(':id/enrollments')
