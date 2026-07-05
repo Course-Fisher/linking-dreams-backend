@@ -1,0 +1,159 @@
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, asc, count, eq, sql } from 'drizzle-orm';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import slugify from 'slugify';
+
+import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
+import { schema } from '../../../common/database/schema';
+import { CoursesService } from '../courses.service';
+import { CreateCategoryDto } from './dto/create-category.dto';
+import { UpdateCategoryDto } from './dto/update-category.dto';
+
+interface CategoryCoursesQueryParams {
+  search?: string;
+  page?: number;
+  limit?: number;
+  isFeatured?: boolean;
+  level?: 'beginner' | 'intermediate' | 'advanced';
+  type?: 'online' | 'offline' | 'private';
+  sortBy?: 'newest' | 'popular' | 'trending';
+  minPrice?: number;
+  maxPrice?: number;
+  minRating?: number;
+}
+
+@Injectable()
+export class CategoriesService {
+  constructor(
+    @Inject(DATABASE_CONNECTION)
+    private readonly database: NodePgDatabase<typeof schema>,
+    private readonly coursesService: CoursesService,
+  ) {}
+
+  private readonly categoryColumns = {
+    id: schema.categories.id,
+    slug: schema.categories.slug,
+    title: schema.categories.title,
+    description: schema.categories.description,
+    thumbnail: schema.categories.thumbnail,
+  } as const;
+
+  async findAll() {
+    const publishedCounts = this.database
+      .select({
+        categoryId: schema.courses.categoryId,
+        count: sql<number>`COUNT(*)`.as('published_count'),
+      })
+      .from(schema.courses)
+      .where(eq(schema.courses.isPublished, true))
+      .groupBy(schema.courses.categoryId)
+      .as('published_counts');
+
+    const rows = await this.database
+      .select({
+        ...this.categoryColumns,
+        publishedCoursesCount: sql<number>`COALESCE(${publishedCounts.count}, 0)::int`,
+      })
+      .from(schema.categories)
+      .leftJoin(
+        publishedCounts,
+        eq(schema.categories.id, publishedCounts.categoryId),
+      )
+      .orderBy(asc(schema.categories.title));
+
+    return rows;
+  }
+
+  async findCourses(id: number, params: CategoryCoursesQueryParams = {}) {
+    const [category] = await this.database
+      .select(this.categoryColumns)
+      .from(schema.categories)
+      .where(eq(schema.categories.id, id))
+      .limit(1);
+
+    if (!category) {
+      throw new NotFoundException();
+    }
+
+    const [{ publishedCoursesCount }] = await this.database
+      .select({ publishedCoursesCount: count(schema.courses.id) })
+      .from(schema.courses)
+      .where(
+        and(
+          eq(schema.courses.categoryId, id),
+          eq(schema.courses.isPublished, true),
+        ),
+      );
+
+    const courses = await this.coursesService.findAll({
+      ...params,
+      categoryId: id,
+    });
+
+    return {
+      category: { ...category, publishedCoursesCount },
+      courses,
+    };
+  }
+
+  async create(createCategoryDto: CreateCategoryDto) {
+    const slug = slugify(createCategoryDto.title, { lower: true });
+
+    const [newCategory] = await this.database
+      .insert(schema.categories)
+      .values({
+        ...createCategoryDto,
+        slug,
+      })
+      .returning();
+
+    return newCategory;
+  }
+
+  async findOne(id: number) {
+    const [category] = await this.database
+      .select()
+      .from(schema.categories)
+      .where(eq(schema.categories.id, id))
+      .limit(1);
+
+    if (!category) {
+      throw new NotFoundException();
+    }
+    return category;
+  }
+
+  async update(id: number, updateCategoryDto: UpdateCategoryDto) {
+    const { title, ...rest } = updateCategoryDto;
+
+    const payload: Partial<typeof schema.categories.$inferInsert> = {
+      ...rest,
+      ...(title && { title, slug: slugify(title, { lower: true }) }),
+    };
+
+    const [updatedCategory] = await this.database
+      .update(schema.categories)
+      .set(payload)
+      .where(eq(schema.categories.id, id))
+      .returning();
+
+    if (!updatedCategory) {
+      throw new NotFoundException();
+    }
+
+    return updatedCategory;
+  }
+
+  async remove(id: number) {
+    const [deletedCategory] = await this.database
+      .delete(schema.categories)
+      .where(eq(schema.categories.id, id))
+      .returning();
+
+    if (!deletedCategory) {
+      throw new NotFoundException();
+    }
+
+    return { success: true };
+  }
+}

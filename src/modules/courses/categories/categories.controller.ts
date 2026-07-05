@@ -1,0 +1,72 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  ParseIntPipe,
+  Query,
+} from '@nestjs/common';
+import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
+
+import { CoursesQueryDto } from '../dto/courses-query.dto';
+import { CategoriesService } from './categories.service';
+import { CreateCategoryDto } from './dto/create-category.dto';
+import { UpdateCategoryDto } from './dto/update-category.dto';
+
+@Controller('categories')
+export class CategoriesController {
+  constructor(private readonly categoriesService: CategoriesService) {}
+
+  @Post()
+  @MemberHasPermission({ permissions: { categories: ['create'] } })
+  async create(@Body() createCategoryDto: CreateCategoryDto) {
+    return this.categoriesService.create(createCategoryDto);
+  }
+
+  @Get()
+  async findAll() {
+    return this.categoriesService.findAll();
+  }
+
+  @Get(':id/courses')
+  async findCourses(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: CoursesQueryDto,
+  ) {
+    return this.categoriesService.findCourses(id, {
+      search: query.search,
+      page: query.page ?? 1,
+      limit: query.limit,
+      isFeatured: query.isFeatured,
+      level: query.level,
+      type: query.type,
+      sortBy: query.sortBy,
+      minPrice: query.minPrice,
+      maxPrice: query.maxPrice,
+      minRating: query.minRating,
+    });
+  }
+
+  @Get(':id')
+  async findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.categoriesService.findOne(id);
+  }
+
+  @Patch(':id')
+  @MemberHasPermission({ permissions: { categories: ['update'] } })
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateCategoryDto: UpdateCategoryDto,
+  ) {
+    return this.categoriesService.update(id, updateCategoryDto);
+  }
+
+  @Delete(':id')
+  @MemberHasPermission({ permissions: { categories: ['delete'] } })
+  async remove(@Param('id', ParseIntPipe) id: number) {
+    return this.categoriesService.remove(id);
+  }
+}

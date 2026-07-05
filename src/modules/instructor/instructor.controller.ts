@@ -15,20 +15,20 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { InstructorOnboardingService } from '../content/instructor-profiles/instructor-onboarding.service';
-import { InstructorDashboardService } from '../content/instructor-analytics/instructor-dashboard.service';
-import { InstructorDocumentsService } from '../content/documents/documents.service';
-import { CreateProfileDto } from '../content/instructor-profiles/dto/create-profile.dto';
-import { UpdateProfileDto } from '../content/instructor-profiles/dto/update-profile.dto';
-import { CoursesQueryDto } from '../content/courses/dto/courses-query.dto';
-import { EnrollmentsQueryDto } from '../content/enrollments/dto/enrollments-query.dto';
+import { InstructorOnboardingService } from '../users/instructor-profiles/instructor-onboarding.service';
+import { InstructorDashboardService } from '../users/instructor-analytics/instructor-dashboard.service';
+import { InstructorDocumentsService } from '../learning/documents/documents.service';
+import { CreateProfileDto } from '../users/instructor-profiles/dto/create-profile.dto';
+import { UpdateProfileDto } from '../users/instructor-profiles/dto/update-profile.dto';
+import { CoursesQueryDto } from '../courses/dto/courses-query.dto';
+import { EnrollmentsQueryDto } from '../commerce/enrollments/dto/enrollments-query.dto';
 import { RevenueQueryDto } from '../../common/dto/revenue-query.dto';
 import { SearchQueryDto } from '../../common/dto/pagination.dto';
-import { TransactionsQueryDto } from '../content/transactions/dto/transactions-query.dto';
-import { TransactionsService } from '../content/transactions/transactions.service';
-import { CoursesService } from '../content/courses/courses.service';
-import { EnrollmentsService } from '../content/enrollments/enrollments.service';
-import { StudentsService } from '../content/students/students.service';
+import { TransactionsQueryDto } from '../commerce/transactions/dto/transactions-query.dto';
+import { TransactionsService } from '../commerce/transactions/transactions.service';
+import { CoursesService } from '../courses/courses.service';
+import { EnrollmentsService } from '../commerce/enrollments/enrollments.service';
+import { StudentsService } from '../users/students/students.service';
 
 @Controller('')
 export class InstructorController {

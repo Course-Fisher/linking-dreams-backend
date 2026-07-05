@@ -1,0 +1,803 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  ne,
+  notInArray,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import slugify from 'slugify';
+
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { DATABASE_CONNECTION } from '../../common/database/database-connection';
+import { schema } from '../../common/database/schema';
+import { paginate } from '../../common/utils/pagination.util';
+import { AuthorizationService } from '../../common/shared/authorization.service';
+import { InstructorContextService } from '../../common/shared/instructor-context.service';
+import { CreateCourseDto } from './dto/create-course.dto';
+import { UpdateCourseDto } from './dto/update-course.dto';
+
+interface CoursesQueryParams {
+  search?: string;
+  isPublished?: boolean;
+  status?: 'draft' | 'pending' | 'reviewed';
+  page?: number;
+  limit?: number;
+  categoryId?: number;
+  isFeatured?: boolean;
+  level?: 'beginner' | 'intermediate' | 'advanced';
+  type?: 'online' | 'offline' | 'private';
+  sortBy?: 'newest' | 'popular' | 'trending';
+  minPrice?: number;
+  maxPrice?: number;
+  minRating?: number;
+}
+
+const ACTIVE_ENROLLMENT_STATUSES = ['active', 'completed'] as const;
+
+@Injectable()
+export class CoursesService {
+  constructor(
+    @Inject(DATABASE_CONNECTION)
+    private readonly database: NodePgDatabase<typeof schema>,
+    private readonly authorizationService: AuthorizationService,
+    private readonly eventEmitter: EventEmitter2,
+    private readonly instructorContext: InstructorContextService,
+  ) {}
+
+  async create(createCourseDto: CreateCourseDto, session: UserSession) {
+    const slug = slugify(createCourseDto.title, { lower: true });
+
+    const existingCourse = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.slug, slug),
+      columns: { id: true },
+    });
+    if (existingCourse) {
+      throw new ConflictException('Course with this title already exists');
+    }
+
+    const [newCourse] = await this.database
+      .insert(schema.courses)
+      .values({
+        ...createCourseDto,
+        slug,
+        teacherId: await this.instructorContext.resolveInstructorId(session),
+        price: createCourseDto.price?.toString(),
+        discountedPrice: createCourseDto.discountedPrice?.toString(),
+        isPublished: false,
+        status: 'draft',
+      })
+      .returning();
+
+    return newCourse;
+  }
+
+  private buildCourseFilterConditions(params: {
+    categoryId?: number;
+    isFeatured?: boolean;
+    level?: 'beginner' | 'intermediate' | 'advanced';
+    type?: 'online' | 'offline' | 'private';
+    isPublished?: boolean;
+    status?: 'draft' | 'pending' | 'reviewed';
+    search?: string;
+  }): SQL[] {
+    const conditions: SQL[] = [];
+
+    if (params.categoryId !== undefined)
+      conditions.push(eq(schema.courses.categoryId, params.categoryId));
+    if (params.isFeatured !== undefined)
+      conditions.push(eq(schema.courses.isFeatured, params.isFeatured));
+    if (params.level) conditions.push(eq(schema.courses.level, params.level));
+    if (params.type) conditions.push(eq(schema.courses.type, params.type));
+    if (params.isPublished !== undefined)
+      conditions.push(eq(schema.courses.isPublished, params.isPublished));
+    if (params.status)
+      conditions.push(eq(schema.courses.status, params.status));
+    if (params.search)
+      conditions.push(
+        sql`${schema.courses.title} ILIKE ${'%' + params.search + '%'}`,
+      );
+
+    return conditions;
+  }
+
+  async findAll(params: CoursesQueryParams) {
+    const {
+      search,
+      page = 1,
+      limit = 10,
+      categoryId,
+      isFeatured,
+      level,
+      type,
+      sortBy = 'newest',
+      minPrice,
+      maxPrice,
+      minRating,
+    } = params;
+
+    const offset = (page - 1) * limit;
+
+    const enrollmentAgg = this.database
+      .select({
+        courseId: schema.enrollments.courseId,
+        total: sql<number>`COUNT(*)`.as('total'),
+        recent:
+          sql<number>`COUNT(*) FILTER (WHERE ${schema.enrollments.enrolledAt} >= NOW() - INTERVAL '30 days')`.as(
+            'recent',
+          ),
+      })
+      .from(schema.enrollments)
+      .where(
+        and(
+          inArray(schema.enrollments.status, ACTIVE_ENROLLMENT_STATUSES),
+          ne(schema.enrollments.accessType, 'free'),
+        ),
+      )
+      .groupBy(schema.enrollments.courseId)
+      .as('enrollment_agg');
+
+    const ratingAgg = this.database
+      .select({
+        courseId: schema.reviews.courseId,
+        avgRating: sql<string>`AVG(${schema.reviews.rating})`.as('avg_rating'),
+      })
+      .from(schema.reviews)
+      .groupBy(schema.reviews.courseId)
+      .as('rating_agg');
+
+    const conditions: SQL[] = [
+      eq(schema.courses.isPublished, true),
+      ...this.buildCourseFilterConditions({
+        categoryId,
+        isFeatured,
+        level,
+        type,
+        search,
+      }),
+    ];
+    if (minPrice !== undefined)
+      conditions.push(
+        sql`COALESCE(${schema.courses.discountedPrice}, ${schema.courses.price}, 0)::numeric >= ${minPrice}`,
+      );
+    if (maxPrice !== undefined)
+      conditions.push(
+        sql`COALESCE(${schema.courses.discountedPrice}, ${schema.courses.price}, 0)::numeric <= ${maxPrice}`,
+      );
+    if (minRating !== undefined)
+      conditions.push(
+        sql`COALESCE(${ratingAgg.avgRating}, 0)::numeric >= ${minRating}`,
+      );
+
+    const orderColumn =
+      sortBy === 'popular'
+        ? desc(sql`COALESCE(${enrollmentAgg.total}, 0)`)
+        : sortBy === 'trending'
+          ? desc(sql`COALESCE(${enrollmentAgg.recent}, 0)`)
+          : desc(schema.courses.createdAt);
+
+    const idRows = await this.database
+      .select({
+        id: schema.courses.id,
+        avgRating: sql<string | null>`${ratingAgg.avgRating}`,
+      })
+      .from(schema.courses)
+      .leftJoin(enrollmentAgg, eq(schema.courses.id, enrollmentAgg.courseId))
+      .leftJoin(ratingAgg, eq(schema.courses.id, ratingAgg.courseId))
+      .where(and(...conditions))
+      .orderBy(orderColumn)
+      .limit(limit + 1)
+      .offset(offset);
+
+    if (idRows.length === 0) return paginate([], limit, page);
+
+    const orderedIds = idRows.map((r) => r.id);
+    const ratingById = new Map(idRows.map((r) => [r.id, r.avgRating]));
+
+    const courses = await this.database.query.courses.findMany({
+      where: inArray(schema.courses.id, orderedIds),
+      columns: {
+        id: true,
+        slug: true,
+        title: true,
+        description: true,
+        isFree: true,
+        level: true,
+        type: true,
+        price: true,
+        isFeatured: true,
+        thumbnail: true,
+        discountedPrice: true,
+        promotionalVideo: true,
+        createdAt: true,
+      },
+      with: {
+        category: {
+          columns: {
+            id: true,
+            slug: true,
+            title: true,
+            description: true,
+          },
+        },
+        teacher: { columns: { id: true, name: true } },
+      },
+    });
+    const courseById = new Map(courses.map((c) => [c.id, c]));
+
+    const sectionCounts = await this.database
+      .select({
+        courseId: schema.sections.courseId,
+        count: count(schema.sections.id),
+      })
+      .from(schema.sections)
+      .where(inArray(schema.sections.courseId, orderedIds))
+      .groupBy(schema.sections.courseId);
+    const studentCountMap = new Map(
+      sectionCounts.map((c) => [c.courseId, c.count]),
+    );
+
+    const ordered = orderedIds
+      .map((id) => courseById.get(id))
+      .filter((c): c is NonNullable<typeof c> => c !== undefined)
+      .map((c) => {
+        const rating = ratingById.get(c.id);
+        return {
+          ...c,
+          sectionsCount: studentCountMap.get(c.id) ?? 0,
+          avgRating: rating ? Number(rating) : null,
+        };
+      });
+
+    return paginate(ordered, limit, page);
+  }
+
+  async findRecommended(session: UserSession, limit = 10) {
+    const studentId = session.user.id;
+
+    const [prefCategories, enrolledCategories, myEnrollments] =
+      await Promise.all([
+        this.database
+          .select({ categoryId: schema.studentCategoryPreferences.categoryId })
+          .from(schema.studentCategoryPreferences)
+          .where(eq(schema.studentCategoryPreferences.studentId, studentId)),
+        this.database
+          .selectDistinct({ categoryId: schema.courses.categoryId })
+          .from(schema.enrollments)
+          .innerJoin(
+            schema.courses,
+            eq(schema.enrollments.courseId, schema.courses.id),
+          )
+          .where(eq(schema.enrollments.studentId, studentId)),
+        this.database
+          .select({ courseId: schema.enrollments.courseId })
+          .from(schema.enrollments)
+          .where(eq(schema.enrollments.studentId, studentId)),
+      ]);
+
+    const categoryIds = [
+      ...new Set(
+        [...prefCategories, ...enrolledCategories]
+          .map((c) => c.categoryId)
+          .filter((id): id is number => id !== null),
+      ),
+    ];
+    const enrolledCourseIds = myEnrollments.map((e) => e.courseId);
+
+    const columns = {
+      id: true,
+      slug: true,
+      title: true,
+      description: true,
+      isFree: true,
+      level: true,
+      type: true,
+      price: true,
+      isFeatured: true,
+      thumbnail: true,
+      discountedPrice: true,
+      promotionalVideo: true,
+      createdAt: true,
+    } as const;
+    const relations = {
+      category: {
+        columns: { id: true, slug: true, title: true, description: true },
+      },
+      teacher: { columns: { id: true, name: true } },
+    } as const;
+
+    const baseConditions: SQL[] = [eq(schema.courses.isPublished, true)];
+    if (enrolledCourseIds.length > 0)
+      baseConditions.push(notInArray(schema.courses.id, enrolledCourseIds));
+
+    if (categoryIds.length > 0) {
+      const courses = await this.database.query.courses.findMany({
+        where: and(
+          ...baseConditions,
+          inArray(schema.courses.categoryId, categoryIds),
+        ),
+        limit,
+        orderBy: desc(schema.courses.createdAt),
+        columns,
+        with: relations,
+      });
+      if (courses.length > 0) return courses;
+    }
+
+    return this.database.query.courses.findMany({
+      where: and(...baseConditions),
+      limit,
+      orderBy: [
+        desc(schema.courses.isFeatured),
+        desc(schema.courses.createdAt),
+      ],
+      columns,
+      with: relations,
+    });
+  }
+
+  async findAllForInstructor(session: UserSession, params: CoursesQueryParams) {
+    const {
+      search,
+      isPublished,
+      status,
+      page = 1,
+      limit = 10,
+      categoryId,
+      isFeatured,
+      level,
+      type,
+      sortBy = 'newest',
+    } = params;
+
+    const offset = (page - 1) * limit;
+
+    const instructorId =
+      await this.instructorContext.resolveInstructorId(session);
+
+    const conditions: SQL[] = [
+      eq(schema.courses.teacherId, instructorId),
+      ...this.buildCourseFilterConditions({
+        categoryId,
+        isFeatured,
+        level,
+        type,
+        isPublished,
+        status,
+        search,
+      }),
+    ];
+
+    const orderBy = this.resolveOrderBy(sortBy);
+
+    const courses = await this.database.query.courses.findMany({
+      where: and(...conditions),
+      limit: limit + 1,
+      offset,
+      orderBy,
+      columns: {
+        id: true,
+        slug: true,
+        title: true,
+        description: true,
+        isFree: true,
+        level: true,
+        type: true,
+        price: true,
+        isFeatured: true,
+        thumbnail: true,
+        discountedPrice: true,
+        promotionalVideo: true,
+        createdAt: true,
+        isPublished: true,
+        status: true,
+        splitPercentage: true,
+        teacherId: true,
+      },
+      with: {
+        category: {
+          columns: {
+            id: true,
+            slug: true,
+            title: true,
+            description: true,
+          },
+        },
+        teacher: { columns: { id: true, name: true, email: true } },
+      },
+    });
+
+    const instructorCourseIds = courses.map((c) => c.id);
+    let instructorCountMap = new Map<number, number>();
+    if (instructorCourseIds.length > 0) {
+      const sectionCounts = await this.database
+        .select({
+          courseId: schema.sections.courseId,
+          count: count(schema.sections.id),
+        })
+        .from(schema.sections)
+        .where(inArray(schema.sections.courseId, instructorCourseIds))
+        .groupBy(schema.sections.courseId);
+      instructorCountMap = new Map(
+        sectionCounts.map((c) => [c.courseId, c.count]),
+      );
+    }
+
+    return paginate(
+      courses.map((c) => ({
+        ...c,
+        sectionsCount: instructorCountMap.get(c.id) ?? 0,
+      })),
+      limit,
+      page,
+    );
+  }
+
+  async findAllForAdmin(params: CoursesQueryParams) {
+    const {
+      search,
+      isPublished,
+      status,
+      page = 1,
+      limit = 10,
+      categoryId,
+      isFeatured,
+      level,
+      type,
+      sortBy = 'newest',
+    } = params;
+
+    const offset = (page - 1) * limit;
+
+    const conditions = this.buildCourseFilterConditions({
+      categoryId,
+      isFeatured,
+      level,
+      type,
+      isPublished,
+      status,
+      search,
+    });
+
+    const orderBy = this.resolveOrderBy(sortBy);
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const courses = await this.database.query.courses.findMany({
+      where,
+      limit: limit + 1,
+      offset,
+      orderBy,
+      columns: {
+        id: true,
+        slug: true,
+        title: true,
+        description: true,
+        isFree: true,
+        level: true,
+        type: true,
+        price: true,
+        isFeatured: true,
+        thumbnail: true,
+        discountedPrice: true,
+        promotionalVideo: true,
+        createdAt: true,
+        isPublished: true,
+        status: true,
+        splitPercentage: true,
+        teacherId: true,
+        categoryId: true,
+        updatedAt: true,
+      },
+      with: {
+        category: {
+          columns: {
+            id: true,
+            slug: true,
+            title: true,
+            description: true,
+          },
+        },
+        teacher: { columns: { id: true, name: true, email: true } },
+      },
+    });
+
+    const adminCourseIds = courses.map((c) => c.id);
+    let adminCountMap = new Map<number, number>();
+    if (adminCourseIds.length > 0) {
+      const sectionCounts = await this.database
+        .select({
+          courseId: schema.sections.courseId,
+          count: count(schema.sections.id),
+        })
+        .from(schema.sections)
+        .where(inArray(schema.sections.courseId, adminCourseIds))
+        .groupBy(schema.sections.courseId);
+      adminCountMap = new Map(sectionCounts.map((c) => [c.courseId, c.count]));
+    }
+
+    return paginate(
+      courses.map((c) => ({
+        ...c,
+        sectionsCount: adminCountMap.get(c.id) ?? 0,
+      })),
+      limit,
+      page,
+    );
+  }
+
+  async findOne(id: number) {
+    const course = await this.database.query.courses.findFirst({
+      where: and(
+        eq(schema.courses.id, id),
+        eq(schema.courses.isPublished, true),
+      ),
+      columns: {
+        id: true,
+        slug: true,
+        title: true,
+        description: true,
+        isFree: true,
+        level: true,
+        type: true,
+        price: true,
+        isFeatured: true,
+        thumbnail: true,
+        discountedPrice: true,
+        promotionalVideo: true,
+        createdAt: true,
+      },
+      with: {
+        category: {
+          columns: {
+            id: true,
+            slug: true,
+            title: true,
+            description: true,
+          },
+        },
+        teacher: { columns: { id: true, name: true } },
+        sections: {
+          where: eq(schema.sections.isPublished, true),
+          columns: { id: true, slug: true, title: true },
+        },
+      },
+    });
+
+    if (!course) throw new NotFoundException();
+    return course;
+  }
+
+  async findOneForInstructor(id: number, session: UserSession) {
+    const instructorId =
+      await this.instructorContext.resolveInstructorId(session);
+    const course = await this.database.query.courses.findFirst({
+      where: and(
+        eq(schema.courses.id, id),
+        eq(schema.courses.teacherId, instructorId),
+      ),
+      columns: {
+        id: true,
+        slug: true,
+        title: true,
+        description: true,
+        isFree: true,
+        level: true,
+        type: true,
+        price: true,
+        isFeatured: true,
+        thumbnail: true,
+        discountedPrice: true,
+        promotionalVideo: true,
+        createdAt: true,
+        isPublished: true,
+        status: true,
+        splitPercentage: true,
+        teacherId: true,
+      },
+      with: {
+        category: {
+          columns: {
+            id: true,
+            slug: true,
+            title: true,
+            description: true,
+          },
+        },
+        teacher: { columns: { id: true, name: true, email: true } },
+      },
+    });
+
+    if (!course) throw new NotFoundException();
+    return course;
+  }
+
+  async findOneForAdmin(id: number) {
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, id),
+      columns: {
+        id: true,
+        slug: true,
+        title: true,
+        description: true,
+        isFree: true,
+        level: true,
+        type: true,
+        price: true,
+        isFeatured: true,
+        thumbnail: true,
+        discountedPrice: true,
+        promotionalVideo: true,
+        createdAt: true,
+        isPublished: true,
+        status: true,
+        splitPercentage: true,
+        teacherId: true,
+        categoryId: true,
+        updatedAt: true,
+      },
+      with: {
+        category: {
+          columns: {
+            id: true,
+            slug: true,
+            title: true,
+            description: true,
+          },
+        },
+        teacher: { columns: { id: true, name: true, email: true } },
+        sections: {
+          columns: {
+            id: true,
+            slug: true,
+            title: true,
+            isPublished: true,
+            order: true,
+            isFree: true,
+            description: true,
+          },
+        },
+      },
+    });
+
+    if (!course) throw new NotFoundException();
+    return course;
+  }
+
+  async update(
+    id: number,
+    updateCourseDto: UpdateCourseDto,
+    session: UserSession,
+  ) {
+    const { title, price, discountedPrice, isPublished, ...rest } =
+      updateCourseDto;
+
+    const existingCourse = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, id),
+      columns: { isPublished: true, teacherId: true },
+    });
+
+    if (!existingCourse) throw new NotFoundException();
+
+    const isAdmin = this.authorizationService.isAdmin(session);
+    const instructorId = isAdmin
+      ? null
+      : await this.instructorContext.tryResolveInstructorId(session);
+
+    if (!isAdmin && existingCourse.teacherId !== instructorId) {
+      throw new NotFoundException();
+    }
+
+    if (isPublished !== undefined && !isAdmin) {
+      throw new ForbiddenException(
+        'Only an admin can publish or unpublish a course',
+      );
+    }
+
+    let newSlug: string | undefined;
+    if (title) {
+      newSlug = slugify(title, { lower: true });
+      const slugConflict = await this.database.query.courses.findFirst({
+        where: and(
+          eq(schema.courses.slug, newSlug),
+          sql`${schema.courses.id} != ${id}`,
+        ),
+        columns: { id: true },
+      });
+      if (slugConflict) {
+        throw new ConflictException('Course with this title already exists');
+      }
+    }
+
+    const shouldNotify = isPublished === true && !existingCourse.isPublished;
+    const shouldNotifyUnpublish =
+      isPublished === false && existingCourse.isPublished;
+
+    const payload: Partial<typeof schema.courses.$inferInsert> = {
+      ...rest,
+      ...(title && { title, slug: newSlug }),
+      ...(price !== undefined && { price: price?.toString() }),
+      ...(discountedPrice !== undefined && {
+        discountedPrice: discountedPrice?.toString(),
+      }),
+      isPublished,
+    };
+
+    const [updatedCourse] = await this.database
+      .update(schema.courses)
+      .set(payload)
+      .where(eq(schema.courses.id, id))
+      .returning();
+
+    if (!updatedCourse) throw new NotFoundException();
+
+    if (shouldNotify || shouldNotifyUnpublish) {
+      const enrollments = await this.database
+        .selectDistinct({ studentId: schema.enrollments.studentId })
+        .from(schema.enrollments)
+        .where(eq(schema.enrollments.courseId, id));
+
+      this.eventEmitter.emit(
+        shouldNotify ? 'course.published' : 'course.unpublished',
+        {
+          courseId: id,
+          teacherId: updatedCourse.teacherId,
+          title: updatedCourse.title,
+          studentIds: enrollments.map((e) => e.studentId),
+        },
+      );
+    }
+
+    return { id: id, message: 'Course updated' };
+  }
+
+  async remove(id: number, session: UserSession) {
+    const existingCourse = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, id),
+      columns: { teacherId: true },
+    });
+
+    if (!existingCourse) throw new NotFoundException();
+
+    const isAdmin = this.authorizationService.isAdmin(session);
+    const instructorId = isAdmin
+      ? null
+      : await this.instructorContext.tryResolveInstructorId(session);
+
+    if (!isAdmin && existingCourse.teacherId !== instructorId) {
+      throw new NotFoundException();
+    }
+
+    const [deletedCourse] = await this.database
+      .delete(schema.courses)
+      .where(eq(schema.courses.id, id))
+      .returning();
+
+    if (!deletedCourse) throw new NotFoundException();
+
+    return { success: true };
+  }
+
+  private resolveOrderBy(sortBy: CoursesQueryParams['sortBy']) {
+    switch (sortBy) {
+      case 'popular':
+        return desc(schema.courses.id);
+      case 'trending':
+        return desc(schema.courses.id);
+      case 'newest':
+      default:
+        return desc(schema.courses.createdAt);
+    }
+  }
+}

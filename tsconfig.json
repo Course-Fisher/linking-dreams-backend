@@ -13,6 +13,8 @@
     "target": "ES2023",
     "sourceMap": true,
     "outDir": "./dist",
+    "rootDir": ".",
+    "baseUrl": ".",
     "incremental": true,
     "skipLibCheck": true,
     "strictNullChecks": true,
@@ -20,7 +22,18 @@
     "noImplicitAny": false,
     "strictBindCallApply": false,
     "noFallthroughCasesInSwitch": false,
-
-    "strictPropertyInitialization": false
+    "strictPropertyInitialization": false,
+    "paths": {
+      "@db/*": ["src/common/database/*"],
+      "@shared/*": ["src/common/shared/*"],
+      "@cloudinary/*": ["src/common/cloudinary/*"],
+      "@email/*": ["src/common/email/*"],
+      "@decorators/*": ["src/common/decorators/*"],
+      "@dto/*": ["src/common/dto/*"],
+      "@filters/*": ["src/common/filters/*"],
+      "@utils/*": ["src/common/utils/*"],
+      "@config/*": ["src/config/*"],
+      "@modules/*": ["src/modules/*"]
+    }
   }
 }
