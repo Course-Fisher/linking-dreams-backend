@@ -1,5 +1,9 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
-import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  OptionalAuth,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { AnnouncementsService } from './announcements/announcements.service';
@@ -10,6 +14,7 @@ import { CoursesService } from './courses.service';
 import { CoursesQueryDto } from './dto/courses-query.dto';
 import { ResourcesQueryDto } from './resources/dto/resources-query.dto';
 
+@OptionalAuth()
 @Controller('courses')
 export class CoursesController {
   constructor(
@@ -38,7 +43,7 @@ export class CoursesController {
   }
 
   @Get('recommended')
-  async findRecommended(@Session() session: UserSession) {
+  async findRecommended(@Session() session: UserSession | null) {
     return this.coursesService.findRecommended(session);
   }
 

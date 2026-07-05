@@ -1,8 +1,10 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { OptionalAuth } from '@thallesp/nestjs-better-auth';
 
 import { BannersService } from './banners.service';
 import { BannersQueryDto } from './dto/banners-query.dto';
 
+@OptionalAuth()
 @Controller('banners')
 export class BannersController {
   constructor(private readonly bannersService: BannersService) {}

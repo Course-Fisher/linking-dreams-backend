@@ -264,28 +264,31 @@ export class CoursesService {
     return paginate(ordered, limit, page);
   }
 
-  async findRecommended(session: UserSession, limit = 10) {
-    const studentId = session.user.id;
+  async findRecommended(session: UserSession | null, limit = 10) {
+    const studentId = session?.user?.id;
 
-    const [prefCategories, enrolledCategories, myEnrollments] =
-      await Promise.all([
-        this.database
-          .select({ categoryId: schema.studentCategoryPreferences.categoryId })
-          .from(schema.studentCategoryPreferences)
-          .where(eq(schema.studentCategoryPreferences.studentId, studentId)),
-        this.database
-          .selectDistinct({ categoryId: schema.courses.categoryId })
-          .from(schema.enrollments)
-          .innerJoin(
-            schema.courses,
-            eq(schema.enrollments.courseId, schema.courses.id),
-          )
-          .where(eq(schema.enrollments.studentId, studentId)),
-        this.database
-          .select({ courseId: schema.enrollments.courseId })
-          .from(schema.enrollments)
-          .where(eq(schema.enrollments.studentId, studentId)),
-      ]);
+    const [prefCategories, enrolledCategories, myEnrollments] = studentId
+      ? await Promise.all([
+          this.database
+            .select({
+              categoryId: schema.studentCategoryPreferences.categoryId,
+            })
+            .from(schema.studentCategoryPreferences)
+            .where(eq(schema.studentCategoryPreferences.studentId, studentId)),
+          this.database
+            .selectDistinct({ categoryId: schema.courses.categoryId })
+            .from(schema.enrollments)
+            .innerJoin(
+              schema.courses,
+              eq(schema.enrollments.courseId, schema.courses.id),
+            )
+            .where(eq(schema.enrollments.studentId, studentId)),
+          this.database
+            .select({ courseId: schema.enrollments.courseId })
+            .from(schema.enrollments)
+            .where(eq(schema.enrollments.studentId, studentId)),
+        ])
+      : [[], [], []];
 
     const categoryIds = [
       ...new Set(

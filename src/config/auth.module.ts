@@ -51,6 +51,7 @@ function buildSocialProviders(config: ConfigService) {
         const passkeyRpId = new URL(adminOrigins[0]).hostname;
 
         return {
+          disableTrustedOriginsCors: true,
           auth: betterAuth({
             database: drizzleAdapter(database, {
               provider: 'pg',

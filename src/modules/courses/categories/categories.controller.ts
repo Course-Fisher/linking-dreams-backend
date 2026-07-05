@@ -9,13 +9,14 @@ import {
   ParseIntPipe,
   Query,
 } from '@nestjs/common';
-import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
+import { MemberHasPermission, OptionalAuth } from '@thallesp/nestjs-better-auth';
 
 import { CoursesQueryDto } from '../dto/courses-query.dto';
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
+@OptionalAuth()
 @Controller('categories')
 export class CategoriesController {
   constructor(private readonly categoriesService: CategoriesService) {}
