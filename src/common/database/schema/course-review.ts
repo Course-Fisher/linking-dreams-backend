@@ -9,7 +9,7 @@ import {
   timestamp,
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { courses } from './course';
+import { courses } from './courses';
 
 export const reviewAuthorRoleEnum = pgEnum('course_review_author_role', [
   'admin',

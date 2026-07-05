@@ -9,7 +9,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { enrollments } from './course';
+import { enrollments } from './commerce';
 
 export const settlements = pgTable(
   'settlements',

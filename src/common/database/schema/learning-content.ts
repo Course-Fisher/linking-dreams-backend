@@ -11,7 +11,7 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { courses, courseResources } from './course';
+import { courses, courseResources } from './courses';
 
 export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'resource',

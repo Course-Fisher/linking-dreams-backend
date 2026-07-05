@@ -12,12 +12,11 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
+import { courses, sections } from './courses';
 import {
-  courses,
   enrollmentStatusEnum,
-  sections,
   transactions,
-} from './course';
+} from './commerce';
 
 export const couponTypeEnum = pgEnum('coupon_type', ['percentage', 'fixed']);
 

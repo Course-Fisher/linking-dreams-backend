@@ -11,7 +11,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { user } from './auth';
-import { courses } from './course';
+import { courses } from './courses';
 
 export const attendanceStatusEnum = pgEnum('attendance_status', [
   'present',

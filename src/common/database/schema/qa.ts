@@ -10,7 +10,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { user } from './auth';
-import { courses, lessons } from './course';
+import { courses, lessons } from './courses';
 
 export const courseQuestions = pgTable(
   'course_questions',

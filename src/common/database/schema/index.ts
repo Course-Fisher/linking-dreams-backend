@@ -1,5 +1,8 @@
 import * as auth from './auth';
-import * as course from './course';
+import * as courses from './courses';
+import * as commerce from './commerce';
+import * as learning from './learning';
+import * as platform from './platform';
 import * as courseReview from './course-review';
 import * as instructorProfile from './instructor-profile';
 import * as banner from './banner';
@@ -15,7 +18,10 @@ import * as notificationPreference from './notification-preference';
 import * as learningContent from './learning-content';
 
 export * from './auth';
-export * from './course';
+export * from './courses';
+export * from './commerce';
+export * from './learning';
+export * from './platform';
 export * from './course-review';
 export * from './instructor-profile';
 export * from './banner';
@@ -32,7 +38,10 @@ export * from './learning-content';
 
 export const schema = {
   ...auth,
-  ...course,
+  ...courses,
+  ...commerce,
+  ...learning,
+  ...platform,
   ...courseReview,
   ...instructorProfile,
   ...banner,
