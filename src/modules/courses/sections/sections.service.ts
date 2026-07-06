@@ -13,6 +13,10 @@ import { DATABASE_CONNECTION } from '../../../common/database/database-connectio
 import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
 import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import {
+  ACCESS_STATUSES,
+  StudentCourseAccessService,
+} from '../../../common/shared/student-course-access.service';
 import { CreateSectionDto } from './dto/create-section.dto';
 import { UpdateSectionDto } from './dto/update-section.dto';
 
@@ -22,12 +26,35 @@ interface SectionsQueryParams {
   limit?: number;
 }
 
+const SECTION_PUBLIC_COLUMNS = {
+  id: true,
+  slug: true,
+  title: true,
+  description: true,
+  order: true,
+  isFree: true,
+} as const;
+
+const LESSON_PREVIEW_COLUMNS = {
+  id: true,
+  slug: true,
+  title: true,
+  description: true,
+  type: true,
+  videoUrl: true,
+  videoDuration: true,
+  content: true,
+  order: true,
+  isFreePreview: true,
+} as const;
+
 @Injectable()
 export class SectionsService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnershipService: CourseOwnershipService,
+    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   async create(
@@ -119,6 +146,67 @@ export class SectionsService {
       limit,
       page,
     );
+  }
+
+  async findAllByCourseForUser(courseId: number, session: UserSession | null) {
+    const sections = await this.database.query.sections.findMany({
+      where: and(
+        eq(schema.sections.courseId, courseId),
+        eq(schema.sections.isPublished, true),
+      ),
+      orderBy: asc(schema.sections.order),
+      columns: SECTION_PUBLIC_COLUMNS,
+      with: {
+        lessons: {
+          where: eq(schema.lessons.isPublished, true),
+          orderBy: asc(schema.lessons.order),
+          columns: LESSON_PREVIEW_COLUMNS,
+        },
+      },
+    });
+
+    if (sections.length === 0) return [];
+
+    const userId = session?.user?.id;
+    let fullAccess = false;
+    let unlockedSectionIds = new Set<number>();
+    if (userId) {
+      fullAccess = await this.studentAccess.hasFullCourseAccess(
+        courseId,
+        userId,
+      );
+      if (!fullAccess) {
+        const sectionEnrollments = await this.database
+          .select({ sectionId: schema.sectionEnrollments.sectionId })
+          .from(schema.sectionEnrollments)
+          .where(
+            and(
+              eq(schema.sectionEnrollments.studentId, userId),
+              inArray(
+                schema.sectionEnrollments.sectionId,
+                sections.map((s) => s.id),
+              ),
+              inArray(schema.sectionEnrollments.status, [...ACCESS_STATUSES]),
+            ),
+          );
+        unlockedSectionIds = new Set(
+          sectionEnrollments.map((e) => e.sectionId),
+        );
+      }
+    }
+
+    return sections.map((section) => {
+      const unlocked =
+        section.isFree || fullAccess || unlockedSectionIds.has(section.id);
+      return {
+        ...section,
+        lessons: section.lessons.map((lesson) =>
+          unlocked || lesson.isFreePreview
+            ? lesson
+            : { ...lesson, videoUrl: null, content: null },
+        ),
+      };
+    });
   }
 
   async findOne(sectionId: number, courseId: number) {

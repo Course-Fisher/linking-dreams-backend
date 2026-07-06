@@ -7,14 +7,12 @@ import {
   ParseIntPipe,
   Patch,
   Post,
-  Query,
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { ReviewsService } from './reviews.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
-import { ReviewsQueryDto } from './dto/reviews-query.dto';
 
 @Controller('courses/:courseId/reviews')
 export class ReviewsController {
@@ -27,20 +25,6 @@ export class ReviewsController {
     @Session() session: UserSession,
   ) {
     return this.reviewsService.create(courseId, createReviewDto, session);
-  }
-
-  @Get()
-  findAll(
-    @Param('courseId', ParseIntPipe) courseId: number,
-    @Query() query: ReviewsQueryDto,
-  ) {
-    return this.reviewsService.findAllByCourse(courseId, {
-      studentId: String(query.studentId),
-      rating: query.rating,
-      isPublished: query.isPublished,
-      page: query.page ?? 1,
-      limit: query.limit,
-    });
   }
 
   @Get(':id')

@@ -112,7 +112,7 @@ export class CategoriesService {
 
   async findOne(id: number) {
     const [category] = await this.database
-      .select()
+      .select(this.categoryColumns)
       .from(schema.categories)
       .where(eq(schema.categories.id, id))
       .limit(1);

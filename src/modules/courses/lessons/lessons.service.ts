@@ -24,6 +24,19 @@ interface LessonsQueryParams {
   publishedOnly?: boolean;
 }
 
+const LESSON_PUBLIC_COLUMNS = {
+  id: true,
+  slug: true,
+  title: true,
+  description: true,
+  type: true,
+  videoUrl: true,
+  videoDuration: true,
+  content: true,
+  order: true,
+  isFreePreview: true,
+} as const;
+
 @Injectable()
 export class LessonsService {
   constructor(
@@ -145,11 +158,21 @@ export class LessonsService {
 
     return {
       ...result,
-      data: result.data.map((lesson) =>
-        sectionUnlocked || lesson.isFreePreview
-          ? lesson
-          : { ...lesson, videoUrl: null, content: null },
-      ),
+      data: result.data.map((lesson) => {
+        const open = sectionUnlocked || lesson.isFreePreview;
+        return {
+          id: lesson.id,
+          slug: lesson.slug,
+          title: lesson.title,
+          description: lesson.description,
+          type: lesson.type,
+          videoDuration: lesson.videoDuration,
+          order: lesson.order,
+          isFreePreview: lesson.isFreePreview,
+          videoUrl: open ? lesson.videoUrl : null,
+          content: open ? lesson.content : null,
+        };
+      }),
     };
   }
 
@@ -160,6 +183,7 @@ export class LessonsService {
         eq(schema.lessons.sectionId, sectionId),
         eq(schema.lessons.isPublished, true),
       ),
+      columns: LESSON_PUBLIC_COLUMNS,
       with: {
         section: { columns: { isFree: true, courseId: true } },
       },

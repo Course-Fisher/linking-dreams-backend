@@ -8,6 +8,7 @@ import {
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import {
   and,
+  asc,
   count,
   desc,
   eq,
@@ -23,9 +24,9 @@ import slugify from 'slugify';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DATABASE_CONNECTION } from '../../common/database/database-connection';
 import { schema } from '../../common/database/schema';
-import { paginate } from '../../common/utils/pagination.util';
 import { AuthorizationService } from '../../common/shared/authorization.service';
 import { InstructorContextService } from '../../common/shared/instructor-context.service';
+import { paginate } from '../../common/utils/pagination.util';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 
@@ -46,6 +47,46 @@ interface CoursesQueryParams {
 }
 
 const ACTIVE_ENROLLMENT_STATUSES = ['active', 'completed'] as const;
+
+const PUBLIC_COURSE_CARD_COLUMNS = {
+  id: true,
+  slug: true,
+  title: true,
+  description: true,
+  isFree: true,
+  level: true,
+  type: true,
+  price: true,
+  isFeatured: true,
+  thumbnail: true,
+  discountedPrice: true,
+  promotionalVideo: true,
+  createdAt: true,
+} as const;
+
+const PUBLIC_COURSE_CARD_RELATIONS = {
+  category: {
+    columns: { id: true, slug: true, title: true, description: true },
+  },
+  teacher: { columns: { id: true, name: true, image: true } },
+} as const;
+
+const STAFF_COURSE_COLUMNS = {
+  ...PUBLIC_COURSE_CARD_COLUMNS,
+  isPublished: true,
+  status: true,
+  splitPercentage: true,
+  teacherId: true,
+  categoryId: true,
+  updatedAt: true,
+} as const;
+
+const STAFF_COURSE_RELATIONS = {
+  category: {
+    columns: { id: true, slug: true, title: true, description: true },
+  },
+  teacher: { columns: { id: true, name: true, email: true } },
+} as const;
 
 @Injectable()
 export class CoursesService {
@@ -208,32 +249,8 @@ export class CoursesService {
 
     const courses = await this.database.query.courses.findMany({
       where: inArray(schema.courses.id, orderedIds),
-      columns: {
-        id: true,
-        slug: true,
-        title: true,
-        description: true,
-        isFree: true,
-        level: true,
-        type: true,
-        price: true,
-        isFeatured: true,
-        thumbnail: true,
-        discountedPrice: true,
-        promotionalVideo: true,
-        createdAt: true,
-      },
-      with: {
-        category: {
-          columns: {
-            id: true,
-            slug: true,
-            title: true,
-            description: true,
-          },
-        },
-        teacher: { columns: { id: true, name: true } },
-      },
+      columns: PUBLIC_COURSE_CARD_COLUMNS,
+      with: PUBLIC_COURSE_CARD_RELATIONS,
     });
     const courseById = new Map(courses.map((c) => [c.id, c]));
 
@@ -299,28 +316,6 @@ export class CoursesService {
     ];
     const enrolledCourseIds = myEnrollments.map((e) => e.courseId);
 
-    const columns = {
-      id: true,
-      slug: true,
-      title: true,
-      description: true,
-      isFree: true,
-      level: true,
-      type: true,
-      price: true,
-      isFeatured: true,
-      thumbnail: true,
-      discountedPrice: true,
-      promotionalVideo: true,
-      createdAt: true,
-    } as const;
-    const relations = {
-      category: {
-        columns: { id: true, slug: true, title: true, description: true },
-      },
-      teacher: { columns: { id: true, name: true } },
-    } as const;
-
     const baseConditions: SQL[] = [eq(schema.courses.isPublished, true)];
     if (enrolledCourseIds.length > 0)
       baseConditions.push(notInArray(schema.courses.id, enrolledCourseIds));
@@ -333,21 +328,60 @@ export class CoursesService {
         ),
         limit,
         orderBy: desc(schema.courses.createdAt),
-        columns,
-        with: relations,
+        columns: PUBLIC_COURSE_CARD_COLUMNS,
+        with: PUBLIC_COURSE_CARD_RELATIONS,
       });
-      if (courses.length > 0) return courses;
+      if (courses.length > 0) return this.enrichCourseCards(courses);
     }
 
-    return this.database.query.courses.findMany({
+    const fallback = await this.database.query.courses.findMany({
       where: and(...baseConditions),
       limit,
       orderBy: [
         desc(schema.courses.isFeatured),
         desc(schema.courses.createdAt),
       ],
-      columns,
-      with: relations,
+      columns: PUBLIC_COURSE_CARD_COLUMNS,
+      with: PUBLIC_COURSE_CARD_RELATIONS,
+    });
+    return this.enrichCourseCards(fallback);
+  }
+
+  private async enrichCourseCards<T extends { id: number }>(courses: T[]) {
+    if (courses.length === 0) return [];
+    const ids = courses.map((c) => c.id);
+
+    const [sectionCounts, ratings] = await Promise.all([
+      this.database
+        .select({
+          courseId: schema.sections.courseId,
+          count: count(schema.sections.id),
+        })
+        .from(schema.sections)
+        .where(inArray(schema.sections.courseId, ids))
+        .groupBy(schema.sections.courseId),
+      this.database
+        .select({
+          courseId: schema.reviews.courseId,
+          avgRating: sql<string>`AVG(${schema.reviews.rating})`.as(
+            'avg_rating',
+          ),
+        })
+        .from(schema.reviews)
+        .where(inArray(schema.reviews.courseId, ids))
+        .groupBy(schema.reviews.courseId),
+    ]);
+
+    const sectionMap = new Map(sectionCounts.map((s) => [s.courseId, s.count]));
+    const ratingMap = new Map(ratings.map((r) => [r.courseId, r.avgRating]));
+
+    return courses.map((c) => {
+      const rating = ratingMap.get(c.id);
+      return {
+        ...c,
+        sectionsCount: sectionMap.get(c.id) ?? 0,
+        avgRating: rating ? Number(rating) : null,
+      };
     });
   }
 
@@ -390,36 +424,8 @@ export class CoursesService {
       limit: limit + 1,
       offset,
       orderBy,
-      columns: {
-        id: true,
-        slug: true,
-        title: true,
-        description: true,
-        isFree: true,
-        level: true,
-        type: true,
-        price: true,
-        isFeatured: true,
-        thumbnail: true,
-        discountedPrice: true,
-        promotionalVideo: true,
-        createdAt: true,
-        isPublished: true,
-        status: true,
-        splitPercentage: true,
-        teacherId: true,
-      },
-      with: {
-        category: {
-          columns: {
-            id: true,
-            slug: true,
-            title: true,
-            description: true,
-          },
-        },
-        teacher: { columns: { id: true, name: true, email: true } },
-      },
+      columns: STAFF_COURSE_COLUMNS,
+      with: STAFF_COURSE_RELATIONS,
     });
 
     const instructorCourseIds = courses.map((c) => c.id);
@@ -482,38 +488,8 @@ export class CoursesService {
       limit: limit + 1,
       offset,
       orderBy,
-      columns: {
-        id: true,
-        slug: true,
-        title: true,
-        description: true,
-        isFree: true,
-        level: true,
-        type: true,
-        price: true,
-        isFeatured: true,
-        thumbnail: true,
-        discountedPrice: true,
-        promotionalVideo: true,
-        createdAt: true,
-        isPublished: true,
-        status: true,
-        splitPercentage: true,
-        teacherId: true,
-        categoryId: true,
-        updatedAt: true,
-      },
-      with: {
-        category: {
-          columns: {
-            id: true,
-            slug: true,
-            title: true,
-            description: true,
-          },
-        },
-        teacher: { columns: { id: true, name: true, email: true } },
-      },
+      columns: STAFF_COURSE_COLUMNS,
+      with: STAFF_COURSE_RELATIONS,
     });
 
     const adminCourseIds = courses.map((c) => c.id);
@@ -546,40 +522,50 @@ export class CoursesService {
         eq(schema.courses.id, id),
         eq(schema.courses.isPublished, true),
       ),
-      columns: {
-        id: true,
-        slug: true,
-        title: true,
-        description: true,
-        isFree: true,
-        level: true,
-        type: true,
-        price: true,
-        isFeatured: true,
-        thumbnail: true,
-        discountedPrice: true,
-        promotionalVideo: true,
-        createdAt: true,
-      },
+      columns: PUBLIC_COURSE_CARD_COLUMNS,
       with: {
-        category: {
-          columns: {
-            id: true,
-            slug: true,
-            title: true,
-            description: true,
-          },
-        },
-        teacher: { columns: { id: true, name: true } },
+        ...PUBLIC_COURSE_CARD_RELATIONS,
         sections: {
           where: eq(schema.sections.isPublished, true),
-          columns: { id: true, slug: true, title: true },
+          orderBy: asc(schema.sections.order),
+          columns: {
+            id: true,
+            title: true,
+            description: true,
+            order: true,
+            isFree: true,
+          },
+          with: {
+            lessons: {
+              where: eq(schema.lessons.isPublished, true),
+              orderBy: asc(schema.lessons.order),
+              columns: {
+                id: true,
+                title: true,
+                description: true,
+                order: true,
+                isFreePreview: true,
+              },
+            },
+          },
         },
       },
     });
 
     if (!course) throw new NotFoundException();
-    return course;
+
+    const [ratingRow] = await this.database
+      .select({
+        avgRating: sql<string>`AVG(${schema.reviews.rating})`,
+      })
+      .from(schema.reviews)
+      .where(eq(schema.reviews.courseId, id));
+
+    return {
+      ...course,
+      sectionsCount: course.sections.length,
+      avgRating: ratingRow?.avgRating ? Number(ratingRow.avgRating) : null,
+    };
   }
 
   async findOneForInstructor(id: number, session: UserSession) {
@@ -590,36 +576,8 @@ export class CoursesService {
         eq(schema.courses.id, id),
         eq(schema.courses.teacherId, instructorId),
       ),
-      columns: {
-        id: true,
-        slug: true,
-        title: true,
-        description: true,
-        isFree: true,
-        level: true,
-        type: true,
-        price: true,
-        isFeatured: true,
-        thumbnail: true,
-        discountedPrice: true,
-        promotionalVideo: true,
-        createdAt: true,
-        isPublished: true,
-        status: true,
-        splitPercentage: true,
-        teacherId: true,
-      },
-      with: {
-        category: {
-          columns: {
-            id: true,
-            slug: true,
-            title: true,
-            description: true,
-          },
-        },
-        teacher: { columns: { id: true, name: true, email: true } },
-      },
+      columns: STAFF_COURSE_COLUMNS,
+      with: STAFF_COURSE_RELATIONS,
     });
 
     if (!course) throw new NotFoundException();
@@ -629,37 +587,9 @@ export class CoursesService {
   async findOneForAdmin(id: number) {
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, id),
-      columns: {
-        id: true,
-        slug: true,
-        title: true,
-        description: true,
-        isFree: true,
-        level: true,
-        type: true,
-        price: true,
-        isFeatured: true,
-        thumbnail: true,
-        discountedPrice: true,
-        promotionalVideo: true,
-        createdAt: true,
-        isPublished: true,
-        status: true,
-        splitPercentage: true,
-        teacherId: true,
-        categoryId: true,
-        updatedAt: true,
-      },
+      columns: STAFF_COURSE_COLUMNS,
       with: {
-        category: {
-          columns: {
-            id: true,
-            slug: true,
-            title: true,
-            description: true,
-          },
-        },
-        teacher: { columns: { id: true, name: true, email: true } },
+        ...STAFF_COURSE_RELATIONS,
         sections: {
           columns: {
             id: true,

@@ -75,8 +75,9 @@ export class QuizzesService {
       with: { questions: { columns: { id: true } } },
     });
 
-    return quizzes.map(({ questions, ...quiz }) => ({
+    return quizzes.map(({ questions, isPublished, ...quiz }) => ({
       ...quiz,
+      ...(canManage ? { isPublished } : {}),
       questionCount: questions.length,
     }));
   }
@@ -104,8 +105,9 @@ export class QuizzesService {
     if (!quiz.isPublished) throw new NotFoundException('Quiz not found');
     await this.requireEnrollment(quiz.courseId, session.user.id);
 
+    const { isPublished: _isPublished, ...quizPublic } = quiz;
     return {
-      ...quiz,
+      ...quizPublic,
       questions: quiz.questions.map((q) => ({
         ...q,
         options: q.options.map(({ isCorrect: _isCorrect, ...opt }) => opt),

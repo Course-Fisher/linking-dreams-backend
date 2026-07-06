@@ -31,8 +31,6 @@ import { EnrollmentsService } from '../../commerce/enrollments/enrollments.servi
 import { CreateResourceDto } from '../../courses/resources/dto/create-resource.dto';
 import { ResourcesQueryDto } from '../../courses/resources/dto/resources-query.dto';
 import { ResourcesService } from '../../courses/resources/resources.service';
-import { ReviewsService } from '../../courses/reviews/reviews.service';
-import { ReviewsQueryDto } from '../../courses/reviews/dto/reviews-query.dto';
 import { SectionsService } from '../../courses/sections/sections.service';
 import { StudentsService } from '../../users/students/students.service';
 import { WishlistsService } from '../../courses/wishlists/wishlists.service';
@@ -44,7 +42,6 @@ export class AdminCoursesController {
     private readonly courseReviewService: CourseReviewService,
     private readonly enrollmentsService: EnrollmentsService,
     private readonly announcementsService: AnnouncementsService,
-    private readonly reviewsService: ReviewsService,
     private readonly sectionsService: SectionsService,
     private readonly studentsService: StudentsService,
     private readonly wishlistsService: WishlistsService,
@@ -253,18 +250,4 @@ export class AdminCoursesController {
     });
   }
 
-  @Get(':id/reviews')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
-  findReviews(
-    @Param('id', ParseIntPipe) id: number,
-    @Query() query: ReviewsQueryDto,
-  ) {
-    return this.reviewsService.findAllByCourse(id, {
-      studentId: String(query.studentId),
-      rating: query.rating,
-      isPublished: query.isPublished,
-      page: query.page ?? 1,
-      limit: query.limit,
-    });
-  }
 }

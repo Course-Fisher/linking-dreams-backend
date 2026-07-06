@@ -10,6 +10,19 @@ import { BannersQueryDto } from './dto/banners-query.dto';
 import { CreateBannerDto } from './dto/create-banner.dto';
 import { UpdateBannerDto } from './dto/update-banner.dto';
 
+const BANNER_PUBLIC_COLUMNS = {
+  id: true,
+  title: true,
+  imageUrl: true,
+  linkUrl: true,
+  category: true,
+} as const;
+
+type PublicBanner = Pick<
+  typeof schema.banners.$inferSelect,
+  'id' | 'title' | 'imageUrl' | 'linkUrl' | 'category'
+>;
+
 @Injectable()
 export class BannersService {
   constructor(
@@ -25,9 +38,7 @@ export class BannersService {
     return banner;
   }
 
-  async findAllForUser(
-    query: BannersQueryDto,
-  ): Promise<Page<typeof schema.banners.$inferSelect>> {
+  async findAllForUser(query: BannersQueryDto): Promise<Page<PublicBanner>> {
     const { limit = 10, page = 1, search, category } = query;
 
     const offset = (page - 1) * limit;
@@ -40,6 +51,7 @@ export class BannersService {
 
     const items = await this.database.query.banners.findMany({
       where,
+      columns: BANNER_PUBLIC_COLUMNS,
       limit: limit + 1,
       offset,
       orderBy: [desc(schema.banners.order), schema.banners.id],
@@ -73,12 +85,13 @@ export class BannersService {
     return paginate(items, limit, page);
   }
 
-  async findOne(id: number) {
+  async findOne(id: number): Promise<PublicBanner> {
     const banner = await this.database.query.banners.findFirst({
       where: and(
         eq(schema.banners.id, id),
         eq(schema.banners.isPublished, true),
       ),
+      columns: BANNER_PUBLIC_COLUMNS,
     });
 
     if (!banner) {
