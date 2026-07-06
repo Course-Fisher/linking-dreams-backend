@@ -28,8 +28,8 @@ export class AdminReviewsController {
     @Param('courseId', ParseIntPipe) courseId: number,
     @Query() query: ReviewsQueryDto,
   ) {
-    return this.reviewsService.findAllByCourse(courseId, {
-      studentId: String(query.studentId),
+    return this.reviewsService.findAllByCourseForStaff(courseId, {
+      studentId: query.studentId ? String(query.studentId) : undefined,
       rating: query.rating,
       isPublished: query.isPublished,
       page: query.page ?? 1,

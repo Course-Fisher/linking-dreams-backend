@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
@@ -93,6 +93,36 @@ export class AnnouncementsService {
 
     const announcements = await this.database.query.announcements.findMany({
       where: whereCondition,
+      orderBy: desc(schema.announcements.createdAt),
+      limit: limit + 1,
+      offset,
+    });
+
+    return paginate(announcements, limit, page);
+  }
+
+  async findAllByCourseForUser(
+    courseId: number,
+    params: AnnouncementsQueryParams,
+  ) {
+    const { page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
+
+    const announcements = await this.database.query.announcements.findMany({
+      where: and(
+        eq(schema.announcements.courseId, courseId),
+        eq(schema.announcements.isPublished, true),
+        sql`(${schema.announcements.expiresAt} IS NULL OR ${schema.announcements.expiresAt} > NOW())`,
+      ),
+      columns: {
+        id: true,
+        title: true,
+        content: true,
+        publishedAt: true,
+        expiresAt: true,
+        createdAt: true,
+      },
       orderBy: desc(schema.announcements.createdAt),
       limit: limit + 1,
       offset,

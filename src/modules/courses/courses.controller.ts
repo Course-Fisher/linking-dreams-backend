@@ -6,7 +6,6 @@ import {
 } from '@thallesp/nestjs-better-auth';
 
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
-import { AnnouncementsService } from './announcements/announcements.service';
 import { ReviewsService } from './reviews/reviews.service';
 import { SectionsService } from './sections/sections.service';
 import { ResourcesService } from './resources/resources.service';
@@ -19,7 +18,6 @@ import { ResourcesQueryDto } from './resources/dto/resources-query.dto';
 export class CoursesController {
   constructor(
     private readonly coursesService: CoursesService,
-    private readonly announcementsService: AnnouncementsService,
     private readonly reviewsService: ReviewsService,
     private readonly sectionsService: SectionsService,
     private readonly resourcesService: ResourcesService,
@@ -52,17 +50,6 @@ export class CoursesController {
     return this.coursesService.findOne(id);
   }
 
-  @Get(':id/announcements')
-  async findAnnouncements(
-    @Param('id', ParseIntPipe) id: number,
-    @Query() query: PaginationQueryDto,
-  ) {
-    return this.announcementsService.findAllByCourse(id, {
-      page: query.page ?? 1,
-      limit: query.limit,
-    });
-  }
-
   @Get(':id/reviews')
   async findReviews(
     @Param('id', ParseIntPipe) id: number,
@@ -77,12 +64,9 @@ export class CoursesController {
   @Get(':id/sections')
   async findSections(
     @Param('id', ParseIntPipe) id: number,
-    @Query() query: PaginationQueryDto,
+    @Session() session: UserSession | null,
   ) {
-    return this.sectionsService.findAllByCourse(id, {
-      page: query.page ?? 1,
-      limit: query.limit,
-    });
+    return this.sectionsService.findAllByCourseForUser(id, session);
   }
 
   @Get(':id/resources')

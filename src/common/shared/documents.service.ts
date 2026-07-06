@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../database/database-connection';
@@ -34,6 +34,15 @@ export class DocumentsService {
       where: and(
         eq(schema.documents.ownerType, ownerType),
         eq(schema.documents.ownerId, ownerId),
+      ),
+    });
+  }
+
+  findByOwners(ownerType: DocumentOwnerType, ownerIds: number[]) {
+    return this.database.query.documents.findMany({
+      where: and(
+        eq(schema.documents.ownerType, ownerType),
+        inArray(schema.documents.ownerId, ownerIds),
       ),
     });
   }

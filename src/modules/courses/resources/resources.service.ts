@@ -23,6 +23,20 @@ interface ResourceScopeFilter {
   type?: string;
 }
 
+const RESOURCE_PUBLIC_COLUMNS = {
+  id: true,
+  courseId: true,
+  sectionId: true,
+  scope: true,
+  type: true,
+  title: true,
+  url: true,
+  description: true,
+  metadata: true,
+  order: true,
+  isFree: true,
+} as const;
+
 @Injectable()
 export class ResourcesService {
   constructor(
@@ -42,7 +56,18 @@ export class ResourcesService {
   }
 
   private async withDocumentsMany<T extends { id: number }>(resources: T[]) {
-    return Promise.all(resources.map((r) => this.withDocuments(r)));
+    if (resources.length === 0) return [];
+    const docs = await this.documentsService.findByOwners(
+      'resource',
+      resources.map((r) => r.id),
+    );
+    const filesByOwner = new Map(
+      docs.map((d) => [d.ownerId, d.files] as const),
+    );
+    return resources.map((r) => ({
+      ...r,
+      files: filesByOwner.get(r.id) ?? [],
+    }));
   }
 
   private scopeConditions(filter: ResourceScopeFilter): SQL[] {
@@ -69,20 +94,25 @@ export class ResourcesService {
 
   async findByCourse(
     courseId: number,
-    session: UserSession,
+    session: UserSession | undefined | null,
     params: { page?: number; limit?: number } & ResourceScopeFilter,
   ) {
     const { page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
 
-    const hasAccess = params.sectionId
-      ? await this.studentAccess.hasSectionAccess(
-          params.sectionId,
-          courseId,
-          session.user.id,
-        )
-      : await this.studentAccess.hasFullCourseAccess(courseId, session.user.id);
+    const hasAccess =
+      !!session &&
+      (params.sectionId
+        ? await this.studentAccess.hasSectionAccess(
+            params.sectionId,
+            courseId,
+            session.user.id,
+          )
+        : await this.studentAccess.hasFullCourseAccess(
+            courseId,
+            session.user.id,
+          ));
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.courseResources.courseId, courseId),
@@ -94,6 +124,7 @@ export class ResourcesService {
 
     const rows = await this.database.query.courseResources.findMany({
       where: and(...conditions),
+      columns: RESOURCE_PUBLIC_COLUMNS,
       orderBy: asc(schema.courseResources.order),
       limit: limit + 1,
       offset,
@@ -288,6 +319,7 @@ export class ResourcesService {
   async findOne(resourceId: number, session: UserSession) {
     const resource = await this.database.query.courseResources.findFirst({
       where: eq(schema.courseResources.id, resourceId),
+      columns: RESOURCE_PUBLIC_COLUMNS,
     });
 
     if (!resource) {

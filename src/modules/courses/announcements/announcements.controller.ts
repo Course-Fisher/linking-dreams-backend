@@ -1,38 +1,67 @@
 import {
   Controller,
+  ForbiddenException,
   Get,
   Param,
   ParseIntPipe,
   Query,
-  UseGuards,
 } from '@nestjs/common';
-import { AuthGuard } from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
+import { AuthorizationService } from '../../../common/shared/authorization.service';
+import { StudentCourseAccessService } from '../../../common/shared/student-course-access.service';
 import { AnnouncementsService } from './announcements.service';
 import { AnnouncementsQueryDto } from './dto/announcements-query.dto';
 
 @Controller('courses/:courseId/announcements')
-@UseGuards(AuthGuard)
 export class AnnouncementsController {
-  constructor(private readonly announcementsService: AnnouncementsService) {}
+  constructor(
+    private readonly announcementsService: AnnouncementsService,
+    private readonly studentAccess: StudentCourseAccessService,
+    private readonly authorizationService: AuthorizationService,
+  ) {}
 
   @Get()
-  findAll(
+  async findAll(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Query() query: AnnouncementsQueryDto,
+    @Session() session: UserSession,
   ) {
-    return this.announcementsService.findAllByCourse(courseId, {
+    const params = {
       type: query.type,
       page: query.page ?? 1,
       limit: query.limit,
-    });
+    };
+
+    if (this.authorizationService.isAdmin(session)) {
+      return this.announcementsService.findAllByCourse(courseId, params);
+    }
+
+    await this.assertEnrolled(courseId, session);
+    return this.announcementsService.findAllByCourseForUser(courseId, params);
   }
 
   @Get(':id')
-  findOne(
+  async findOne(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
   ) {
+    if (!this.authorizationService.isAdmin(session)) {
+      await this.assertEnrolled(courseId, session);
+    }
     return this.announcementsService.findOne(id, courseId);
+  }
+
+  private async assertEnrolled(courseId: number, session: UserSession) {
+    const enrolled = await this.studentAccess.isEnrolled(
+      courseId,
+      session.user.id,
+    );
+    if (!enrolled) {
+      throw new ForbiddenException(
+        'You must be enrolled in this course to view announcements',
+      );
+    }
   }
 }

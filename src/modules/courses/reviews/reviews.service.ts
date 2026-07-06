@@ -28,6 +28,24 @@ interface ReviewsQueryParams {
   limit?: number;
 }
 
+const REVIEW_PUBLIC_COLUMNS = {
+  id: true,
+  rating: true,
+  comment: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+const REVIEW_STAFF_COLUMNS = {
+  id: true,
+  rating: true,
+  comment: true,
+  createdAt: true,
+  updatedAt: true,
+  isPublished: true,
+  studentId: true,
+} as const;
+
 @Injectable()
 export class ReviewsService {
   private readonly logger = new Logger(ReviewsService.name);
@@ -107,7 +125,35 @@ export class ReviewsService {
     return newReview;
   }
 
-  async findAllByCourse(courseId: number, params: ReviewsQueryParams) {
+  async findAllByCourse(
+    courseId: number,
+    params: Pick<ReviewsQueryParams, 'rating' | 'page' | 'limit'>,
+  ) {
+    const { rating, page = 1, limit = 10 } = params;
+
+    const offset = (page - 1) * limit;
+
+    const conditions: (SQL | undefined)[] = [
+      eq(schema.reviews.courseId, courseId),
+      eq(schema.reviews.isPublished, true),
+    ];
+    if (rating) conditions.push(eq(schema.reviews.rating, rating));
+
+    const reviews = await this.database.query.reviews.findMany({
+      columns: REVIEW_PUBLIC_COLUMNS,
+      with: {
+        student: { columns: { id: true, name: true } },
+      },
+      where: and(...conditions),
+      orderBy: desc(schema.reviews.createdAt),
+      limit: limit + 1,
+      offset,
+    });
+
+    return paginate(reviews, limit, page);
+  }
+
+  async findAllByCourseForStaff(courseId: number, params: ReviewsQueryParams) {
     const { studentId, rating, isPublished, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
@@ -119,21 +165,13 @@ export class ReviewsService {
     if (rating) conditions.push(eq(schema.reviews.rating, rating));
     if (isPublished !== undefined)
       conditions.push(eq(schema.reviews.isPublished, isPublished));
-    const whereCondition = and(...conditions);
 
     const reviews = await this.database.query.reviews.findMany({
-      columns: {
-        id: true,
-        rating: true,
-        comment: true,
-        createdAt: true,
-        updatedAt: true,
-        isPublished: true,
-      },
+      columns: REVIEW_STAFF_COLUMNS,
       with: {
         student: { columns: { id: true, name: true, email: true } },
       },
-      where: whereCondition,
+      where: and(...conditions),
       orderBy: desc(schema.reviews.createdAt),
       limit: limit + 1,
       offset,

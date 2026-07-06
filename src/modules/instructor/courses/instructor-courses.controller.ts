@@ -35,8 +35,6 @@ import { CreateResourceDto } from '../../courses/resources/dto/create-resource.d
 import { ResourcesQueryDto } from '../../courses/resources/dto/resources-query.dto';
 import { ResourcesService } from '../../courses/resources/resources.service';
 import { AnnouncementsQueryDto } from '../../courses/announcements/dto/announcements-query.dto';
-import { ReviewsService } from '../../courses/reviews/reviews.service';
-import { ReviewsQueryDto } from '../../courses/reviews/dto/reviews-query.dto';
 import { SectionsService } from '../../courses/sections/sections.service';
 import { StudentsService } from '../../users/students/students.service';
 import { WishlistsService } from '../../courses/wishlists/wishlists.service';
@@ -49,7 +47,6 @@ export class InstructorCoursesController {
     private readonly courseReviewService: CourseReviewService,
     private readonly enrollmentsService: EnrollmentsService,
     private readonly announcementsService: AnnouncementsService,
-    private readonly reviewsService: ReviewsService,
     private readonly sectionsService: SectionsService,
     private readonly studentsService: StudentsService,
     private readonly wishlistsService: WishlistsService,
@@ -283,19 +280,4 @@ export class InstructorCoursesController {
     });
   }
 
-  @Get(':id/reviews')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
-  @RequireCourseOwnership('id')
-  findReviews(
-    @Param('id', ParseIntPipe) id: number,
-    @Query() query: ReviewsQueryDto,
-  ) {
-    return this.reviewsService.findAllByCourse(id, {
-      studentId: String(query.studentId),
-      rating: query.rating,
-      isPublished: query.isPublished,
-      page: query.page ?? 1,
-      limit: query.limit,
-    });
-  }
 }
