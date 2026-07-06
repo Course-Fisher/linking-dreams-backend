@@ -39,8 +39,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       !(exception instanceof APIError)
     ) {
       const stack = exception instanceof Error ? exception.stack : undefined;
+      const cause =
+        exception instanceof Error && exception.cause instanceof Error
+          ? ` | caused by: ${exception.cause.message}`
+          : '';
       this.logger.error(
-        `Unhandled exception: ${this.describe(exception)}`,
+        `Unhandled exception: ${this.describe(exception)}${cause}`,
         stack,
       );
     }

@@ -9,7 +9,10 @@ import {
   ParseIntPipe,
   Query,
 } from '@nestjs/common';
-import { MemberHasPermission, OptionalAuth } from '@thallesp/nestjs-better-auth';
+import {
+  MemberHasPermission,
+  OptionalAuth,
+} from '@thallesp/nestjs-better-auth';
 
 import { CoursesQueryDto } from '../dto/courses-query.dto';
 import { CategoriesService } from './categories.service';
