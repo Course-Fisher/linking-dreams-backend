@@ -554,17 +554,37 @@ export class CoursesService {
 
     if (!course) throw new NotFoundException();
 
-    const [ratingRow] = await this.database
+    const ratingRows = await this.database
       .select({
-        avgRating: sql<string>`AVG(${schema.reviews.rating})`,
+        rating: schema.reviews.rating,
+        count: count(),
       })
       .from(schema.reviews)
-      .where(eq(schema.reviews.courseId, id));
+      .where(eq(schema.reviews.courseId, id))
+      .groupBy(schema.reviews.rating);
+
+    const ratingBreakdown: Record<1 | 2 | 3 | 4 | 5, number> = {
+      1: 0,
+      2: 0,
+      3: 0,
+      4: 0,
+      5: 0,
+    };
+    let reviewsCount = 0;
+    let weightedSum = 0;
+    for (const row of ratingRows) {
+      const star = row.rating as 1 | 2 | 3 | 4 | 5;
+      ratingBreakdown[star] = row.count;
+      reviewsCount += row.count;
+      weightedSum += star * row.count;
+    }
 
     return {
       ...course,
       sectionsCount: course.sections.length,
-      avgRating: ratingRow?.avgRating ? Number(ratingRow.avgRating) : null,
+      avgRating: reviewsCount > 0 ? weightedSum / reviewsCount : null,
+      reviewsCount,
+      ratingBreakdown,
     };
   }
 
