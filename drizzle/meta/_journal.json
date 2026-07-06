@@ -43,6 +43,13 @@
       "when": 1783277016600,
       "tag": "0005_panoramic_trauma",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1783476114047,
+      "tag": "0006_calm_nomad",
+      "breakpoints": true
     }
   ]
 }

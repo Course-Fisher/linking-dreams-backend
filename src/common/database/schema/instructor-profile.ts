@@ -1,11 +1,5 @@
 import { relations } from 'drizzle-orm';
-import {
-  integer,
-  pgTable,
-  text,
-  timestamp,
-  varchar,
-} from 'drizzle-orm/pg-core';
+import { integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { organization } from './organization';
 
@@ -35,36 +29,9 @@ export const instructorProfiles = pgTable('instructor_profiles', {
     .notNull(),
 });
 
-export const instructorDocumentGroups = pgTable('instructor_document_groups', {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  profileId: integer('profile_id')
-    .notNull()
-    .references(() => instructorProfiles.id, { onDelete: 'cascade' }),
-  name: varchar({ length: 255 }).notNull(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at')
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
-
-export const instructorDocumentFiles = pgTable('instructor_document_files', {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  groupId: integer('group_id')
-    .notNull()
-    .references(() => instructorDocumentGroups.id, { onDelete: 'cascade' }),
-  url: text().notNull(),
-  cloudinaryPublicId: text('cloudinary_public_id'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at')
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
-
 export const instructorProfilesRelations = relations(
   instructorProfiles,
-  ({ one, many }) => ({
+  ({ one }) => ({
     user: one(user, {
       fields: [instructorProfiles.userId],
       references: [user.id],
@@ -72,28 +39,6 @@ export const instructorProfilesRelations = relations(
     organization: one(organization, {
       fields: [instructorProfiles.organizationId],
       references: [organization.id],
-    }),
-    documentGroups: many(instructorDocumentGroups),
-  }),
-);
-
-export const instructorDocumentGroupsRelations = relations(
-  instructorDocumentGroups,
-  ({ one, many }) => ({
-    profile: one(instructorProfiles, {
-      fields: [instructorDocumentGroups.profileId],
-      references: [instructorProfiles.id],
-    }),
-    files: many(instructorDocumentFiles),
-  }),
-);
-
-export const instructorDocumentFilesRelations = relations(
-  instructorDocumentFiles,
-  ({ one }) => ({
-    group: one(instructorDocumentGroups, {
-      fields: [instructorDocumentFiles.groupId],
-      references: [instructorDocumentGroups.id],
     }),
   }),
 );

@@ -366,6 +366,7 @@ export class EnrollmentsService {
         completedAt: true,
         studentId: true,
         courseId: true,
+        crn: true,
       },
       with: {
         student: { columns: { id: true, name: true, email: true } },
@@ -448,6 +449,7 @@ export class EnrollmentsService {
         completedAt: schema.enrollments.completedAt,
         courseId: schema.enrollments.courseId,
         studentId: schema.enrollments.studentId,
+        crn: schema.enrollments.crn,
         student: {
           id: schema.user.id,
           name: schema.user.name,

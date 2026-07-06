@@ -13,10 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { courses, sections } from './courses';
-import {
-  enrollmentStatusEnum,
-  transactions,
-} from './commerce';
+import { enrollmentStatusEnum, transactions } from './commerce';
 
 export const couponTypeEnum = pgEnum('coupon_type', ['percentage', 'fixed']);
 

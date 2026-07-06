@@ -46,9 +46,7 @@ export const notifications = pgTable(
     isRead: boolean('is_read').default(false).notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
-  (t) => [
-    index('idx_notifications_user_created').on(t.userId, t.createdAt),
-  ],
+  (t) => [index('idx_notifications_user_created').on(t.userId, t.createdAt)],
 );
 
 export const deviceTokens = pgTable(

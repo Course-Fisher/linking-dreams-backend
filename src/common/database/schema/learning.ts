@@ -33,16 +33,13 @@ export const lessonProgress = pgTable(
   ],
 );
 
-export const lessonProgressRelations = relations(
-  lessonProgress,
-  ({ one }) => ({
-    student: one(user, {
-      fields: [lessonProgress.studentId],
-      references: [user.id],
-    }),
-    lesson: one(lessons, {
-      fields: [lessonProgress.lessonId],
-      references: [lessons.id],
-    }),
+export const lessonProgressRelations = relations(lessonProgress, ({ one }) => ({
+  student: one(user, {
+    fields: [lessonProgress.studentId],
+    references: [user.id],
   }),
-);
+  lesson: one(lessons, {
+    fields: [lessonProgress.lessonId],
+    references: [lessons.id],
+  }),
+}));
