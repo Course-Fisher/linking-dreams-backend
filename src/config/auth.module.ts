@@ -8,6 +8,7 @@ import { betterAuth } from 'better-auth';
 import { admin } from 'better-auth/plugins/admin';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { bearer } from 'better-auth/plugins/bearer';
+import { emailOTP } from 'better-auth/plugins/email-otp';
 import { lastLoginMethod } from 'better-auth/plugins';
 import { organization } from 'better-auth/plugins/organization';
 import { tanstackStartCookies } from 'better-auth/tanstack-start';
@@ -114,6 +115,32 @@ function buildSocialProviders(config: ConfigService) {
                 origin: adminOrigins,
               }),
               admin(),
+              emailOTP({
+                otpLength: 6,
+                expiresIn: 60 * 10,
+                sendVerificationOnSignUp: false,
+                sendVerificationOTP: async ({ email, otp, type }) => {
+                  const subject =
+                    type === 'forget-password'
+                      ? 'Reset your Linking Dreams password'
+                      : type === 'email-verification'
+                        ? 'Verify your Linking Dreams email address'
+                        : 'Your Linking Dreams sign-in code';
+                  const intro =
+                    type === 'forget-password'
+                      ? 'Use the code below to reset your password.'
+                      : type === 'email-verification'
+                        ? 'Use the code below to verify your email address.'
+                        : 'Use the code below to sign in.';
+                  await emailService.send(
+                    email,
+                    subject,
+                    `<p>${intro}</p>
+                     <p style="font-size:24px;font-weight:bold;letter-spacing:4px;">${otp}</p>
+                     <p>This code expires in 10 minutes. If you didn't request it, you can safely ignore this email.</p>`,
+                  );
+                },
+              }),
               bearer(),
               lastLoginMethod(),
               i18n({
