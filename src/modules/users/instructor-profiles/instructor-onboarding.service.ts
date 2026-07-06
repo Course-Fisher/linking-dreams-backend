@@ -110,12 +110,17 @@ export class InstructorOnboardingService {
     const userId = session.user.id;
     const profile = await this.database.query.instructorProfiles.findFirst({
       where: eq(schema.instructorProfiles.userId, userId),
-      with: {
-        documentGroups: { with: { files: true } },
-      },
     });
 
-    return profile;
+    if (!profile) {
+      return profile;
+    }
+
+    const documentGroups = await this.documentsService.findByProfile(
+      profile.id,
+    );
+
+    return { ...profile, documentGroups };
   }
 
   async updateProfile(
@@ -198,7 +203,6 @@ export class InstructorOnboardingService {
             email: true,
           },
         },
-        documentGroups: { with: { files: true } },
       },
     });
 
@@ -206,17 +210,9 @@ export class InstructorOnboardingService {
       throw new NotFoundException('Profile not found');
     }
 
-    const documentGroups = (profile.documentGroups ?? []).map((group) => ({
-      ...group,
-      files: group.files.map((file) => ({
-        ...file,
-        downloadUrl: file.cloudinaryPublicId
-          ? this.cloudinary.signUrl(file.cloudinaryPublicId, {
-              expiresIn: 3600,
-            })
-          : file.url,
-      })),
-    }));
+    const documentGroups = await this.documentsService.findSignedGroups(
+      profile.id,
+    );
 
     return {
       ...profile,
