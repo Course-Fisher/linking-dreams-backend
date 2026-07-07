@@ -5,23 +5,13 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { PaginationQueryDto } from '@dto/pagination.dto';
-import { ReviewsService } from './reviews/reviews.service';
-import { SectionsService } from './sections/sections.service';
-import { ResourcesService } from './resources/resources.service';
 import { CoursesService } from './courses.service';
 import { CoursesQueryDto } from './dto/courses-query.dto';
-import { ResourcesQueryDto } from './resources/dto/resources-query.dto';
 
 @OptionalAuth()
 @Controller('courses')
 export class CoursesController {
-  constructor(
-    private readonly coursesService: CoursesService,
-    private readonly reviewsService: ReviewsService,
-    private readonly sectionsService: SectionsService,
-    private readonly resourcesService: ResourcesService,
-  ) {}
+  constructor(private readonly coursesService: CoursesService) {}
 
   @Get()
   async findAll(@Query() query: CoursesQueryDto) {
@@ -48,36 +38,5 @@ export class CoursesController {
   @Get(':id')
   async findOne(@Param('id', ParseIntPipe) id: number) {
     return this.coursesService.findOne(id);
-  }
-
-  @Get(':id/reviews')
-  async findReviews(
-    @Param('id', ParseIntPipe) id: number,
-    @Query() query: PaginationQueryDto,
-  ) {
-    return this.reviewsService.findAllByCourse(id, {
-      page: query.page ?? 1,
-      limit: query.limit,
-    });
-  }
-
-  @Get(':id/sections')
-  async findSections(
-    @Param('id', ParseIntPipe) id: number,
-    @Session() session: UserSession | null,
-  ) {
-    return this.sectionsService.findAllByCourseForUser(id, session);
-  }
-
-  @Get(':id/resources')
-  async findResources(
-    @Param('id', ParseIntPipe) id: number,
-    @Session() session: UserSession,
-    @Query() query: ResourcesQueryDto,
-  ) {
-    return this.resourcesService.findByCourse(id, session, {
-      page: query.page ?? 1,
-      limit: query.limit,
-    });
   }
 }

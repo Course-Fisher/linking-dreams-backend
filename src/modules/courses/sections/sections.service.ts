@@ -19,6 +19,10 @@ import {
 } from '@shared/student-course-access.service';
 import { CreateSectionDto } from './dto/create-section.dto';
 import { UpdateSectionDto } from './dto/update-section.dto';
+import {
+  assertSectionPricingUnlocked,
+  normalizeSectionPricing,
+} from '../pricing-rules';
 
 interface SectionsQueryParams {
   search?: string;
@@ -68,6 +72,15 @@ export class SectionsService {
     );
 
     const { title, price, ...rest } = createSectionDto;
+
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { isFree: true, isPublished: true },
+    });
+    if (!course) throw new NotFoundException();
+    assertSectionPricingUnlocked(course.isPublished, null, price);
+    const sectionPricing = normalizeSectionPricing(course.isFree, price);
+
     const slug = slugify(title, { lower: true });
 
     const existingSection = await this.database.query.sections.findFirst({
@@ -94,7 +107,11 @@ export class SectionsService {
         title,
         courseId,
         order: maxOrder + 1,
-        price: price == null ? null : price.toString(),
+        ...(sectionPricing.isFree !== undefined && {
+          isFree: sectionPricing.isFree,
+        }),
+        price:
+          sectionPricing.price == null ? null : sectionPricing.price.toString(),
       })
       .returning();
 
@@ -277,6 +294,31 @@ export class SectionsService {
 
     const { title, price, ...rest } = updateSectionDto;
 
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { isFree: true, isPublished: true },
+    });
+    if (!course) throw new NotFoundException();
+
+    let sectionPricing: { isFree?: boolean; price: number | null } | undefined;
+    if (price !== undefined || course.isFree) {
+      const existingSection = await this.database.query.sections.findFirst({
+        where: and(
+          eq(schema.sections.id, sectionId),
+          eq(schema.sections.courseId, courseId),
+        ),
+        columns: { price: true },
+      });
+      if (!existingSection) throw new NotFoundException();
+
+      assertSectionPricingUnlocked(
+        course.isPublished,
+        existingSection.price,
+        price,
+      );
+      sectionPricing = normalizeSectionPricing(course.isFree, price);
+    }
+
     let newSlug: string | undefined;
     if (title) {
       newSlug = slugify(title, { lower: true });
@@ -297,8 +339,12 @@ export class SectionsService {
       ...rest,
       ...(title && { title }),
       ...(newSlug && { slug: newSlug }),
-      ...(price !== undefined && {
-        price: price === null ? null : price.toString(),
+      ...(sectionPricing && {
+        ...(sectionPricing.isFree !== undefined && {
+          isFree: sectionPricing.isFree,
+        }),
+        price:
+          sectionPricing.price == null ? null : sectionPricing.price.toString(),
       }),
     };
 

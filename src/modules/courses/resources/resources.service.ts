@@ -113,14 +113,16 @@ export class ResourcesService {
             courseId,
             session.user.id,
           ));
+    if (!hasAccess) {
+      throw new ForbiddenException(
+        'You must be enrolled in this course to access its resources',
+      );
+    }
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.courseResources.courseId, courseId),
       ...this.scopeConditions(params),
     ];
-    if (!hasAccess) {
-      conditions.push(eq(schema.courseResources.isFree, true));
-    }
 
     const rows = await this.database.query.courseResources.findMany({
       where: and(...conditions),
@@ -326,23 +328,21 @@ export class ResourcesService {
       throw new NotFoundException();
     }
 
-    if (!resource.isFree) {
-      const hasAccess =
-        resource.scope === 'section' && resource.sectionId
-          ? await this.studentAccess.hasSectionAccess(
-              resource.sectionId,
-              resource.courseId,
-              session.user.id,
-            )
-          : await this.studentAccess.hasFullCourseAccess(
-              resource.courseId,
-              session.user.id,
-            );
-      if (!hasAccess) {
-        throw new ForbiddenException(
-          'You must be enrolled in this course to access this resource',
-        );
-      }
+    const hasAccess =
+      resource.scope === 'section' && resource.sectionId
+        ? await this.studentAccess.hasSectionAccess(
+            resource.sectionId,
+            resource.courseId,
+            session.user.id,
+          )
+        : await this.studentAccess.hasFullCourseAccess(
+            resource.courseId,
+            session.user.id,
+          );
+    if (!hasAccess) {
+      throw new ForbiddenException(
+        'You must be enrolled in this course to access this resource',
+      );
     }
 
     return this.withDocuments(resource);

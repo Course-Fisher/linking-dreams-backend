@@ -29,6 +29,10 @@ import { InstructorContextService } from '@shared/instructor-context.service';
 import { paginate } from '@utils/pagination.util';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
+import {
+  assertCoursePricingUnlocked,
+  normalizeCoursePricing,
+} from './pricing-rules';
 
 interface CoursesQueryParams {
   search?: string;
@@ -109,14 +113,21 @@ export class CoursesService {
       throw new ConflictException('Course with this title already exists');
     }
 
+    const pricing = normalizeCoursePricing(
+      createCourseDto.isFree,
+      createCourseDto.price,
+      createCourseDto.discountedPrice,
+    );
+
     const [newCourse] = await this.database
       .insert(schema.courses)
       .values({
         ...createCourseDto,
         slug,
         teacherId: await this.instructorContext.resolveInstructorId(session),
-        price: createCourseDto.price?.toString(),
-        discountedPrice: createCourseDto.discountedPrice?.toString(),
+        isFree: pricing.isFree,
+        price: pricing.price.toString(),
+        discountedPrice: pricing.discountedPrice.toString(),
         isPublished: false,
         status: 'draft',
       })
@@ -563,6 +574,22 @@ export class CoursesService {
       .where(eq(schema.reviews.courseId, id))
       .groupBy(schema.reviews.rating);
 
+    const reviews = await this.database.query.reviews.findMany({
+      where: and(
+        eq(schema.reviews.courseId, id),
+        eq(schema.reviews.isPublished, true),
+      ),
+      columns: {
+        id: true,
+        rating: true,
+        comment: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      with: { student: { columns: { id: true, name: true } } },
+      orderBy: desc(schema.reviews.createdAt),
+    });
+
     const ratingBreakdown: Record<1 | 2 | 3 | 4 | 5, number> = {
       1: 0,
       2: 0,
@@ -585,6 +612,7 @@ export class CoursesService {
       avgRating: reviewsCount > 0 ? weightedSum / reviewsCount : null,
       reviewsCount,
       ratingBreakdown,
+      reviews,
     };
   }
 
@@ -638,7 +666,13 @@ export class CoursesService {
 
     const existingCourse = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, id),
-      columns: { isPublished: true, teacherId: true },
+      columns: {
+        isPublished: true,
+        teacherId: true,
+        isFree: true,
+        price: true,
+        discountedPrice: true,
+      },
     });
 
     if (!existingCourse) throw new NotFoundException();
@@ -677,23 +711,67 @@ export class CoursesService {
     const shouldNotifyUnpublish =
       isPublished === false && existingCourse.isPublished;
 
-    const payload: Partial<typeof schema.courses.$inferInsert> = {
-      ...rest,
-      ...(title && { title, slug: newSlug }),
+    const touchesPricing =
+      rest.isFree !== undefined ||
+      price !== undefined ||
+      discountedPrice !== undefined;
+
+    let pricingPayload: Partial<typeof schema.courses.$inferInsert> = {
       ...(price !== undefined && { price: price?.toString() }),
       ...(discountedPrice !== undefined && {
         discountedPrice: discountedPrice?.toString(),
       }),
+    };
+    let cascadeFreeToSections = false;
+
+    if (touchesPricing) {
+      assertCoursePricingUnlocked(existingCourse.isPublished, existingCourse, {
+        isFree: rest.isFree,
+        price,
+        discountedPrice,
+      });
+
+      const effectiveIsFree = rest.isFree ?? existingCourse.isFree;
+      const normalized = normalizeCoursePricing(
+        effectiveIsFree,
+        price !== undefined ? price : existingCourse.price,
+        discountedPrice !== undefined
+          ? discountedPrice
+          : existingCourse.discountedPrice,
+      );
+      pricingPayload = {
+        isFree: normalized.isFree,
+        price: normalized.price.toString(),
+        discountedPrice: normalized.discountedPrice.toString(),
+      };
+      cascadeFreeToSections = normalized.isFree;
+    }
+
+    const payload: Partial<typeof schema.courses.$inferInsert> = {
+      ...rest,
+      ...(title && { title, slug: newSlug }),
+      ...pricingPayload,
       isPublished,
     };
 
-    const [updatedCourse] = await this.database
-      .update(schema.courses)
-      .set(payload)
-      .where(eq(schema.courses.id, id))
-      .returning();
+    const updatedCourse = await this.database.transaction(async (tx) => {
+      const [row] = await tx
+        .update(schema.courses)
+        .set(payload)
+        .where(eq(schema.courses.id, id))
+        .returning();
 
-    if (!updatedCourse) throw new NotFoundException();
+      if (!row) throw new NotFoundException();
+
+      if (cascadeFreeToSections) {
+        await tx
+          .update(schema.sections)
+          .set({ isFree: true, price: null })
+          .where(eq(schema.sections.courseId, id));
+      }
+
+      return row;
+    });
 
     if (shouldNotify || shouldNotifyUnpublish) {
       const enrollments = await this.database
