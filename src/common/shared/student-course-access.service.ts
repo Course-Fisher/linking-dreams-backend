@@ -2,8 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../database/database-connection';
-import { schema } from '../database/schema';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
 
 export const ACCESS_STATUSES = ['active', 'completed'] as const;
 

@@ -14,9 +14,9 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { EnrollmentsService } from '../../commerce/enrollments/enrollments.service';
-import { EnrollmentsQueryDto } from '../../commerce/enrollments/dto/enrollments-query.dto';
-import { UpdateEnrollmentDto } from '../../commerce/enrollments/dto/update-enrollment.dto';
+import { EnrollmentsService } from '@modules/commerce/enrollments/enrollments.service';
+import { EnrollmentsQueryDto } from '@modules/commerce/enrollments/dto/enrollments-query.dto';
+import { UpdateEnrollmentDto } from '@modules/commerce/enrollments/dto/update-enrollment.dto';
 
 @Controller('admin/enrollments')
 export class AdminEnrollmentsController {

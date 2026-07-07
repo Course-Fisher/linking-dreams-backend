@@ -16,28 +16,28 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { RequireCourseOwnership } from '../../../common/decorators/course-ownership.decorator';
-import { CourseOwnershipGuard } from '../../../common/shared/course-ownership.guard';
-import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
-import { ReorderDto } from '../../../common/dto/reorder.dto';
-import { AnnouncementsService } from '../../courses/announcements/announcements.service';
-import { AttendanceService } from '../../learning/attendance/attendance.service';
-import { CoursesService } from '../../courses/courses.service';
-import { CourseReviewService } from '../../courses/course-review/course-review.service';
-import { PostFeedbackDto } from '../../courses/course-review/dto/post-feedback.dto';
-import { ProposeSplitDto } from '../../courses/course-review/dto/propose-split.dto';
-import { RespondSplitDto } from '../../courses/course-review/dto/respond-split.dto';
-import { CoursesQueryDto } from '../../courses/dto/courses-query.dto';
-import { CreateCourseDto } from '../../courses/dto/create-course.dto';
-import { UpdateCourseDto } from '../../courses/dto/update-course.dto';
-import { EnrollmentsService } from '../../commerce/enrollments/enrollments.service';
-import { CreateResourceDto } from '../../courses/resources/dto/create-resource.dto';
-import { ResourcesQueryDto } from '../../courses/resources/dto/resources-query.dto';
-import { ResourcesService } from '../../courses/resources/resources.service';
-import { AnnouncementsQueryDto } from '../../courses/announcements/dto/announcements-query.dto';
-import { SectionsService } from '../../courses/sections/sections.service';
-import { StudentsService } from '../../users/students/students.service';
-import { WishlistsService } from '../../courses/wishlists/wishlists.service';
+import { RequireCourseOwnership } from '@decorators/course-ownership.decorator';
+import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
+import { PaginationQueryDto } from '@dto/pagination.dto';
+import { ReorderDto } from '@dto/reorder.dto';
+import { AnnouncementsService } from '@modules/courses/announcements/announcements.service';
+import { AttendanceService } from '@modules/learning/attendance/attendance.service';
+import { CoursesService } from '@modules/courses/courses.service';
+import { CourseReviewService } from '@modules/courses/course-review/course-review.service';
+import { PostFeedbackDto } from '@modules/courses/course-review/dto/post-feedback.dto';
+import { ProposeSplitDto } from '@modules/courses/course-review/dto/propose-split.dto';
+import { RespondSplitDto } from '@modules/courses/course-review/dto/respond-split.dto';
+import { CoursesQueryDto } from '@modules/courses/dto/courses-query.dto';
+import { CreateCourseDto } from '@modules/courses/dto/create-course.dto';
+import { UpdateCourseDto } from '@modules/courses/dto/update-course.dto';
+import { EnrollmentsService } from '@modules/commerce/enrollments/enrollments.service';
+import { CreateResourceDto } from '@modules/courses/resources/dto/create-resource.dto';
+import { ResourcesQueryDto } from '@modules/courses/resources/dto/resources-query.dto';
+import { ResourcesService } from '@modules/courses/resources/resources.service';
+import { AnnouncementsQueryDto } from '@modules/courses/announcements/dto/announcements-query.dto';
+import { SectionsService } from '@modules/courses/sections/sections.service';
+import { StudentsService } from '@modules/users/students/students.service';
+import { WishlistsService } from '@modules/courses/wishlists/wishlists.service';
 
 @Controller('instructor/courses')
 @UseGuards(CourseOwnershipGuard)

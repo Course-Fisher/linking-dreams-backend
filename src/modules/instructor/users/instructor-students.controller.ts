@@ -13,16 +13,13 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import {
-  PaginationQueryDto,
-  SearchQueryDto,
-} from '../../../common/dto/pagination.dto';
-import { AttendanceService } from '../../learning/attendance/attendance.service';
-import { CreateResourceDto } from '../../courses/resources/dto/create-resource.dto';
-import { ResourcesService } from '../../courses/resources/resources.service';
-import { CreatePerformanceRecordDto } from '../../users/students/dto/create-performance-record.dto';
-import { PerformanceRecordsService } from '../../users/students/performance-records.service';
-import { StudentsService } from '../../users/students/students.service';
+import { PaginationQueryDto, SearchQueryDto } from '@dto/pagination.dto';
+import { AttendanceService } from '@modules/learning/attendance/attendance.service';
+import { CreateResourceDto } from '@modules/courses/resources/dto/create-resource.dto';
+import { ResourcesService } from '@modules/courses/resources/resources.service';
+import { CreatePerformanceRecordDto } from '@modules/users/students/dto/create-performance-record.dto';
+import { PerformanceRecordsService } from '@modules/users/students/performance-records.service';
+import { StudentsService } from '@modules/users/students/students.service';
 
 @Controller('instructor/students')
 export class InstructorStudentsController {

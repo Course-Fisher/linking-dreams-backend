@@ -13,10 +13,10 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { GradeSubmissionDto } from '../../courses/resources/dto/grade-submission.dto';
-import { UpdateResourceDto } from '../../courses/resources/dto/update-resource.dto';
-import { ResourceSubmissionsService } from '../../courses/resources/resource-submissions.service';
-import { ResourcesService } from '../../courses/resources/resources.service';
+import { GradeSubmissionDto } from '@modules/courses/resources/dto/grade-submission.dto';
+import { UpdateResourceDto } from '@modules/courses/resources/dto/update-resource.dto';
+import { ResourceSubmissionsService } from '@modules/courses/resources/resource-submissions.service';
+import { ResourcesService } from '@modules/courses/resources/resources.service';
 
 @Controller('instructor/resources')
 export class InstructorResourcesController {

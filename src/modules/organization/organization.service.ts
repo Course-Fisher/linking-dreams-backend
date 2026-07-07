@@ -11,9 +11,9 @@ import { AuthService } from '@thallesp/nestjs-better-auth';
 import { and, count, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../common/database/database-connection';
-import { schema } from '../../common/database/schema';
-import { PLATFORM_ORG_NAME, PLATFORM_ORG_SLUG } from '../../config/auth';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { PLATFORM_ORG_NAME, PLATFORM_ORG_SLUG } from '@config/auth';
 
 const INSTRUCTOR_FULL_ACCESS_ROLE = 'instructor-owner';
 

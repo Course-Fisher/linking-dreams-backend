@@ -9,13 +9,13 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { CourseOwnershipService } from '@shared/course-ownership.service';
 import {
   ACCESS_STATUSES,
   StudentCourseAccessService,
-} from '../../../common/shared/student-course-access.service';
+} from '@shared/student-course-access.service';
 import { UpdateProgressDto } from './dto/update-progress.dto';
 
 @Injectable()

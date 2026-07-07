@@ -13,9 +13,9 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { RefundsService } from '../../commerce/refunds/refunds.service';
-import { RefundsQueryDto } from '../../commerce/refunds/dto/refunds-query.dto';
-import { ReviewRefundDto } from '../../commerce/refunds/dto/review-refund.dto';
+import { RefundsService } from '@modules/commerce/refunds/refunds.service';
+import { RefundsQueryDto } from '@modules/commerce/refunds/dto/refunds-query.dto';
+import { ReviewRefundDto } from '@modules/commerce/refunds/dto/review-refund.dto';
 
 @Controller('instructor/refunds')
 export class InstructorRefundsController {

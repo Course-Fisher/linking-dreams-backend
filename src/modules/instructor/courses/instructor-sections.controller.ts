@@ -16,13 +16,13 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { RequireCourseOwnership } from '../../../common/decorators/course-ownership.decorator';
-import { CourseOwnershipGuard } from '../../../common/shared/course-ownership.guard';
-import { SearchQueryDto } from '../../../common/dto/pagination.dto';
-import { ReorderDto } from '../../../common/dto/reorder.dto';
-import { CreateSectionDto } from '../../courses/sections/dto/create-section.dto';
-import { UpdateSectionDto } from '../../courses/sections/dto/update-section.dto';
-import { SectionsService } from '../../courses/sections/sections.service';
+import { RequireCourseOwnership } from '@decorators/course-ownership.decorator';
+import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
+import { SearchQueryDto } from '@dto/pagination.dto';
+import { ReorderDto } from '@dto/reorder.dto';
+import { CreateSectionDto } from '@modules/courses/sections/dto/create-section.dto';
+import { UpdateSectionDto } from '@modules/courses/sections/dto/update-section.dto';
+import { SectionsService } from '@modules/courses/sections/sections.service';
 
 @Controller('instructor/courses/:courseId/sections')
 @UseGuards(CourseOwnershipGuard)

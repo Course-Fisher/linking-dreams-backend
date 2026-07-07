@@ -9,11 +9,11 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { asc, desc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { paginate } from '../../../common/utils/pagination.util';
-import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
-import { StudentCourseAccessService } from '../../../common/shared/student-course-access.service';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { paginate } from '@utils/pagination.util';
+import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CreateAnswerDto } from './dto/create-answer.dto';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateAnswerDto } from './dto/update-answer.dto';

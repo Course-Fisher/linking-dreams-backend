@@ -1,15 +1,15 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
-import { AdminService } from '../../platform/admin-analytics/admin.service';
-import { CoursesQueryDto } from '../../courses/dto/courses-query.dto';
-import { EnrollmentsQueryDto } from '../../commerce/enrollments/dto/enrollments-query.dto';
-import { RevenueQueryDto } from '../../../common/dto/revenue-query.dto';
-import { SearchQueryDto } from '../../../common/dto/pagination.dto';
-import { TransactionsQueryDto } from '../../commerce/transactions/dto/transactions-query.dto';
-import { TransactionsService } from '../../commerce/transactions/transactions.service';
-import { CoursesService } from '../../courses/courses.service';
-import { EnrollmentsService } from '../../commerce/enrollments/enrollments.service';
-import { StudentsService } from '../../users/students/students.service';
+import { AdminService } from '@modules/platform/admin-analytics/admin.service';
+import { CoursesQueryDto } from '@modules/courses/dto/courses-query.dto';
+import { EnrollmentsQueryDto } from '@modules/commerce/enrollments/dto/enrollments-query.dto';
+import { RevenueQueryDto } from '@dto/revenue-query.dto';
+import { SearchQueryDto } from '@dto/pagination.dto';
+import { TransactionsQueryDto } from '@modules/commerce/transactions/dto/transactions-query.dto';
+import { TransactionsService } from '@modules/commerce/transactions/transactions.service';
+import { CoursesService } from '@modules/courses/courses.service';
+import { EnrollmentsService } from '@modules/commerce/enrollments/enrollments.service';
+import { StudentsService } from '@modules/users/students/students.service';
 
 @Controller('admin/dashboard')
 @MemberHasPermission({ permissions: { organization: ['read'] } })

@@ -9,14 +9,14 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { paginate } from '../../../common/utils/pagination.util';
-import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { paginate } from '@utils/pagination.util';
+import { CourseOwnershipService } from '@shared/course-ownership.service';
 import {
   ACCESS_STATUSES,
   StudentCourseAccessService,
-} from '../../../common/shared/student-course-access.service';
+} from '@shared/student-course-access.service';
 import { CreateSectionDto } from './dto/create-section.dto';
 import { UpdateSectionDto } from './dto/update-section.dto';
 

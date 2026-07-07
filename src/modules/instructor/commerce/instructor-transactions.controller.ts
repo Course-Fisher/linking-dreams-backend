@@ -5,8 +5,8 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { TransactionsService } from '../../commerce/transactions/transactions.service';
-import { TransactionsQueryDto } from '../../commerce/transactions/dto/transactions-query.dto';
+import { TransactionsService } from '@modules/commerce/transactions/transactions.service';
+import { TransactionsQueryDto } from '@modules/commerce/transactions/dto/transactions-query.dto';
 
 @Controller('instructor/transactions')
 export class InstructorTransactionsController {

@@ -13,8 +13,8 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { type UserSession } from '@thallesp/nestjs-better-auth';
 
-import { CreateDocumentDto } from '../../learning/documents/dto/create-document.dto';
-import { InstructorDocumentsService } from '../../learning/documents/documents.service';
+import { CreateDocumentDto } from '@modules/users/instructor-documents/dto/create-document.dto';
+import { InstructorDocumentsService } from '@modules/users/instructor-documents/instructor-documents.service';
 
 @Controller('instructor/onboarding/profile/documents')
 export class InstructorDocumentsController {

@@ -5,9 +5,9 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { CouponsService } from '../../commerce/coupons/coupons.service';
-import { CouponsQueryDto } from '../../commerce/coupons/dto/coupons-query.dto';
-import { InstructorContextService } from '../../../common/shared/instructor-context.service';
+import { CouponsService } from '@modules/commerce/coupons/coupons.service';
+import { CouponsQueryDto } from '@modules/commerce/coupons/dto/coupons-query.dto';
+import { InstructorContextService } from '@shared/instructor-context.service';
 
 @Controller('instructor/coupons')
 export class InstructorCouponsController {

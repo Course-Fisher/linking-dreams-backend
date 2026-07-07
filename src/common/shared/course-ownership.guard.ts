@@ -6,7 +6,7 @@ import type { Request } from 'express';
 import {
   OWNERSHIP_CHECK_KEY,
   OwnershipCheckMeta,
-} from '../decorators/course-ownership.decorator';
+} from '@decorators/course-ownership.decorator';
 import { CourseOwnershipService } from './course-ownership.service';
 
 interface RequestWithSession extends Request {

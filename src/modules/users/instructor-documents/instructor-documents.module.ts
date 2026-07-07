@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
-import { InstructorDocumentsService } from './documents.service';
+import { InstructorDocumentsService } from './instructor-documents.service';
 
 @Module({
   providers: [InstructorDocumentsService],
   exports: [InstructorDocumentsService],
 })
-export class DocumentsModule {}
+export class InstructorDocumentsModule {}

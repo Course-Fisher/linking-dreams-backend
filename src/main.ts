@@ -5,7 +5,7 @@ import { AppModule } from './app.module';
 
 import helmet from 'helmet';
 
-import { AllExceptionsFilter } from './common/filters/http-exception.filter';
+import { AllExceptionsFilter } from '@filters/http-exception.filter';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');

@@ -3,8 +3,8 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../database/database-connection';
-import { DocumentFile, schema } from '../database/schema';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { DocumentFile, schema } from '@db/schema';
 
 type DocumentOwnerType =
   (typeof schema.documentOwnerTypeEnum.enumValues)[number];

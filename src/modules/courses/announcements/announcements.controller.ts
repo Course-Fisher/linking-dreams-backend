@@ -8,8 +8,8 @@ import {
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
-import { AuthorizationService } from '../../../common/shared/authorization.service';
-import { StudentCourseAccessService } from '../../../common/shared/student-course-access.service';
+import { AuthorizationService } from '@shared/authorization.service';
+import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { AnnouncementsService } from './announcements.service';
 import { AnnouncementsQueryDto } from './dto/announcements-query.dto';
 

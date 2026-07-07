@@ -14,11 +14,11 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { RequireSectionOwnership } from '../../../common/decorators/course-ownership.decorator';
-import { CourseOwnershipGuard } from '../../../common/shared/course-ownership.guard';
-import { CreateResourceDto } from '../../courses/resources/dto/create-resource.dto';
-import { ResourcesQueryDto } from '../../courses/resources/dto/resources-query.dto';
-import { ResourcesService } from '../../courses/resources/resources.service';
+import { RequireSectionOwnership } from '@decorators/course-ownership.decorator';
+import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
+import { CreateResourceDto } from '@modules/courses/resources/dto/create-resource.dto';
+import { ResourcesQueryDto } from '@modules/courses/resources/dto/resources-query.dto';
+import { ResourcesService } from '@modules/courses/resources/resources.service';
 
 @Controller('instructor/sections/:sectionId/resources')
 @UseGuards(CourseOwnershipGuard)

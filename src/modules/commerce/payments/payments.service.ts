@@ -11,8 +11,8 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
 import { TransactionsService } from '../transactions/transactions.service';
 import { PaymentProviderRegistry } from './payment-provider.registry';
 import { InitiatedPayment } from './providers/payment-provider.interface';

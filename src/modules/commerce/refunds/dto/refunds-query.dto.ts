@@ -1,6 +1,6 @@
 import { IsEnum, IsOptional } from 'class-validator';
 
-import { PaginationQueryDto } from '../../../../common/dto/pagination.dto';
+import { PaginationQueryDto } from '@dto/pagination.dto';
 
 export class RefundsQueryDto extends PaginationQueryDto {
   @IsOptional()

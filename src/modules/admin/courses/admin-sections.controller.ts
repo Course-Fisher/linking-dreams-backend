@@ -15,11 +15,11 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { SearchQueryDto } from '../../../common/dto/pagination.dto';
-import { ReorderDto } from '../../../common/dto/reorder.dto';
-import { CreateSectionDto } from '../../courses/sections/dto/create-section.dto';
-import { UpdateSectionDto } from '../../courses/sections/dto/update-section.dto';
-import { SectionsService } from '../../courses/sections/sections.service';
+import { SearchQueryDto } from '@dto/pagination.dto';
+import { ReorderDto } from '@dto/reorder.dto';
+import { CreateSectionDto } from '@modules/courses/sections/dto/create-section.dto';
+import { UpdateSectionDto } from '@modules/courses/sections/dto/update-section.dto';
+import { SectionsService } from '@modules/courses/sections/sections.service';
 
 @Controller('admin/courses/:courseId/sections')
 export class AdminSectionsController {

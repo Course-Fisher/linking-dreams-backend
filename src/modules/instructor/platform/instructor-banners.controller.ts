@@ -1,8 +1,8 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
 
-import { BannersService } from '../../platform/banners/banners.service';
-import { BannersQueryDto } from '../../platform/banners/dto/banners-query.dto';
+import { BannersService } from '@modules/platform/banners/banners.service';
+import { BannersQueryDto } from '@modules/platform/banners/dto/banners-query.dto';
 
 @Controller('instructor/banners')
 @MemberHasPermission({ permissions: { banners: ['read'] } })

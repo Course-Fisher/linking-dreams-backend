@@ -11,10 +11,10 @@ import {
 } from '@nestjs/common';
 import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
 
-import { BannersService } from '../../platform/banners/banners.service';
-import { BannersQueryDto } from '../../platform/banners/dto/banners-query.dto';
-import { CreateBannerDto } from '../../platform/banners/dto/create-banner.dto';
-import { UpdateBannerDto } from '../../platform/banners/dto/update-banner.dto';
+import { BannersService } from '@modules/platform/banners/banners.service';
+import { BannersQueryDto } from '@modules/platform/banners/dto/banners-query.dto';
+import { CreateBannerDto } from '@modules/platform/banners/dto/create-banner.dto';
+import { UpdateBannerDto } from '@modules/platform/banners/dto/update-banner.dto';
 
 @Controller('admin/banners')
 export class AdminBannersController {

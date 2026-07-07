@@ -7,7 +7,7 @@ import {
   MaxLength,
 } from 'class-validator';
 
-import { schema } from '../../../../common/database/schema';
+import { schema } from '@db/schema';
 
 export type DocumentType =
   (typeof schema.instructorDocumentTypeEnum.enumValues)[number];
