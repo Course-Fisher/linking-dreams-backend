@@ -16,8 +16,8 @@ export class CreateEnrollmentIntentDto {
   mode?: 'free' | 'full';
 
   @IsOptional()
-  @IsString()
-  image?: string;
+  @IsEnum(['esewa'])
+  provider?: 'esewa';
 
   @IsOptional()
   @IsString()

@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -14,6 +15,41 @@ import {
 import { user } from './auth';
 import { courses, sections } from './courses';
 import { enrollmentStatusEnum, transactions } from './commerce';
+
+export const paymentProviderEnum = pgEnum('payment_provider', ['esewa']);
+
+export const paymentStatusEnum = pgEnum('payment_status', [
+  'initiated',
+  'pending',
+  'completed',
+  'failed',
+  'canceled',
+]);
+
+export const payments = pgTable(
+  'payments',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    transactionId: integer('transaction_id')
+      .notNull()
+      .references(() => transactions.id, { onDelete: 'cascade' }),
+    provider: paymentProviderEnum('provider').notNull(),
+    providerRef: text('provider_ref').notNull().unique(),
+    providerTxnId: text('provider_txn_id'),
+    amount: numeric({ precision: 10, scale: 2 }).notNull(),
+    status: paymentStatusEnum('status').notNull().default('initiated'),
+    rawResponse: jsonb('raw_response'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    index('idx_payments_transaction').on(t.transactionId),
+    index('idx_payments_status').on(t.status),
+  ],
+);
 
 export const couponTypeEnum = pgEnum('coupon_type', ['percentage', 'fixed']);
 
@@ -162,6 +198,13 @@ export const sectionEnrollments = pgTable(
     index('idx_section_enrollments_course').on(t.courseId),
   ],
 );
+
+export const paymentsRelations = relations(payments, ({ one }) => ({
+  transaction: one(transactions, {
+    fields: [payments.transactionId],
+    references: [transactions.id],
+  }),
+}));
 
 export const couponsRelations = relations(coupons, ({ one, many }) => ({
   createdBy: one(user, {

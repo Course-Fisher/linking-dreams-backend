@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -14,9 +8,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
 import { schema } from '../../../common/database/schema';
 import { paginate } from '../../../common/utils/pagination.util';
-import { AuthorizationService } from '../../../common/shared/authorization.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
-import { VerifyTransactionDto } from './dto/verify-transaction.dto';
 
 interface InvoiceData {
   invoiceNumber: string;
@@ -47,8 +39,6 @@ const FULL_TRANSACTION_COLUMNS = {
   courseId: schema.transactions.courseId,
   amount: schema.transactions.amount,
   status: schema.transactions.status,
-  image: schema.transactions.image,
-  cloudinaryPublicId: schema.transactions.cloudinaryPublicId,
   remarks: schema.transactions.remarks,
   adminRemarks: schema.transactions.adminRemarks,
   reviewedById: schema.transactions.reviewedById,
@@ -65,7 +55,6 @@ export class TransactionsService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
-    private readonly authorizationService: AuthorizationService,
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
   ) {}
@@ -96,7 +85,6 @@ export class TransactionsService {
       studentId: string;
       courseId: number;
       amount: string;
-      image?: string;
       remarks?: string;
       status?: TransactionStatus;
       originalAmount?: string;
@@ -115,7 +103,6 @@ export class TransactionsService {
         originalAmount: data.originalAmount ?? data.amount,
         discountAmount: data.discountAmount ?? '0',
         couponId: data.couponId,
-        image: data.image ?? null,
         remarks: data.remarks ?? null,
         status: data.status ?? 'pending',
       })
@@ -131,54 +118,6 @@ export class TransactionsService {
     }
 
     return transaction;
-  }
-
-  assertOwnTransaction(
-    transaction: { studentId: string },
-    session: UserSession,
-  ): void {
-    if (transaction.studentId !== session.user.id) {
-      throw new ForbiddenException(
-        'You can only upload receipts for your own transactions',
-      );
-    }
-  }
-
-  async assertCanAccessReceipt(
-    transaction: { studentId: string; course: { teacherId: string } },
-    session: UserSession,
-  ): Promise<void> {
-    const isStudent = transaction.studentId === session.user.id;
-    const isAdmin = this.authorizationService.isAdmin(session);
-    const instructorId = isAdmin
-      ? null
-      : await this.instructorContext.tryResolveInstructorId(session);
-    const isInstructor =
-      instructorId !== null && transaction.course.teacherId === instructorId;
-
-    if (!isStudent && !isInstructor && !isAdmin) {
-      throw new NotFoundException('Transaction not found');
-    }
-  }
-
-  async updateReceipt(
-    id: number,
-    data: { image: string; cloudinaryPublicId: string },
-  ) {
-    const [updated] = await this.database
-      .update(schema.transactions)
-      .set({
-        image: data.image,
-        cloudinaryPublicId: data.cloudinaryPublicId,
-      })
-      .where(eq(schema.transactions.id, id))
-      .returning();
-
-    if (!updated) {
-      throw new NotFoundException('Transaction not found');
-    }
-
-    return updated;
   }
 
   async findAllForAdmin(params: TransactionsQueryParams) {
@@ -198,8 +137,6 @@ export class TransactionsService {
         courseId: true,
         amount: true,
         status: true,
-        image: true,
-        cloudinaryPublicId: true,
         remarks: true,
         adminRemarks: true,
         reviewedById: true,
@@ -268,8 +205,6 @@ export class TransactionsService {
         courseId: true,
         amount: true,
         status: true,
-        image: true,
-        cloudinaryPublicId: true,
         remarks: true,
         adminRemarks: true,
         reviewedAt: true,
@@ -294,8 +229,6 @@ export class TransactionsService {
         courseId: true,
         amount: true,
         status: true,
-        image: true,
-        cloudinaryPublicId: true,
         remarks: true,
         adminRemarks: true,
         reviewedAt: true,
@@ -452,8 +385,6 @@ export class TransactionsService {
         courseId: true,
         amount: true,
         status: true,
-        image: true,
-        cloudinaryPublicId: true,
         remarks: true,
         adminRemarks: true,
         reviewedById: true,
@@ -475,35 +406,40 @@ export class TransactionsService {
     return transaction;
   }
 
-  async verify(id: number, dto: VerifyTransactionDto, session: UserSession) {
-    const transaction = await this.findOneForAdmin(id);
+  async completeFromGateway(id: number, data: { providerTxnId?: string }) {
+    const transaction = await this.database.query.transactions.findFirst({
+      columns: {
+        id: true,
+        studentId: true,
+        courseId: true,
+        amount: true,
+        status: true,
+      },
+      with: {
+        student: { columns: { name: true } },
+        course: { columns: { title: true, teacherId: true } },
+      },
+      where: eq(schema.transactions.id, id),
+    });
 
-    if (transaction.status !== 'pending') {
-      throw new BadRequestException('Transaction is not in pending status');
+    if (!transaction) {
+      throw new NotFoundException('Transaction not found');
     }
 
-    const isAdmin = this.authorizationService.isAdmin(session);
-    const instructorId = isAdmin
-      ? null
-      : await this.instructorContext.tryResolveInstructorId(session);
-
-    if (!isAdmin && transaction.course.teacherId !== instructorId) {
-      throw new ForbiddenException(
-        'You can only verify transactions for your own courses',
-      );
+    if (transaction.status !== 'pending') {
+      return transaction;
     }
 
     const [updated] = await this.database.transaction(async (tx) => {
-      if (dto.status === 'completed') {
-        await this.createEnrollment(transaction, tx);
-      }
+      await this.createEnrollment(transaction, tx);
 
       return tx
         .update(schema.transactions)
         .set({
-          status: dto.status,
-          adminRemarks: dto.adminRemarks ?? null,
-          reviewedById: session.user.id,
+          status: 'completed',
+          adminRemarks: data.providerTxnId
+            ? `Gateway ref: ${data.providerTxnId}`
+            : null,
           reviewedAt: new Date(),
         })
         .where(eq(schema.transactions.id, id))
@@ -516,7 +452,7 @@ export class TransactionsService {
       studentName: transaction.student.name,
       teacherId: transaction.course.teacherId,
       courseTitle: transaction.course.title,
-      status: dto.status,
+      status: 'completed',
     });
 
     return updated;

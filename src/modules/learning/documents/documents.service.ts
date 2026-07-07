@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   Inject,
@@ -5,18 +6,16 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
+import { DocumentFile, schema } from '../../../common/database/schema';
 import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
-import { DocumentsService } from '../../../common/shared/documents.service';
-import { CreateDocumentDto } from './dto/create-document.dto';
+import { CreateDocumentDto, DocumentType } from './dto/create-document.dto';
 
 const SIGNED_URL_TTL_SECONDS = 3600;
 const MAX_FILES_PER_GROUP = 4;
-const OWNER_TYPE = 'instructor_profile';
 
 @Injectable()
 export class InstructorDocumentsService {
@@ -24,7 +23,6 @@ export class InstructorDocumentsService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly cloudinary: CloudinaryService,
-    private readonly documentsService: DocumentsService,
   ) {}
 
   async resolveProfileId(session: UserSession): Promise<number> {
@@ -54,8 +52,31 @@ export class InstructorDocumentsService {
     };
   }
 
-  async findByProfile(profileId: number) {
-    return this.documentsService.findManyByOwner(OWNER_TYPE, profileId);
+  findByProfile(profileId: number) {
+    return this.database.query.instructorDocuments.findMany({
+      where: eq(schema.instructorDocuments.profileId, profileId),
+      orderBy: asc(schema.instructorDocuments.createdAt),
+    });
+  }
+
+  private findGroupByProfileAndName(profileId: number, name: string) {
+    return this.database.query.instructorDocuments.findFirst({
+      where: and(
+        eq(schema.instructorDocuments.profileId, profileId),
+        eq(schema.instructorDocuments.name, name),
+      ),
+    });
+  }
+
+  private async findGroupById(groupId: number, profileId: number) {
+    const group = await this.database.query.instructorDocuments.findFirst({
+      where: and(
+        eq(schema.instructorDocuments.id, groupId),
+        eq(schema.instructorDocuments.profileId, profileId),
+      ),
+    });
+    if (!group) throw new NotFoundException('Document not found');
+    return group;
   }
 
   async findSignedGroups(profileId: number) {
@@ -64,11 +85,7 @@ export class InstructorDocumentsService {
   }
 
   async findSignedGroup(groupId: number, profileId: number) {
-    const group = await this.documentsService.findGroupById(
-      groupId,
-      OWNER_TYPE,
-      profileId,
-    );
+    const group = await this.findGroupById(groupId, profileId);
     return this.signGroup(group);
   }
 
@@ -92,6 +109,8 @@ export class InstructorDocumentsService {
 
     return this.createFile(profileId, {
       name: dto.name,
+      documentType: dto.documentType,
+      metadata: dto.metadata,
       url,
       cloudinaryPublicId,
     });
@@ -99,25 +118,52 @@ export class InstructorDocumentsService {
 
   async createFile(
     profileId: number,
-    input: { name: string; url: string; cloudinaryPublicId?: string },
+    input: {
+      name: string;
+      url: string;
+      cloudinaryPublicId?: string;
+      documentType?: DocumentType;
+      metadata?: Record<string, unknown>;
+    },
   ) {
-    const existing = await this.documentsService.findByOwnerAndName(
-      OWNER_TYPE,
+    const newFile: DocumentFile = {
+      id: randomUUID(),
+      url: input.url,
+      cloudinaryPublicId: input.cloudinaryPublicId ?? null,
+    };
+
+    const existing = await this.findGroupByProfileAndName(
       profileId,
       input.name,
     );
-    if (existing && existing.files.length >= MAX_FILES_PER_GROUP) {
+
+    if (!existing) {
+      const [created] = await this.database
+        .insert(schema.instructorDocuments)
+        .values({
+          profileId,
+          name: input.name,
+          documentType: input.documentType,
+          metadata: input.metadata ?? {},
+          files: [newFile],
+        })
+        .returning();
+      return { group: created, file: newFile };
+    }
+
+    if (existing.files.length >= MAX_FILES_PER_GROUP) {
       throw new BadRequestException(
-        `Maximum ${MAX_FILES_PER_GROUP} files allowed per document group`,
+        `Maximum ${MAX_FILES_PER_GROUP} files allowed per document`,
       );
     }
 
-    return this.documentsService.appendFileToGroup(
-      OWNER_TYPE,
-      profileId,
-      input.name,
-      { url: input.url, cloudinaryPublicId: input.cloudinaryPublicId },
-    );
+    const [updated] = await this.database
+      .update(schema.instructorDocuments)
+      .set({ files: [...existing.files, newFile] })
+      .where(eq(schema.instructorDocuments.id, existing.id))
+      .returning();
+
+    return { group: updated, file: newFile };
   }
 
   async getDownloadUrl(fileId: string, profileId: number) {
@@ -140,11 +186,11 @@ export class InstructorDocumentsService {
   }
 
   async removeGroupWithAssets(groupId: number, profileId: number) {
-    const group = await this.documentsService.deleteGroupById(
-      groupId,
-      OWNER_TYPE,
-      profileId,
-    );
+    const group = await this.findGroupById(groupId, profileId);
+
+    await this.database
+      .delete(schema.instructorDocuments)
+      .where(eq(schema.instructorDocuments.id, groupId));
 
     await Promise.allSettled(
       group.files
@@ -160,12 +206,21 @@ export class InstructorDocumentsService {
     fileId: string,
     profileId: number,
   ) {
-    const file = await this.documentsService.removeFileFromGroup(
-      groupId,
-      fileId,
-      OWNER_TYPE,
-      profileId,
-    );
+    const group = await this.findGroupById(groupId, profileId);
+    const file = group.files.find((f) => f.id === fileId);
+    if (!file) throw new NotFoundException('File not found in this document');
+
+    const remaining = group.files.filter((f) => f.id !== fileId);
+    if (remaining.length === 0) {
+      await this.database
+        .delete(schema.instructorDocuments)
+        .where(eq(schema.instructorDocuments.id, groupId));
+    } else {
+      await this.database
+        .update(schema.instructorDocuments)
+        .set({ files: remaining })
+        .where(eq(schema.instructorDocuments.id, groupId));
+    }
 
     if (file.cloudinaryPublicId) {
       await this.cloudinary.delete(file.cloudinaryPublicId).catch(() => {});

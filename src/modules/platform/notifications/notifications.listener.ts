@@ -262,14 +262,14 @@ export class NotificationsListener {
             userId: payload.teacherId,
             type: 'transaction_initiated',
             relatedId: payload.transactionId,
-            message: `${payload.studentName} requested to enroll in your course "${payload.courseTitle}".`,
+            message: `${payload.studentName} started enrolling in your course "${payload.courseTitle}".`,
           })
         : Promise.resolve();
 
       const adminNotification = this.notificationsService.notifyAdmins({
         type: 'transaction_initiated',
         relatedId: payload.transactionId,
-        message: `${payload.studentName} requested enrollment in "${payload.courseTitle}". Please review the payment.`,
+        message: `${payload.studentName} started a payment for "${payload.courseTitle}".`,
       });
 
       await Promise.all([

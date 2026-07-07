@@ -12,6 +12,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { courses, courseResources } from './courses';
+import { instructorProfiles } from './instructor-profile';
 
 export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'resource',
@@ -42,6 +43,37 @@ export const documents = pgTable(
       .notNull(),
   },
   (t) => [index('idx_documents_owner').on(t.ownerType, t.ownerId)],
+);
+
+export const instructorDocumentTypeEnum = pgEnum('instructor_document_type', [
+  'personal',
+  'academics',
+  'experience',
+  'certificates',
+  'awards',
+  'other',
+]);
+
+export const instructorDocuments = pgTable(
+  'instructor_documents',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    profileId: integer('profile_id')
+      .notNull()
+      .references(() => instructorProfiles.id, { onDelete: 'cascade' }),
+    documentType: instructorDocumentTypeEnum('document_type')
+      .notNull()
+      .default('other'),
+    name: varchar({ length: 255 }).notNull(),
+    files: jsonb('files').$type<DocumentFile[]>().notNull().default([]),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [index('idx_instructor_documents_profile').on(t.profileId)],
 );
 
 export const submissionStatusEnum = pgEnum('submission_status', [

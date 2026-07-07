@@ -443,13 +443,13 @@ export class ResourcesService {
       session,
     );
 
-    const caseExpr = sql`CASE ${sql.join(
+    const caseExpr = sql`(CASE ${sql.join(
       orders.map(
         ({ id, order }) =>
           sql`WHEN ${schema.courseResources.id} = ${id} THEN ${order}`,
       ),
       sql` `,
-    )} END`;
+    )} END)::integer`;
 
     await this.database
       .update(schema.courseResources)

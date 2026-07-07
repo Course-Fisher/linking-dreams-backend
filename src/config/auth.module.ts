@@ -59,6 +59,7 @@ function buildSocialProviders(config: ConfigService) {
             }),
             emailAndPassword: {
               enabled: true,
+              requireEmailVerification: true,
               sendResetPassword: async ({ user, url }) => {
                 await emailService.send(
                   user.email,
@@ -69,6 +70,8 @@ function buildSocialProviders(config: ConfigService) {
               },
             },
             emailVerification: {
+              sendOnSignUp: false,
+              autoSignInAfterVerification: true,
               sendVerificationEmail: async ({ user, url }) => {
                 await emailService.send(
                   user.email,
@@ -118,7 +121,7 @@ function buildSocialProviders(config: ConfigService) {
               emailOTP({
                 otpLength: 6,
                 expiresIn: 60 * 10,
-                sendVerificationOnSignUp: false,
+                sendVerificationOnSignUp: true,
                 sendVerificationOTP: async ({ email, otp, type }) => {
                   const subject =
                     type === 'forget-password'

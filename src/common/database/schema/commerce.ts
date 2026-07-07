@@ -49,8 +49,6 @@ export const transactions = pgTable(
       .notNull(),
     couponId: integer('coupon_id'),
     status: transactionStatusEnum('status').notNull().default('pending'),
-    image: text(),
-    cloudinaryPublicId: text('cloudinary_public_id'),
     remarks: text(),
     adminRemarks: text('admin_remarks'),
     reviewedById: text('reviewed_by_id').references(() => user.id, {
