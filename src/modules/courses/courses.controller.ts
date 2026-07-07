@@ -5,7 +5,7 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { PaginationQueryDto } from '../../common/dto/pagination.dto';
+import { PaginationQueryDto } from '@dto/pagination.dto';
 import { ReviewsService } from './reviews/reviews.service';
 import { SectionsService } from './sections/sections.service';
 import { ResourcesService } from './resources/resources.service';

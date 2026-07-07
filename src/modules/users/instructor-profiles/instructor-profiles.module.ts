@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { DocumentsModule } from '../../learning/documents/documents.module';
+import { InstructorDocumentsModule } from '../../users/instructor-documents/instructor-documents.module';
 import { InstructorOnboardingService } from './instructor-onboarding.service';
 
 @Module({
-  imports: [DocumentsModule],
+  imports: [InstructorDocumentsModule],
   providers: [InstructorOnboardingService],
   exports: [InstructorOnboardingService],
 })

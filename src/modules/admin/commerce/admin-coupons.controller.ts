@@ -15,10 +15,10 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { CouponsService } from '../../commerce/coupons/coupons.service';
-import { CreateCouponDto } from '../../commerce/coupons/dto/create-coupon.dto';
-import { UpdateCouponDto } from '../../commerce/coupons/dto/update-coupon.dto';
-import { CouponsQueryDto } from '../../commerce/coupons/dto/coupons-query.dto';
+import { CouponsService } from '@modules/commerce/coupons/coupons.service';
+import { CreateCouponDto } from '@modules/commerce/coupons/dto/create-coupon.dto';
+import { UpdateCouponDto } from '@modules/commerce/coupons/dto/update-coupon.dto';
+import { CouponsQueryDto } from '@modules/commerce/coupons/dto/coupons-query.dto';
 
 @Controller('admin/coupons')
 export class AdminCouponsController {

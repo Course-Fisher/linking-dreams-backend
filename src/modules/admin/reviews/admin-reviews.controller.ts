@@ -14,9 +14,9 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { ReviewsQueryDto } from '../../courses/reviews/dto/reviews-query.dto';
-import { UpdateReviewDto } from '../../courses/reviews/dto/update-review.dto';
-import { ReviewsService } from '../../courses/reviews/reviews.service';
+import { ReviewsQueryDto } from '@modules/courses/reviews/dto/reviews-query.dto';
+import { UpdateReviewDto } from '@modules/courses/reviews/dto/update-review.dto';
+import { ReviewsService } from '@modules/courses/reviews/reviews.service';
 
 @Controller('admin/courses/:courseId/reviews')
 export class AdminReviewsController {

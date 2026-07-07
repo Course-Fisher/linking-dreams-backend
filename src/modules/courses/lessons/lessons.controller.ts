@@ -2,7 +2,7 @@ import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { LessonsService } from './lessons.service';
-import { SearchQueryDto } from '../../../common/dto/pagination.dto';
+import { SearchQueryDto } from '@dto/pagination.dto';
 
 @Controller('sections/:sectionId/lessons')
 export class LessonsController {

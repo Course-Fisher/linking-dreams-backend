@@ -13,7 +13,7 @@ import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { EnrollmentsService } from './enrollments.service';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
-import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
+import { PaginationQueryDto } from '@dto/pagination.dto';
 
 @Controller('enrollments')
 export class EnrollmentsController {

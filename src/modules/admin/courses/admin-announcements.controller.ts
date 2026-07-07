@@ -15,10 +15,10 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { AnnouncementsQueryDto } from '../../courses/announcements/dto/announcements-query.dto';
-import { CreateAnnouncementDto } from '../../courses/announcements/dto/create-announcement.dto';
-import { UpdateAnnouncementDto } from '../../courses/announcements/dto/update-announcement.dto';
-import { AnnouncementsService } from '../../courses/announcements/announcements.service';
+import { AnnouncementsQueryDto } from '@modules/courses/announcements/dto/announcements-query.dto';
+import { CreateAnnouncementDto } from '@modules/courses/announcements/dto/create-announcement.dto';
+import { UpdateAnnouncementDto } from '@modules/courses/announcements/dto/update-announcement.dto';
+import { AnnouncementsService } from '@modules/courses/announcements/announcements.service';
 
 @Controller('admin/courses/:courseId/announcements')
 export class AdminAnnouncementsController {

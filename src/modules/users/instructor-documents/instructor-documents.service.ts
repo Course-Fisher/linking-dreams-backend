@@ -9,9 +9,9 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, asc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { DocumentFile, schema } from '../../../common/database/schema';
-import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { DocumentFile, schema } from '@db/schema';
+import { CloudinaryService } from '@cloudinary/cloudinary.service';
 import { CreateDocumentDto, DocumentType } from './dto/create-document.dto';
 
 const SIGNED_URL_TTL_SECONDS = 3600;

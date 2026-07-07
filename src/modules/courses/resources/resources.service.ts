@@ -8,12 +8,12 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { paginate } from '../../../common/utils/pagination.util';
-import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
-import { DocumentsService } from '../../../common/shared/documents.service';
-import { StudentCourseAccessService } from '../../../common/shared/student-course-access.service';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { paginate } from '@utils/pagination.util';
+import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { DocumentsService } from '@shared/documents.service';
+import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateResourceDto } from './dto/update-resource.dto';
 

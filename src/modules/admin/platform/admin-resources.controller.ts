@@ -13,8 +13,8 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { UpdateResourceDto } from '../../courses/resources/dto/update-resource.dto';
-import { ResourcesService } from '../../courses/resources/resources.service';
+import { UpdateResourceDto } from '@modules/courses/resources/dto/update-resource.dto';
+import { ResourcesService } from '@modules/courses/resources/resources.service';
 
 @Controller('admin/resources')
 export class AdminResourcesController {

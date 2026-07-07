@@ -15,11 +15,11 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { SearchQueryDto } from '../../../common/dto/pagination.dto';
-import { ReorderDto } from '../../../common/dto/reorder.dto';
-import { CreateLessonDto } from '../../courses/lessons/dto/create-lesson.dto';
-import { UpdateLessonDto } from '../../courses/lessons/dto/update-lesson.dto';
-import { LessonsService } from '../../courses/lessons/lessons.service';
+import { SearchQueryDto } from '@dto/pagination.dto';
+import { ReorderDto } from '@dto/reorder.dto';
+import { CreateLessonDto } from '@modules/courses/lessons/dto/create-lesson.dto';
+import { UpdateLessonDto } from '@modules/courses/lessons/dto/update-lesson.dto';
+import { LessonsService } from '@modules/courses/lessons/lessons.service';
 
 @Controller('admin/sections/:sectionId/lessons')
 export class AdminLessonsController {

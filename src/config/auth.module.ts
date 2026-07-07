@@ -14,9 +14,9 @@ import { organization } from 'better-auth/plugins/organization';
 import { tanstackStartCookies } from 'better-auth/tanstack-start';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../common/database/database-connection';
-import type { schema } from '../common/database/schema';
-import { EmailService } from '../common/email/email.service';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import type { schema } from '@db/schema';
+import { EmailService } from '@email/email.service';
 import { ac, instructorOwnerRole, memberRole, ownerRole } from './auth';
 
 function buildSocialProviders(config: ConfigService) {

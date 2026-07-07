@@ -15,11 +15,11 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { RequireCourseOwnership } from '../../../common/decorators/course-ownership.decorator';
-import { CourseOwnershipGuard } from '../../../common/shared/course-ownership.guard';
-import { ReviewsQueryDto } from '../../courses/reviews/dto/reviews-query.dto';
-import { UpdateReviewDto } from '../../courses/reviews/dto/update-review.dto';
-import { ReviewsService } from '../../courses/reviews/reviews.service';
+import { RequireCourseOwnership } from '@decorators/course-ownership.decorator';
+import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
+import { ReviewsQueryDto } from '@modules/courses/reviews/dto/reviews-query.dto';
+import { UpdateReviewDto } from '@modules/courses/reviews/dto/update-review.dto';
+import { ReviewsService } from '@modules/courses/reviews/reviews.service';
 
 @Controller('instructor/courses/:courseId/reviews')
 @UseGuards(CourseOwnershipGuard)

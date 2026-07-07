@@ -1,5 +1,5 @@
 import { IsIn, IsOptional } from 'class-validator';
-import { PaginationQueryDto } from '../../../../common/dto/pagination.dto';
+import { PaginationQueryDto } from '@dto/pagination.dto';
 
 const RESOURCE_TYPES = [
   'text',

@@ -13,7 +13,7 @@ import { tanstackStartCookies } from 'better-auth/tanstack-start';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 
-import { schema } from '../common/database/schema';
+import { schema } from '@db/schema';
 import { ac, instructorOwnerRole, memberRole, ownerRole } from './auth';
 
 export const auth = betterAuth({

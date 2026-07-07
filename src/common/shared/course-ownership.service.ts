@@ -8,8 +8,8 @@ import { eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
-import { DATABASE_CONNECTION } from '../database/database-connection';
-import { schema } from '../database/schema';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
 import { AuthorizationService } from './authorization.service';
 import { InstructorContextService } from './instructor-context.service';
 

@@ -5,9 +5,9 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { FinanceService } from '../../commerce/finance/finance.service';
-import { InstructorContextService } from '../../../common/shared/instructor-context.service';
-import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
+import { FinanceService } from '@modules/commerce/finance/finance.service';
+import { InstructorContextService } from '@shared/instructor-context.service';
+import { PaginationQueryDto } from '@dto/pagination.dto';
 
 @Controller('instructor/finance')
 export class InstructorFinanceController {

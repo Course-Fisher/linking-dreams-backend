@@ -5,11 +5,8 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import {
-  PaginationQueryDto,
-  SearchQueryDto,
-} from '../../../common/dto/pagination.dto';
-import { StudentsService } from '../../users/students/students.service';
+import { PaginationQueryDto, SearchQueryDto } from '@dto/pagination.dto';
+import { StudentsService } from '@modules/users/students/students.service';
 
 @Controller('admin/students')
 export class AdminStudentsController {

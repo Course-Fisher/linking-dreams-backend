@@ -5,8 +5,8 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { EnrollmentsService } from '../../commerce/enrollments/enrollments.service';
-import { EnrollmentsQueryDto } from '../../commerce/enrollments/dto/enrollments-query.dto';
+import { EnrollmentsService } from '@modules/commerce/enrollments/enrollments.service';
+import { EnrollmentsQueryDto } from '@modules/commerce/enrollments/dto/enrollments-query.dto';
 
 @Controller('instructor/enrollments')
 export class InstructorEnrollmentsController {

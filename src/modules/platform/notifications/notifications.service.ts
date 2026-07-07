@@ -10,12 +10,12 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { interval, merge, Observable, Subject } from 'rxjs';
 import { map, finalize } from 'rxjs/operators';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { paginate } from '../../../common/utils/pagination.util';
-import { Page } from '../../../common/dto/cursor-page.dto';
-import { AuthorizationService } from '../../../common/shared/authorization.service';
-import { OrganizationService } from '../../organization/organization.service';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { paginate } from '@utils/pagination.util';
+import { Page } from '@dto/cursor-page.dto';
+import { AuthorizationService } from '@shared/authorization.service';
+import { OrganizationService } from '@modules/organization/organization.service';
 import {
   CreateNotificationDto,
   NotificationType,

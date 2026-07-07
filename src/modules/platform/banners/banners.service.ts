@@ -2,10 +2,10 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, desc, eq, ilike } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { Page } from '../../../common/dto/cursor-page.dto';
-import { paginate } from '../../../common/utils/pagination.util';
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
+import { Page } from '@dto/cursor-page.dto';
+import { paginate } from '@utils/pagination.util';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
 import { BannersQueryDto } from './dto/banners-query.dto';
 import { CreateBannerDto } from './dto/create-banner.dto';
 import { UpdateBannerDto } from './dto/update-banner.dto';

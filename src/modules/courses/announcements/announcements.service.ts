@@ -3,13 +3,13 @@ import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { paginate } from '../../../common/utils/pagination.util';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { paginate } from '@utils/pagination.util';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
+import { CourseOwnershipService } from '@shared/course-ownership.service';
 
 interface AnnouncementsQueryParams {
   type?: 'announcement' | 'review' | 'enrollment' | 'course_published';

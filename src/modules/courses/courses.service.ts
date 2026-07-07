@@ -22,11 +22,11 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { DATABASE_CONNECTION } from '../../common/database/database-connection';
-import { schema } from '../../common/database/schema';
-import { AuthorizationService } from '../../common/shared/authorization.service';
-import { InstructorContextService } from '../../common/shared/instructor-context.service';
-import { paginate } from '../../common/utils/pagination.util';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { AuthorizationService } from '@shared/authorization.service';
+import { InstructorContextService } from '@shared/instructor-context.service';
+import { paginate } from '@utils/pagination.util';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 

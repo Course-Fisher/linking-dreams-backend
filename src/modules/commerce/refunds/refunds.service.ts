@@ -10,11 +10,11 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { paginate } from '../../../common/utils/pagination.util';
-import { AuthorizationService } from '../../../common/shared/authorization.service';
-import { InstructorContextService } from '../../../common/shared/instructor-context.service';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { paginate } from '@utils/pagination.util';
+import { AuthorizationService } from '@shared/authorization.service';
+import { InstructorContextService } from '@shared/instructor-context.service';
 import { CreateRefundRequestDto } from './dto/create-refund-request.dto';
 import { ReviewRefundDto } from './dto/review-refund.dto';
 import { RefundsQueryDto } from './dto/refunds-query.dto';

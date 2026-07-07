@@ -5,10 +5,10 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import PDFDocument from 'pdfkit';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { paginate } from '../../../common/utils/pagination.util';
-import { InstructorContextService } from '../../../common/shared/instructor-context.service';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { paginate } from '@utils/pagination.util';
+import { InstructorContextService } from '@shared/instructor-context.service';
 
 interface InvoiceData {
   invoiceNumber: string;

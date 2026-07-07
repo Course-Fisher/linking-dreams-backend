@@ -1,7 +1,7 @@
 import { IsBoolean, IsOptional, IsString } from 'class-validator';
 import { Type } from 'class-transformer';
 
-import { SearchQueryDto } from '../../../../common/dto/pagination.dto';
+import { SearchQueryDto } from '@dto/pagination.dto';
 
 export class BannersQueryDto extends SearchQueryDto {
   @IsOptional()

@@ -8,8 +8,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { desc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
 
 @Injectable()
 export class CourseReviewService {

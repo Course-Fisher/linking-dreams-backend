@@ -9,9 +9,9 @@ import {
 } from '@nestjs/common';
 import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
 
-import { InstructorOnboardingService } from '../../users/instructor-profiles/instructor-onboarding.service';
-import { ProfilesQueryDto } from '../../users/instructor-profiles/dto/profiles-query.dto';
-import { ReviewProfileDto } from '../../users/instructor-profiles/dto/review-profile.dto';
+import { InstructorOnboardingService } from '@modules/users/instructor-profiles/instructor-onboarding.service';
+import { ProfilesQueryDto } from '@modules/users/instructor-profiles/dto/profiles-query.dto';
+import { ReviewProfileDto } from '@modules/users/instructor-profiles/dto/review-profile.dto';
 
 @Controller('admin/instructor/onboarding')
 export class AdminInstructorController {

@@ -1,23 +1,23 @@
 import { Module } from '@nestjs/common';
 
-import { AnnouncementsModule } from '../courses/announcements/announcements.module';
-import { AttendanceModule } from '../learning/attendance/attendance.module';
-import { BannersModule } from '../platform/banners/banners.module';
-import { CoursesModule } from '../courses/courses.module';
-import { EnrollmentsModule } from '../commerce/enrollments/enrollments.module';
-import { LessonsModule } from '../courses/lessons/lessons.module';
-import { ResourcesModule } from '../courses/resources/resources.module';
-import { ReviewsModule } from '../courses/reviews/reviews.module';
-import { SectionsModule } from '../courses/sections/sections.module';
-import { StudentsModule } from '../users/students/students.module';
-import { TransactionsModule } from '../commerce/transactions/transactions.module';
-import { WishlistsModule } from '../courses/wishlists/wishlists.module';
-import { DocumentsModule } from '../learning/documents/documents.module';
-import { InstructorProfilesModule } from '../users/instructor-profiles/instructor-profiles.module';
-import { InstructorAnalyticsModule } from '../users/instructor-analytics/instructor-analytics.module';
-import { CouponsModule } from '../commerce/coupons/coupons.module';
-import { RefundsModule } from '../commerce/refunds/refunds.module';
-import { FinanceModule } from '../commerce/finance/finance.module';
+import { AnnouncementsModule } from '@modules/courses/announcements/announcements.module';
+import { AttendanceModule } from '@modules/learning/attendance/attendance.module';
+import { BannersModule } from '@modules/platform/banners/banners.module';
+import { CoursesModule } from '@modules/courses/courses.module';
+import { EnrollmentsModule } from '@modules/commerce/enrollments/enrollments.module';
+import { LessonsModule } from '@modules/courses/lessons/lessons.module';
+import { ResourcesModule } from '@modules/courses/resources/resources.module';
+import { ReviewsModule } from '@modules/courses/reviews/reviews.module';
+import { SectionsModule } from '@modules/courses/sections/sections.module';
+import { StudentsModule } from '@modules/users/students/students.module';
+import { TransactionsModule } from '@modules/commerce/transactions/transactions.module';
+import { WishlistsModule } from '@modules/courses/wishlists/wishlists.module';
+import { InstructorDocumentsModule } from '@modules/users/instructor-documents/instructor-documents.module';
+import { InstructorProfilesModule } from '@modules/users/instructor-profiles/instructor-profiles.module';
+import { InstructorAnalyticsModule } from '@modules/users/instructor-analytics/instructor-analytics.module';
+import { CouponsModule } from '@modules/commerce/coupons/coupons.module';
+import { RefundsModule } from '@modules/commerce/refunds/refunds.module';
+import { FinanceModule } from '@modules/commerce/finance/finance.module';
 
 import { InstructorController } from './instructor.controller';
 import { InstructorCouponsController } from './commerce/instructor-coupons.controller';
@@ -52,7 +52,7 @@ import { InstructorOrganizationHook } from './instructor-organization.hook';
     StudentsModule,
     TransactionsModule,
     WishlistsModule,
-    DocumentsModule,
+    InstructorDocumentsModule,
     InstructorProfilesModule,
     InstructorAnalyticsModule,
     CouponsModule,

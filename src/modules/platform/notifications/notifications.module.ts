@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { OrganizationModule } from '../../organization/organization.module';
+import { OrganizationModule } from '@modules/organization/organization.module';
 import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsListener } from './notifications.listener';

@@ -3,11 +3,11 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, count, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { CloudinaryService } from '../../../common/cloudinary/cloudinary.service';
-import { InstructorContextService } from '../../../common/shared/instructor-context.service';
-import { InstructorDocumentsService } from '../../learning/documents/documents.service';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { CloudinaryService } from '@cloudinary/cloudinary.service';
+import { InstructorContextService } from '@shared/instructor-context.service';
+import { InstructorDocumentsService } from '../../users/instructor-documents/instructor-documents.service';
 interface RevenueQueryParams {
   range?: 'day' | 'weekly' | 'monthly' | '3month';
   from?: string;

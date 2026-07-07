@@ -16,19 +16,16 @@ import {
 } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '../../../common/database/database-connection';
-import { schema } from '../../../common/database/schema';
-import { paginate } from '../../../common/utils/pagination.util';
-import {
-  PaginationQueryDto,
-  SearchQueryDto,
-} from '../../../common/dto/pagination.dto';
-import { PLATFORM_ORG_SLUG } from '../../../config/auth';
-import { AuthorizationService } from '../../../common/shared/authorization.service';
-import { InstructorContextService } from '../../../common/shared/instructor-context.service';
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
+import { paginate } from '@utils/pagination.util';
+import { PaginationQueryDto, SearchQueryDto } from '@dto/pagination.dto';
+import { PLATFORM_ORG_SLUG } from '@config/auth';
+import { AuthorizationService } from '@shared/authorization.service';
+import { InstructorContextService } from '@shared/instructor-context.service';
 import { UpdateStudentProfileDto } from './dto/update-student-profile.dto';
 import { SetStudentPreferencesDto } from './dto/set-student-preferences.dto';
-import { AttendanceService } from '../../learning/attendance/attendance.service';
+import { AttendanceService } from '@modules/learning/attendance/attendance.service';
 
 const MY_PROFILE_FIELDS = {
   id: schema.user.id,
