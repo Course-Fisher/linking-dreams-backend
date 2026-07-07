@@ -1,22 +1,8 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  ParseIntPipe,
-  Patch,
-  Query,
-} from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
 
 import { TransactionsService } from '../../commerce/transactions/transactions.service';
 import { TransactionsQueryDto } from '../../commerce/transactions/dto/transactions-query.dto';
-import { VerifyTransactionDto } from '../../commerce/transactions/dto/verify-transaction.dto';
 
 @Controller('admin/transactions')
 export class AdminTransactionsController {
@@ -36,16 +22,5 @@ export class AdminTransactionsController {
   @MemberHasPermission({ permissions: { transactions: ['read'] } })
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.transactionsService.findOneForAdmin(id);
-  }
-
-  @Patch(':id/verify')
-  @MemberHasPermission({ permissions: { transactions: ['update'] } })
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
-  verify(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: VerifyTransactionDto,
-    @Session() session: UserSession,
-  ) {
-    return this.transactionsService.verify(id, dto, session);
   }
 }

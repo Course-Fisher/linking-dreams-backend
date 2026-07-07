@@ -17,6 +17,7 @@ import { AuthorizationService } from '../../../common/shared/authorization.servi
 import { CourseOwnershipService } from '../../../common/shared/course-ownership.service';
 import { InstructorContextService } from '../../../common/shared/instructor-context.service';
 import { TransactionsService } from '../transactions/transactions.service';
+import { PaymentsService } from '../payments/payments.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
@@ -38,6 +39,7 @@ export class EnrollmentsService {
     private readonly authorizationService: AuthorizationService,
     private readonly courseOwnershipService: CourseOwnershipService,
     private readonly transactionsService: TransactionsService,
+    private readonly paymentsService: PaymentsService,
     private readonly couponsService: CouponsService,
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
@@ -231,7 +233,6 @@ export class EnrollmentsService {
           originalAmount,
           discountAmount,
           couponId,
-          image: dto.image,
           remarks: dto.remarks,
           sectionIds: dto.sectionIds,
         },
@@ -263,7 +264,13 @@ export class EnrollmentsService {
       courseTitle: course.title,
     });
 
-    return { transaction, status: 'pending', isFree: false };
+    const payment = await this.paymentsService.initiate(
+      transaction.id,
+      dto.provider ?? 'esewa',
+      session,
+    );
+
+    return { transaction, payment, status: 'pending', isFree: false };
   }
 
   private async resolveSectionPurchaseAmount(

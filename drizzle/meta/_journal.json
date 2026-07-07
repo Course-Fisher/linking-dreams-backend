@@ -50,6 +50,20 @@
       "when": 1783476114047,
       "tag": "0006_calm_nomad",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1783572186861,
+      "tag": "0007_absurd_tiger_shark",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1783585467487,
+      "tag": "0008_zippy_leader",
+      "breakpoints": true
     }
   ]
 }

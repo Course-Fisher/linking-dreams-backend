@@ -36,6 +36,8 @@ export class CategoriesService {
     title: schema.categories.title,
     description: schema.categories.description,
     thumbnail: schema.categories.thumbnail,
+    createdAt: schema.categories.createdAt,
+    updatedAt: schema.categories.updatedAt,
   } as const;
 
   async findAll() {
