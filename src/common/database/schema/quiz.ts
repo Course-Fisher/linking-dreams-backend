@@ -11,7 +11,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { user } from './auth';
-import { courses } from './courses';
+import { courses, sections, contentScopeEnum } from './courses';
 
 export const quizzes = pgTable(
   'quizzes',
@@ -20,6 +20,10 @@ export const quizzes = pgTable(
     courseId: integer('course_id')
       .notNull()
       .references(() => courses.id, { onDelete: 'cascade' }),
+    sectionId: integer('section_id').references(() => sections.id, {
+      onDelete: 'cascade',
+    }),
+    scope: contentScopeEnum('scope').notNull().default('course'),
 
     title: varchar({ length: 255 }).notNull(),
     description: text(),
@@ -34,7 +38,10 @@ export const quizzes = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (t) => [index('idx_quizzes_course').on(t.courseId)],
+  (t) => [
+    index('idx_quizzes_course').on(t.courseId),
+    index('idx_quizzes_section').on(t.sectionId),
+  ],
 );
 
 export const quizQuestions = pgTable(
@@ -96,6 +103,10 @@ export const quizzesRelations = relations(quizzes, ({ one, many }) => ({
   course: one(courses, {
     fields: [quizzes.courseId],
     references: [courses.id],
+  }),
+  section: one(sections, {
+    fields: [quizzes.sectionId],
+    references: [sections.id],
   }),
   questions: many(quizQuestions),
   attempts: many(quizAttempts),

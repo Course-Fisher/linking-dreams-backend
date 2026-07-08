@@ -35,11 +35,14 @@ export class AttendanceController {
   findSessions(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Query() query: PaginationQueryDto,
+    @Query('sectionId', new ParseIntPipe({ optional: true }))
+    sectionId: number | undefined,
     @Session() session: UserSession,
   ) {
     return this.attendanceService.findSessionsForCourse(courseId, session, {
       page: query.page ?? 1,
       limit: query.limit,
+      sectionId,
     });
   }
 

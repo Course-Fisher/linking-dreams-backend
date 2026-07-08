@@ -40,6 +40,8 @@ export const resourceScopeEnum = pgEnum('resource_scope', [
   'student',
 ]);
 
+export const contentScopeEnum = pgEnum('content_scope', ['course', 'section']);
+
 export const resourceTypeEnum = pgEnum('resource_type', [
   'text',
   'image',
@@ -262,6 +264,10 @@ export const announcements = pgTable(
     courseId: integer('course_id')
       .notNull()
       .references(() => courses.id, { onDelete: 'cascade' }),
+    sectionId: integer('section_id').references(() => sections.id, {
+      onDelete: 'cascade',
+    }),
+    scope: contentScopeEnum('scope').notNull().default('course'),
     title: varchar({ length: 255 }).notNull(),
     content: text().notNull(),
     isPublished: boolean('is_published').default(false).notNull(),
@@ -273,7 +279,10 @@ export const announcements = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (t) => [index('idx_announcements_course').on(t.courseId)],
+  (t) => [
+    index('idx_announcements_course').on(t.courseId),
+    index('idx_announcements_section').on(t.sectionId),
+  ],
 );
 
 export const coursesRelations = relations(courses, ({ one, many }) => ({
@@ -359,5 +368,9 @@ export const announcementsRelations = relations(announcements, ({ one }) => ({
   course: one(courses, {
     fields: [announcements.courseId],
     references: [courses.id],
+  }),
+  section: one(sections, {
+    fields: [announcements.sectionId],
+    references: [sections.id],
   }),
 }));

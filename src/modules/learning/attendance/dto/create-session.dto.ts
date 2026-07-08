@@ -9,6 +9,11 @@ import {
 } from 'class-validator';
 
 export class CreateSessionDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  sectionId?: number;
+
   @IsString()
   @MaxLength(255)
   title: string;

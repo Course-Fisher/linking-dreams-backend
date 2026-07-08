@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
@@ -31,9 +32,13 @@ export class QuizzesController {
   @Get('courses/:courseId/quizzes')
   findAllForCourse(
     @Param('courseId', ParseIntPipe) courseId: number,
+    @Query('sectionId', new ParseIntPipe({ optional: true }))
+    sectionId: number | undefined,
     @Session() session: UserSession,
   ) {
-    return this.quizzesService.findAllForCourse(courseId, session);
+    return this.quizzesService.findAllForCourse(courseId, session, {
+      sectionId,
+    });
   }
 
   @Get('quizzes/:id')

@@ -92,6 +92,19 @@ export class ResourcesService {
     return conditions;
   }
 
+  async findSectionScoped(sectionIds: number[]) {
+    if (sectionIds.length === 0) return [];
+    const rows = await this.database.query.courseResources.findMany({
+      where: and(
+        eq(schema.courseResources.scope, 'section'),
+        inArray(schema.courseResources.sectionId, sectionIds),
+      ),
+      columns: RESOURCE_PUBLIC_COLUMNS,
+      orderBy: asc(schema.courseResources.order),
+    });
+    return this.withDocumentsMany(rows);
+  }
+
   async findByCourse(
     courseId: number,
     session: UserSession | undefined | null,

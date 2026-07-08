@@ -29,6 +29,7 @@ export class AnnouncementsController {
   ) {
     const params = {
       type: query.type,
+      sectionId: query.sectionId,
       page: query.page ?? 1,
       limit: query.limit,
     };

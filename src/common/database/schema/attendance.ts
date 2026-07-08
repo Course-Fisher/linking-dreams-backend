@@ -11,7 +11,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { user } from './auth';
-import { courses } from './courses';
+import { courses, sections, contentScopeEnum } from './courses';
 
 export const attendanceStatusEnum = pgEnum('attendance_status', [
   'present',
@@ -26,6 +26,10 @@ export const classSessions = pgTable(
     courseId: integer('course_id')
       .notNull()
       .references(() => courses.id, { onDelete: 'cascade' }),
+    sectionId: integer('section_id').references(() => sections.id, {
+      onDelete: 'cascade',
+    }),
+    scope: contentScopeEnum('scope').notNull().default('course'),
     title: varchar({ length: 255 }).notNull(),
     scheduledAt: timestamp('scheduled_at').notNull(),
     durationMinutes: integer('duration_minutes'),
@@ -39,6 +43,7 @@ export const classSessions = pgTable(
   },
   (t) => [
     index('idx_class_sessions_course').on(t.courseId),
+    index('idx_class_sessions_section').on(t.sectionId),
     index('idx_class_sessions_scheduled').on(t.scheduledAt),
   ],
 );
@@ -70,6 +75,10 @@ export const classSessionsRelations = relations(
     course: one(courses, {
       fields: [classSessions.courseId],
       references: [courses.id],
+    }),
+    section: one(sections, {
+      fields: [classSessions.sectionId],
+      references: [sections.id],
     }),
     records: many(attendanceRecords),
   }),
