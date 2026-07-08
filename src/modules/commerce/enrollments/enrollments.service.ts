@@ -31,6 +31,14 @@ interface EnrollmentsQueryParams {
   limit?: number;
 }
 
+const ENROLLMENT_INTENT_COLUMNS = {
+  id: schema.enrollments.id,
+  courseId: schema.enrollments.courseId,
+  status: schema.enrollments.status,
+  accessType: schema.enrollments.accessType,
+  enrolledAt: schema.enrollments.enrolledAt,
+} as const;
+
 @Injectable()
 export class EnrollmentsService {
   constructor(
@@ -132,7 +140,7 @@ export class EnrollmentsService {
             pricePaid: '0',
             crn: this.nextCrn(dto.courseId),
           })
-          .returning();
+          .returning(ENROLLMENT_INTENT_COLUMNS);
 
         await this.transactionsService.create(
           {
@@ -185,7 +193,7 @@ export class EnrollmentsService {
           pricePaid: '0',
           crn: this.nextCrn(dto.courseId),
         })
-        .returning();
+        .returning(ENROLLMENT_INTENT_COLUMNS);
 
       this.eventEmitter.emit('enrollment.created', {
         enrollmentId: enrollment.id,
@@ -410,7 +418,6 @@ export class EnrollmentsService {
         courseId: true,
       },
       with: {
-        student: { columns: { id: true, name: true, email: true } },
         course: {
           columns: { id: true, title: true, slug: true, thumbnail: true },
         },
@@ -595,10 +602,8 @@ export class EnrollmentsService {
       columns: {
         id: true,
         status: true,
-        pricePaid: true,
+        accessType: true,
         enrolledAt: true,
-        completedAt: true,
-        courseId: true,
       },
       where: and(
         eq(schema.enrollments.courseId, courseId),

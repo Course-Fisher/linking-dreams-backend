@@ -1,4 +1,5 @@
-import { IsIn, IsOptional } from 'class-validator';
+import { IsIn, IsInt, IsOptional } from 'class-validator';
+import { Type } from 'class-transformer';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 
 const RESOURCE_TYPES = [
@@ -14,4 +15,9 @@ export class ResourcesQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(RESOURCE_TYPES)
   type?: (typeof RESOURCE_TYPES)[number];
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  sectionId?: number;
 }

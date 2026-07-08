@@ -64,6 +64,27 @@
       "when": 1783585467487,
       "tag": "0008_zippy_leader",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1783685514859,
+      "tag": "0009_marvelous_warstar",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1783685533872,
+      "tag": "0010_youthful_eternals",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1783686150526,
+      "tag": "0011_flaky_puppet_master",
+      "breakpoints": true
     }
   ]
 }

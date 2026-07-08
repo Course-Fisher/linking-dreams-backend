@@ -10,7 +10,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { user } from './auth';
-import { courses, lessons } from './courses';
+import { courses, lessons, sections, contentScopeEnum } from './courses';
 
 export const courseQuestions = pgTable(
   'course_questions',
@@ -19,6 +19,10 @@ export const courseQuestions = pgTable(
     courseId: integer('course_id')
       .notNull()
       .references(() => courses.id, { onDelete: 'cascade' }),
+    sectionId: integer('section_id').references(() => sections.id, {
+      onDelete: 'cascade',
+    }),
+    scope: contentScopeEnum('scope').notNull().default('course'),
     lessonId: integer('lesson_id').references(() => lessons.id, {
       onDelete: 'set null',
     }),
@@ -36,7 +40,10 @@ export const courseQuestions = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (t) => [index('idx_course_questions_course').on(t.courseId)],
+  (t) => [
+    index('idx_course_questions_course').on(t.courseId),
+    index('idx_course_questions_section').on(t.sectionId),
+  ],
 );
 
 export const courseAnswers = pgTable(
@@ -68,6 +75,10 @@ export const courseQuestionsRelations = relations(
     course: one(courses, {
       fields: [courseQuestions.courseId],
       references: [courses.id],
+    }),
+    section: one(sections, {
+      fields: [courseQuestions.sectionId],
+      references: [sections.id],
     }),
     lesson: one(lessons, {
       fields: [courseQuestions.lessonId],

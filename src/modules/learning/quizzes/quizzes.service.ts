@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -6,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -31,14 +32,32 @@ export class QuizzesService {
     private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
+  private async assertSectionInCourse(sectionId: number, courseId: number) {
+    const section = await this.database.query.sections.findFirst({
+      where: and(
+        eq(schema.sections.id, sectionId),
+        eq(schema.sections.courseId, courseId),
+      ),
+      columns: { id: true },
+    });
+    if (!section) {
+      throw new BadRequestException('Section does not belong to this course');
+    }
+  }
+
   async create(courseId: number, dto: CreateQuizDto, session: UserSession) {
     await this.courseOwnership.assertCourseOwnership(courseId, session);
+    if (dto.sectionId !== undefined) {
+      await this.assertSectionInCourse(dto.sectionId, courseId);
+    }
 
     const quizId = await this.database.transaction(async (tx) => {
       const [quiz] = await tx
         .insert(schema.quizzes)
         .values({
           courseId,
+          sectionId: dto.sectionId ?? null,
+          scope: dto.sectionId ? 'section' : 'course',
           title: dto.title,
           description: dto.description,
           passingScore: dto.passingScore ?? 70,
@@ -54,7 +73,11 @@ export class QuizzesService {
     return { id: quizId, message: 'Quiz created' };
   }
 
-  async findAllForCourse(courseId: number, session: UserSession) {
+  async findAllForCourse(
+    courseId: number,
+    session: UserSession,
+    params: { sectionId?: number } = {},
+  ) {
     const canManage = await this.courseOwnership.validateCourseOwnership(
       courseId,
       session,
@@ -64,13 +87,16 @@ export class QuizzesService {
       await this.requireEnrollment(courseId, session.user.id);
     }
 
+    const conditions: SQL[] = [eq(schema.quizzes.courseId, courseId)];
+    if (!canManage) {
+      conditions.push(eq(schema.quizzes.isPublished, true));
+    }
+    if (params.sectionId !== undefined) {
+      conditions.push(eq(schema.quizzes.sectionId, params.sectionId));
+    }
+
     const quizzes = await this.database.query.quizzes.findMany({
-      where: canManage
-        ? eq(schema.quizzes.courseId, courseId)
-        : and(
-            eq(schema.quizzes.courseId, courseId),
-            eq(schema.quizzes.isPublished, true),
-          ),
+      where: and(...conditions),
       orderBy: asc(schema.quizzes.order),
       with: { questions: { columns: { id: true } } },
     });

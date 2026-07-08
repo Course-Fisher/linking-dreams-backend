@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { UserSession } from '@thallesp/nestjs-better-auth';
@@ -13,6 +18,7 @@ import { CourseOwnershipService } from '@shared/course-ownership.service';
 
 interface AnnouncementsQueryParams {
   type?: 'announcement' | 'review' | 'enrollment' | 'course_published';
+  sectionId?: number;
   page?: number;
   limit?: number;
 }
@@ -26,6 +32,19 @@ export class AnnouncementsService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
+  private async assertSectionInCourse(sectionId: number, courseId: number) {
+    const section = await this.database.query.sections.findFirst({
+      where: and(
+        eq(schema.sections.id, sectionId),
+        eq(schema.sections.courseId, courseId),
+      ),
+      columns: { id: true },
+    });
+    if (!section) {
+      throw new BadRequestException('Section does not belong to this course');
+    }
+  }
+
   async create(
     courseId: number,
     createDto: CreateAnnouncementDto,
@@ -36,7 +55,10 @@ export class AnnouncementsService {
       session,
     );
 
-    const { isPublished, studentIds, ...rest } = createDto;
+    const { isPublished, studentIds, sectionId, ...rest } = createDto;
+    if (sectionId !== undefined) {
+      await this.assertSectionInCourse(sectionId, courseId);
+    }
     const publishedAt = isPublished ? new Date() : null;
 
     const [newAnnouncement] = await this.database
@@ -44,6 +66,8 @@ export class AnnouncementsService {
       .values({
         ...rest,
         courseId,
+        sectionId: sectionId ?? null,
+        scope: sectionId ? 'section' : 'course',
         isPublished: isPublished ?? false,
         publishedAt,
         expiresAt: createDto.expiresAt ? new Date(createDto.expiresAt) : null,
@@ -89,6 +113,9 @@ export class AnnouncementsService {
     const conditions: (SQL | undefined)[] = [
       eq(schema.announcements.courseId, courseId),
     ];
+    if (params.sectionId !== undefined) {
+      conditions.push(eq(schema.announcements.sectionId, params.sectionId));
+    }
     const whereCondition = and(...conditions);
 
     const announcements = await this.database.query.announcements.findMany({
@@ -109,14 +136,22 @@ export class AnnouncementsService {
 
     const offset = (page - 1) * limit;
 
+    const conditions: SQL[] = [
+      eq(schema.announcements.courseId, courseId),
+      eq(schema.announcements.isPublished, true),
+      sql`(${schema.announcements.expiresAt} IS NULL OR ${schema.announcements.expiresAt} > NOW())`,
+    ];
+    if (params.sectionId !== undefined) {
+      conditions.push(eq(schema.announcements.sectionId, params.sectionId));
+    }
+
     const announcements = await this.database.query.announcements.findMany({
-      where: and(
-        eq(schema.announcements.courseId, courseId),
-        eq(schema.announcements.isPublished, true),
-        sql`(${schema.announcements.expiresAt} IS NULL OR ${schema.announcements.expiresAt} > NOW())`,
-      ),
+      where: and(...conditions),
       columns: {
         id: true,
+        courseId: true,
+        sectionId: true,
+        scope: true,
         title: true,
         content: true,
         publishedAt: true,
@@ -138,6 +173,17 @@ export class AnnouncementsService {
         eq(schema.announcements.courseId, courseId),
         eq(schema.announcements.isPublished, true),
       ),
+      columns: {
+        id: true,
+        courseId: true,
+        sectionId: true,
+        scope: true,
+        title: true,
+        content: true,
+        publishedAt: true,
+        expiresAt: true,
+        createdAt: true,
+      },
     });
 
     if (!announcement) {
