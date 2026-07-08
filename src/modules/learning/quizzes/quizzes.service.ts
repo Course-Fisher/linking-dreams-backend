@@ -148,9 +148,15 @@ export class QuizzesService {
     });
     if (!quiz) throw new NotFoundException('Quiz not found');
     await this.courseOwnership.assertCourseOwnership(quiz.courseId, session);
+    if (dto.sectionId !== undefined) {
+      await this.assertSectionInCourse(dto.sectionId, quiz.courseId);
+    }
 
     await this.database.transaction(async (tx) => {
       const meta = {
+        ...(dto.sectionId !== undefined
+          ? { sectionId: dto.sectionId, scope: 'section' as const }
+          : {}),
         ...(dto.title !== undefined ? { title: dto.title } : {}),
         ...(dto.description !== undefined
           ? { description: dto.description }

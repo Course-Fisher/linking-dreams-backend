@@ -71,7 +71,12 @@ export class AttendanceService {
   async findSessionsForCourse(
     courseId: number,
     session: UserSession,
-    params: { page?: number; limit?: number; sectionId?: number },
+    params: {
+      page?: number;
+      limit?: number;
+      scope?: 'course' | 'section';
+      sectionId?: number;
+    },
   ) {
     await this.requireCourseAccess(courseId, session);
 
@@ -81,14 +86,13 @@ export class AttendanceService {
     const conditions: SQL[] = [eq(schema.classSessions.courseId, courseId)];
     if (params.sectionId !== undefined) {
       conditions.push(eq(schema.classSessions.sectionId, params.sectionId));
+    } else {
+      conditions.push(eq(schema.classSessions.scope, params.scope ?? 'course'));
     }
 
     const rows = await this.database
       .select({
         id: schema.classSessions.id,
-        courseId: schema.classSessions.courseId,
-        sectionId: schema.classSessions.sectionId,
-        scope: schema.classSessions.scope,
         title: schema.classSessions.title,
         scheduledAt: schema.classSessions.scheduledAt,
         durationMinutes: schema.classSessions.durationMinutes,
@@ -124,10 +128,17 @@ export class AttendanceService {
       classSession.courseId,
       session,
     );
+    if (dto.sectionId !== undefined) {
+      await this.assertSectionInCourse(dto.sectionId, classSession.courseId);
+    }
 
     const [updated] = await this.database
       .update(schema.classSessions)
       .set({
+        ...(dto.sectionId !== undefined && {
+          sectionId: dto.sectionId,
+          scope: 'section' as const,
+        }),
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.scheduledAt !== undefined && {
           scheduledAt: new Date(dto.scheduledAt),
