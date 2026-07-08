@@ -228,7 +228,7 @@ export class SectionsService {
     const isUnlocked = (section: (typeof sections)[number]) =>
       section.isFree || fullAccess || unlockedSectionIds.has(section.id);
 
-    const [resources, quizRows, questionRows] = await Promise.all([
+    const [resources, quizRows, questionRows, sessionRows] = await Promise.all([
       this.resourcesService.findSectionScoped(sectionIds),
       this.database.query.quizzes.findMany({
         where: and(
@@ -264,6 +264,18 @@ export class SectionsService {
           desc(schema.courseQuestions.createdAt),
         ],
       }),
+      this.database.query.classSessions.findMany({
+        where: inArray(schema.classSessions.sectionId, sectionIds),
+        columns: {
+          id: true,
+          sectionId: true,
+          title: true,
+          scheduledAt: true,
+          durationMinutes: true,
+          meetingUrl: true,
+        },
+        orderBy: asc(schema.classSessions.scheduledAt),
+      }),
     ]);
 
     const groupBySection = <T extends { sectionId: number | null }>(
@@ -282,6 +294,7 @@ export class SectionsService {
     const resourcesBySection = groupBySection(resources);
     const quizzesBySection = groupBySection(quizRows);
     const questionsBySection = groupBySection(questionRows);
+    const sessionsBySection = groupBySection(sessionRows);
 
     return sections.map((section) => {
       const unlocked = isUnlocked(section);
@@ -328,6 +341,15 @@ export class SectionsService {
           author: q.author,
           createdAt: q.createdAt,
         })),
+        sessions: unlocked
+          ? (sessionsBySection.get(section.id) ?? []).map((s) => ({
+              id: s.id,
+              title: s.title,
+              scheduledAt: s.scheduledAt,
+              durationMinutes: s.durationMinutes,
+              meetingUrl: s.meetingUrl,
+            }))
+          : [],
       };
     });
   }

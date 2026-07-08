@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -221,6 +222,19 @@ export class ResourcesService {
     return section.courseId;
   }
 
+  private async assertSectionInCourse(sectionId: number, courseId: number) {
+    const section = await this.database.query.sections.findFirst({
+      where: and(
+        eq(schema.sections.id, sectionId),
+        eq(schema.sections.courseId, courseId),
+      ),
+      columns: { id: true },
+    });
+    if (!section) {
+      throw new BadRequestException('Section does not belong to this course');
+    }
+  }
+
   async createForSection(
     sectionId: number,
     dto: CreateResourceDto,
@@ -402,10 +416,17 @@ export class ResourcesService {
       resource.courseId,
       session,
     );
+    if (dto.sectionId !== undefined) {
+      await this.assertSectionInCourse(dto.sectionId, resource.courseId);
+    }
 
     const [updated] = await this.database
       .update(schema.courseResources)
       .set({
+        ...(dto.sectionId !== undefined && {
+          sectionId: dto.sectionId,
+          scope: 'section' as const,
+        }),
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.type !== undefined && { type: dto.type }),
         ...(dto.url !== undefined && { url: dto.url }),

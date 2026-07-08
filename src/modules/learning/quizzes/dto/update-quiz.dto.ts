@@ -15,6 +15,11 @@ import { CreateQuizQuestionDto } from './create-quiz.dto';
 
 export class UpdateQuizDto {
   @IsOptional()
+  @IsInt()
+  @Min(1)
+  sectionId?: number;
+
+  @IsOptional()
   @IsString()
   @MaxLength(255)
   title?: string;

@@ -243,7 +243,10 @@ export class AnnouncementsService {
       session,
     );
 
-    const { isPublished, expiresAt, ...rest } = updateDto;
+    const { isPublished, expiresAt, sectionId, ...rest } = updateDto;
+    if (sectionId !== undefined) {
+      await this.assertSectionInCourse(sectionId, courseId);
+    }
 
     const current = await this.database.query.announcements.findFirst({
       where: eq(schema.announcements.id, announcementId),
@@ -261,6 +264,10 @@ export class AnnouncementsService {
       .update(schema.announcements)
       .set({
         ...rest,
+        ...(sectionId !== undefined && {
+          sectionId,
+          scope: 'section' as const,
+        }),
         ...(isPublished !== undefined && { isPublished }),
         ...(publishedAt && { publishedAt }),
         ...(expiresAt && { expiresAt: new Date(expiresAt) }),
