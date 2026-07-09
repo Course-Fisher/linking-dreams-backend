@@ -35,7 +35,7 @@ export class CourseReviewService {
       columns: { status: true },
     });
     if (!course) throw new NotFoundException('Course not found');
-    if (course.status !== 'draft') {
+    if (course.status === 'pending') {
       throw new ConflictException('Course has already been submitted');
     }
 
@@ -147,6 +147,33 @@ export class CourseReviewService {
 
       return updated;
     });
+  }
+
+  async requestChanges(courseId: number, authorId: string, message: string) {
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { status: true },
+    });
+    if (!course) throw new NotFoundException('Course not found');
+    if (course.status !== 'pending') {
+      throw new ConflictException('Course is not awaiting review');
+    }
+
+    await this.database.transaction(async (tx) => {
+      await tx
+        .update(schema.courses)
+        .set({ status: 'draft', updatedAt: new Date() })
+        .where(eq(schema.courses.id, courseId));
+
+      await tx.insert(schema.courseReviewEvents).values({
+        courseId,
+        authorId,
+        authorRole: 'admin',
+        message,
+      });
+    });
+
+    return { message: 'Changes requested' };
   }
 
   async publish(courseId: number) {

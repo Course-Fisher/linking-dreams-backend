@@ -72,7 +72,12 @@ export class InstructorOnboardingService {
 
     await this.database
       .update(schema.user)
-      .set({ role: 'instructor', phoneNumber: dto.phoneNumber, bio: dto.bio })
+      .set({
+        role: 'instructor',
+        phoneNumber: dto.phoneNumber,
+        bio: dto.bio,
+        image: dto.profileImage,
+      })
       .where(eq(schema.user.id, userId));
 
     const [profile] = await this.database
@@ -156,6 +161,13 @@ export class InstructorOnboardingService {
 
     if (files.length > 0) {
       await this.uploadDocuments(updated.id, files, documentLabels);
+    }
+
+    if (profileFields.profileImage) {
+      await this.database
+        .update(schema.user)
+        .set({ image: profileFields.profileImage })
+        .where(eq(schema.user.id, userId));
     }
 
     return updated;
