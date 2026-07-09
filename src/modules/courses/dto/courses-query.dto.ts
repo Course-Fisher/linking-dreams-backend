@@ -6,12 +6,15 @@ import {
   Min,
   Max,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { SearchQueryDto } from '@dto/pagination.dto';
+
+const toBoolean = ({ value }: { value: unknown }) =>
+  value === 'false' ? false : value === 'true' ? true : value;
 
 export class CoursesQueryDto extends SearchQueryDto {
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(toBoolean)
   @IsBoolean()
   isPublished?: boolean;
 
@@ -24,7 +27,7 @@ export class CoursesQueryDto extends SearchQueryDto {
   categoryId?: number;
 
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(toBoolean)
   @IsBoolean()
   isFeatured?: boolean;
 

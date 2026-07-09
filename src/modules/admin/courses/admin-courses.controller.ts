@@ -105,6 +105,20 @@ export class AdminCoursesController {
     return this.courseReviewService.publish(id);
   }
 
+  @Post(':id/request-changes')
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  requestChanges(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PostFeedbackDto,
+    @Session() session: UserSession,
+  ) {
+    return this.courseReviewService.requestChanges(
+      id,
+      session.user.id,
+      dto.message,
+    );
+  }
+
   @Get(':id/review-events')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
   getReviewThread(@Param('id', ParseIntPipe) id: number) {
