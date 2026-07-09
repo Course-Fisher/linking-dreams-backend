@@ -47,6 +47,11 @@ export class CreateQuizQuestionDto {
 }
 
 export class CreateQuizDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  sectionId?: number;
+
   @IsString()
   @MaxLength(255)
   title: string;

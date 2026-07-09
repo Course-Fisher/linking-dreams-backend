@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -6,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, count, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -28,17 +29,35 @@ export class AttendanceService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
+  private async assertSectionInCourse(sectionId: number, courseId: number) {
+    const section = await this.database.query.sections.findFirst({
+      where: and(
+        eq(schema.sections.id, sectionId),
+        eq(schema.sections.courseId, courseId),
+      ),
+      columns: { id: true },
+    });
+    if (!section) {
+      throw new BadRequestException('Section does not belong to this course');
+    }
+  }
+
   async createSession(
     courseId: number,
     dto: CreateSessionDto,
     session: UserSession,
   ) {
     await this.courseOwnership.assertCourseOwnership(courseId, session);
+    if (dto.sectionId !== undefined) {
+      await this.assertSectionInCourse(dto.sectionId, courseId);
+    }
 
     const [created] = await this.database
       .insert(schema.classSessions)
       .values({
         courseId,
+        sectionId: dto.sectionId ?? null,
+        scope: dto.sectionId ? 'section' : 'course',
         title: dto.title,
         scheduledAt: new Date(dto.scheduledAt),
         durationMinutes: dto.durationMinutes,
@@ -52,17 +71,35 @@ export class AttendanceService {
   async findSessionsForCourse(
     courseId: number,
     session: UserSession,
-    params: { page?: number; limit?: number },
+    params: {
+      page?: number;
+      limit?: number;
+      scope?: 'course' | 'section';
+      sectionId?: number;
+    },
   ) {
     await this.requireCourseAccess(courseId, session);
 
     const { page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
 
+    const conditions: SQL[] = [eq(schema.classSessions.courseId, courseId)];
+    if (params.sectionId !== undefined) {
+      conditions.push(eq(schema.classSessions.sectionId, params.sectionId));
+    } else {
+      conditions.push(eq(schema.classSessions.scope, params.scope ?? 'course'));
+    }
+
     const rows = await this.database
-      .select()
+      .select({
+        id: schema.classSessions.id,
+        title: schema.classSessions.title,
+        scheduledAt: schema.classSessions.scheduledAt,
+        durationMinutes: schema.classSessions.durationMinutes,
+        meetingUrl: schema.classSessions.meetingUrl,
+      })
       .from(schema.classSessions)
-      .where(eq(schema.classSessions.courseId, courseId))
+      .where(and(...conditions))
       .orderBy(asc(schema.classSessions.scheduledAt))
       .limit(limit + 1)
       .offset(offset);
@@ -73,7 +110,16 @@ export class AttendanceService {
   async findSession(id: number, session: UserSession) {
     const classSession = await this.getSessionOrThrow(id);
     await this.requireCourseAccess(classSession.courseId, session);
-    return classSession;
+    return {
+      id: classSession.id,
+      courseId: classSession.courseId,
+      sectionId: classSession.sectionId,
+      scope: classSession.scope,
+      title: classSession.title,
+      scheduledAt: classSession.scheduledAt,
+      durationMinutes: classSession.durationMinutes,
+      meetingUrl: classSession.meetingUrl,
+    };
   }
 
   async updateSession(id: number, dto: UpdateSessionDto, session: UserSession) {
@@ -82,10 +128,17 @@ export class AttendanceService {
       classSession.courseId,
       session,
     );
+    if (dto.sectionId !== undefined) {
+      await this.assertSectionInCourse(dto.sectionId, classSession.courseId);
+    }
 
     const [updated] = await this.database
       .update(schema.classSessions)
       .set({
+        ...(dto.sectionId !== undefined && {
+          sectionId: dto.sectionId,
+          scope: 'section' as const,
+        }),
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.scheduledAt !== undefined && {
           scheduledAt: new Date(dto.scheduledAt),

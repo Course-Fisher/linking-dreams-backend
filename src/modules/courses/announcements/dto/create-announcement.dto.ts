@@ -2,12 +2,19 @@ import {
   IsArray,
   IsBoolean,
   IsDateString,
+  IsInt,
   IsOptional,
   IsString,
   MaxLength,
+  Min,
 } from 'class-validator';
 
 export class CreateAnnouncementDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  sectionId?: number;
+
   @IsString()
   @MaxLength(255)
   title!: string;
