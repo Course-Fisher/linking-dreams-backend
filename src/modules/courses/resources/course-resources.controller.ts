@@ -4,17 +4,19 @@ import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ResourcesQueryDto } from './dto/resources-query.dto';
 import { ResourcesService } from './resources.service';
 
-@Controller('sections/:sectionId/resources')
-export class SectionResourcesController {
+@Controller('courses/:courseId/resources')
+export class CourseResourcesController {
   constructor(private readonly resourcesService: ResourcesService) {}
 
   @Get()
   findAll(
-    @Param('sectionId', ParseIntPipe) sectionId: number,
+    @Param('courseId', ParseIntPipe) courseId: number,
     @Query() query: ResourcesQueryDto,
     @Session() session: UserSession,
   ) {
-    return this.resourcesService.findBySection(sectionId, session, {
+    return this.resourcesService.findByCourse(courseId, session, {
+      sectionId: query.sectionId,
+      type: query.type,
       page: query.page ?? 1,
       limit: query.limit,
     });

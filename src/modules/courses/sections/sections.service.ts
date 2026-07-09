@@ -1,10 +1,21 @@
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, count, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  ne,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 import { UserSession } from '@thallesp/nestjs-better-auth';
@@ -17,8 +28,13 @@ import {
   ACCESS_STATUSES,
   StudentCourseAccessService,
 } from '@shared/student-course-access.service';
+import { ResourcesService } from '../resources/resources.service';
 import { CreateSectionDto } from './dto/create-section.dto';
 import { UpdateSectionDto } from './dto/update-section.dto';
+import {
+  assertSectionPricingUnlocked,
+  normalizeSectionPricing,
+} from '../pricing-rules';
 
 interface SectionsQueryParams {
   search?: string;
@@ -55,6 +71,7 @@ export class SectionsService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnershipService: CourseOwnershipService,
     private readonly studentAccess: StudentCourseAccessService,
+    private readonly resourcesService: ResourcesService,
   ) {}
 
   async create(
@@ -68,6 +85,15 @@ export class SectionsService {
     );
 
     const { title, price, ...rest } = createSectionDto;
+
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { isFree: true, isPublished: true },
+    });
+    if (!course) throw new NotFoundException();
+    assertSectionPricingUnlocked(course.isPublished, null, price);
+    const sectionPricing = normalizeSectionPricing(course.isFree, price);
+
     const slug = slugify(title, { lower: true });
 
     const existingSection = await this.database.query.sections.findFirst({
@@ -94,7 +120,11 @@ export class SectionsService {
         title,
         courseId,
         order: maxOrder + 1,
-        price: price == null ? null : price.toString(),
+        ...(sectionPricing.isFree !== undefined && {
+          isFree: sectionPricing.isFree,
+        }),
+        price:
+          sectionPricing.price == null ? null : sectionPricing.price.toString(),
       })
       .returning();
 
@@ -148,7 +178,15 @@ export class SectionsService {
     );
   }
 
-  async findAllByCourseForUser(courseId: number, session: UserSession | null) {
+  async findAllForEnrolledStudent(courseId: number, session: UserSession) {
+    const userId = session.user.id;
+    const enrolled = await this.studentAccess.isEnrolled(courseId, userId);
+    if (!enrolled) {
+      throw new ForbiddenException(
+        'You must be enrolled in this course to view its content',
+      );
+    }
+
     const sections = await this.database.query.sections.findMany({
       where: and(
         eq(schema.sections.courseId, courseId),
@@ -164,47 +202,154 @@ export class SectionsService {
         },
       },
     });
-
     if (sections.length === 0) return [];
 
-    const userId = session?.user?.id;
-    let fullAccess = false;
+    const sectionIds = sections.map((s) => s.id);
+
+    const fullAccess = await this.studentAccess.hasFullCourseAccess(
+      courseId,
+      userId,
+    );
     let unlockedSectionIds = new Set<number>();
-    if (userId) {
-      fullAccess = await this.studentAccess.hasFullCourseAccess(
-        courseId,
-        userId,
-      );
-      if (!fullAccess) {
-        const sectionEnrollments = await this.database
-          .select({ sectionId: schema.sectionEnrollments.sectionId })
-          .from(schema.sectionEnrollments)
-          .where(
-            and(
-              eq(schema.sectionEnrollments.studentId, userId),
-              inArray(
-                schema.sectionEnrollments.sectionId,
-                sections.map((s) => s.id),
-              ),
-              inArray(schema.sectionEnrollments.status, [...ACCESS_STATUSES]),
-            ),
-          );
-        unlockedSectionIds = new Set(
-          sectionEnrollments.map((e) => e.sectionId),
+    if (!fullAccess) {
+      const sectionEnrollments = await this.database
+        .select({ sectionId: schema.sectionEnrollments.sectionId })
+        .from(schema.sectionEnrollments)
+        .where(
+          and(
+            eq(schema.sectionEnrollments.studentId, userId),
+            inArray(schema.sectionEnrollments.sectionId, sectionIds),
+            inArray(schema.sectionEnrollments.status, [...ACCESS_STATUSES]),
+          ),
         );
-      }
+      unlockedSectionIds = new Set(sectionEnrollments.map((e) => e.sectionId));
     }
 
+    const isUnlocked = (section: (typeof sections)[number]) =>
+      section.isFree || fullAccess || unlockedSectionIds.has(section.id);
+
+    const [resources, quizRows, questionRows, sessionRows] = await Promise.all([
+      this.resourcesService.findSectionScoped(sectionIds),
+      this.database.query.quizzes.findMany({
+        where: and(
+          inArray(schema.quizzes.sectionId, sectionIds),
+          eq(schema.quizzes.isPublished, true),
+        ),
+        columns: {
+          id: true,
+          sectionId: true,
+          title: true,
+          description: true,
+          passingScore: true,
+          order: true,
+        },
+        with: { questions: { columns: { id: true } } },
+        orderBy: asc(schema.quizzes.order),
+      }),
+      this.database.query.courseQuestions.findMany({
+        where: inArray(schema.courseQuestions.sectionId, sectionIds),
+        columns: {
+          id: true,
+          sectionId: true,
+          title: true,
+          isResolved: true,
+          createdAt: true,
+        },
+        with: {
+          author: { columns: { id: true, name: true } },
+          answers: { columns: { id: true } },
+        },
+        orderBy: [
+          asc(schema.courseQuestions.isResolved),
+          desc(schema.courseQuestions.createdAt),
+        ],
+      }),
+      this.database.query.classSessions.findMany({
+        where: inArray(schema.classSessions.sectionId, sectionIds),
+        columns: {
+          id: true,
+          sectionId: true,
+          title: true,
+          scheduledAt: true,
+          durationMinutes: true,
+          meetingUrl: true,
+        },
+        orderBy: asc(schema.classSessions.scheduledAt),
+      }),
+    ]);
+
+    const groupBySection = <T extends { sectionId: number | null }>(
+      rows: T[],
+    ) => {
+      const map = new Map<number, T[]>();
+      for (const row of rows) {
+        if (row.sectionId == null) continue;
+        const list = map.get(row.sectionId) ?? [];
+        list.push(row);
+        map.set(row.sectionId, list);
+      }
+      return map;
+    };
+
+    const resourcesBySection = groupBySection(resources);
+    const quizzesBySection = groupBySection(quizRows);
+    const questionsBySection = groupBySection(questionRows);
+    const sessionsBySection = groupBySection(sessionRows);
+
     return sections.map((section) => {
-      const unlocked =
-        section.isFree || fullAccess || unlockedSectionIds.has(section.id);
+      const unlocked = isUnlocked(section);
       return {
         ...section,
+        isUnlocked: unlocked,
+        lessonsCount: section.lessons.length,
+        totalDurationSeconds: section.lessons.reduce(
+          (sum, lesson) => sum + (lesson.videoDuration ?? 0),
+          0,
+        ),
         lessons: section.lessons.map((lesson) =>
           unlocked || lesson.isFreePreview
             ? lesson
             : { ...lesson, videoUrl: null, content: null },
         ),
+        resources: (resourcesBySection.get(section.id) ?? []).map((r) => ({
+          id: r.id,
+          scope: r.scope,
+          type: r.type,
+          title: r.title,
+          description: r.description,
+          metadata: r.metadata,
+          order: r.order,
+          isFree: r.isFree,
+          url: unlocked ? r.url : null,
+          files: unlocked ? r.files : [],
+        })),
+        quizzes: unlocked
+          ? (quizzesBySection.get(section.id) ?? []).map((q) => ({
+              id: q.id,
+              title: q.title,
+              description: q.description,
+              passingScore: q.passingScore,
+              order: q.order,
+              questionCount: q.questions.length,
+            }))
+          : [],
+        questions: (questionsBySection.get(section.id) ?? []).map((q) => ({
+          id: q.id,
+          title: q.title,
+          isResolved: q.isResolved,
+          answerCount: q.answers.length,
+          author: q.author,
+          createdAt: q.createdAt,
+        })),
+        sessions: unlocked
+          ? (sessionsBySection.get(section.id) ?? []).map((s) => ({
+              id: s.id,
+              title: s.title,
+              scheduledAt: s.scheduledAt,
+              durationMinutes: s.durationMinutes,
+              meetingUrl: s.meetingUrl,
+            }))
+          : [],
       };
     });
   }
@@ -277,6 +422,31 @@ export class SectionsService {
 
     const { title, price, ...rest } = updateSectionDto;
 
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { isFree: true, isPublished: true },
+    });
+    if (!course) throw new NotFoundException();
+
+    let sectionPricing: { isFree?: boolean; price: number | null } | undefined;
+    if (price !== undefined || course.isFree) {
+      const existingSection = await this.database.query.sections.findFirst({
+        where: and(
+          eq(schema.sections.id, sectionId),
+          eq(schema.sections.courseId, courseId),
+        ),
+        columns: { price: true },
+      });
+      if (!existingSection) throw new NotFoundException();
+
+      assertSectionPricingUnlocked(
+        course.isPublished,
+        existingSection.price,
+        price,
+      );
+      sectionPricing = normalizeSectionPricing(course.isFree, price);
+    }
+
     let newSlug: string | undefined;
     if (title) {
       newSlug = slugify(title, { lower: true });
@@ -297,8 +467,12 @@ export class SectionsService {
       ...rest,
       ...(title && { title }),
       ...(newSlug && { slug: newSlug }),
-      ...(price !== undefined && {
-        price: price === null ? null : price.toString(),
+      ...(sectionPricing && {
+        ...(sectionPricing.isFree !== undefined && {
+          isFree: sectionPricing.isFree,
+        }),
+        price:
+          sectionPricing.price == null ? null : sectionPricing.price.toString(),
       }),
     };
 

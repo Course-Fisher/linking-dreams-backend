@@ -1,9 +1,4 @@
-import {
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
@@ -13,7 +8,6 @@ import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
-import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CreateLessonDto } from './dto/create-lesson.dto';
 import { UpdateLessonDto } from './dto/update-lesson.dto';
 
@@ -24,26 +18,12 @@ interface LessonsQueryParams {
   publishedOnly?: boolean;
 }
 
-const LESSON_PUBLIC_COLUMNS = {
-  id: true,
-  slug: true,
-  title: true,
-  description: true,
-  type: true,
-  videoUrl: true,
-  videoDuration: true,
-  content: true,
-  order: true,
-  isFreePreview: true,
-} as const;
-
 @Injectable()
 export class LessonsService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnershipService: CourseOwnershipService,
-    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   async create(
@@ -128,87 +108,6 @@ export class LessonsService {
     });
 
     return paginate(lessons, limit, page);
-  }
-
-  async findAllBySection(
-    sectionId: number,
-    session: UserSession,
-    params: LessonsQueryParams,
-  ) {
-    const section = await this.database.query.sections.findFirst({
-      where: eq(schema.sections.id, sectionId),
-      columns: { isFree: true, courseId: true },
-    });
-    if (!section) {
-      throw new NotFoundException();
-    }
-
-    const result = await this.findAllBySectionForStaff(sectionId, {
-      ...params,
-      publishedOnly: true,
-    });
-
-    const sectionUnlocked =
-      section.isFree ||
-      (await this.studentAccess.hasSectionAccess(
-        sectionId,
-        section.courseId,
-        session.user.id,
-      ));
-
-    return {
-      ...result,
-      data: result.data.map((lesson) => {
-        const open = sectionUnlocked || lesson.isFreePreview;
-        return {
-          id: lesson.id,
-          slug: lesson.slug,
-          title: lesson.title,
-          description: lesson.description,
-          type: lesson.type,
-          videoDuration: lesson.videoDuration,
-          order: lesson.order,
-          isFreePreview: lesson.isFreePreview,
-          videoUrl: open ? lesson.videoUrl : null,
-          content: open ? lesson.content : null,
-        };
-      }),
-    };
-  }
-
-  async findOne(lessonId: number, sectionId: number, session: UserSession) {
-    const lesson = await this.database.query.lessons.findFirst({
-      where: and(
-        eq(schema.lessons.id, lessonId),
-        eq(schema.lessons.sectionId, sectionId),
-        eq(schema.lessons.isPublished, true),
-      ),
-      columns: LESSON_PUBLIC_COLUMNS,
-      with: {
-        section: { columns: { isFree: true, courseId: true } },
-      },
-    });
-
-    if (!lesson) {
-      throw new NotFoundException();
-    }
-
-    const { section, ...lessonData } = lesson;
-
-    if (!lessonData.isFreePreview) {
-      const hasAccess = await this.studentAccess.hasSectionAccess(
-        sectionId,
-        section.courseId,
-        session.user.id,
-      );
-      if (!hasAccess) {
-        throw new ForbiddenException(
-          'You must be enrolled in this course to access this lesson',
-        );
-      }
-    }
-
-    return lessonData;
   }
 
   async findOneForInstructor(

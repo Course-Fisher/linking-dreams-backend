@@ -31,6 +31,14 @@ interface EnrollmentsQueryParams {
   limit?: number;
 }
 
+const ENROLLMENT_INTENT_COLUMNS = {
+  id: schema.enrollments.id,
+  courseId: schema.enrollments.courseId,
+  status: schema.enrollments.status,
+  accessType: schema.enrollments.accessType,
+  enrolledAt: schema.enrollments.enrolledAt,
+} as const;
+
 @Injectable()
 export class EnrollmentsService {
   constructor(
@@ -69,24 +77,20 @@ export class EnrollmentsService {
   }
 
   async createIntent(dto: CreateEnrollmentIntentDto, session: UserSession) {
-    const [existing, pendingRows, course] = await Promise.all([
+    const [existing, pending, course] = await Promise.all([
       this.database.query.enrollments.findFirst({
         where: and(
           eq(schema.enrollments.studentId, session.user.id),
           eq(schema.enrollments.courseId, dto.courseId),
         ),
       }),
-      this.database
-        .select({ id: schema.transactions.id })
-        .from(schema.transactions)
-        .where(
-          and(
-            eq(schema.transactions.studentId, session.user.id),
-            eq(schema.transactions.courseId, dto.courseId),
-            eq(schema.transactions.status, 'pending'),
-          ),
-        )
-        .limit(1),
+      this.database.query.transactions.findFirst({
+        where: and(
+          eq(schema.transactions.studentId, session.user.id),
+          eq(schema.transactions.courseId, dto.courseId),
+          eq(schema.transactions.status, 'pending'),
+        ),
+      }),
       this.database.query.courses.findFirst({
         where: eq(schema.courses.id, dto.courseId),
         columns: {
@@ -99,12 +103,6 @@ export class EnrollmentsService {
         },
       }),
     ]);
-
-    if (pendingRows[0]) {
-      throw new ConflictException(
-        'You already have a pending enrollment request for this course',
-      );
-    }
 
     if (!course || !course.isPublished) {
       throw new NotFoundException('Course not found');
@@ -132,7 +130,7 @@ export class EnrollmentsService {
             pricePaid: '0',
             crn: this.nextCrn(dto.courseId),
           })
-          .returning();
+          .returning(ENROLLMENT_INTENT_COLUMNS);
 
         await this.transactionsService.create(
           {
@@ -170,6 +168,11 @@ export class EnrollmentsService {
     }
 
     if (wantsFreeTier) {
+      if (pending) {
+        throw new ConflictException(
+          'You already have a pending enrollment request for this course',
+        );
+      }
       if (dto.sectionIds || dto.couponCode) {
         throw new BadRequestException(
           'Section purchases and coupons require a full or partial purchase',
@@ -185,7 +188,7 @@ export class EnrollmentsService {
           pricePaid: '0',
           crn: this.nextCrn(dto.courseId),
         })
-        .returning();
+        .returning(ENROLLMENT_INTENT_COLUMNS);
 
       this.eventEmitter.emit('enrollment.created', {
         enrollmentId: enrollment.id,
@@ -196,6 +199,18 @@ export class EnrollmentsService {
       });
 
       return { enrollment, status: 'active', isFree: true };
+    }
+
+    if (pending) {
+      if (await this.pendingMatchesRequest(pending, dto)) {
+        const payment = await this.paymentsService.initiate(
+          pending.id,
+          dto.provider ?? 'esewa',
+          session,
+        );
+        return { payment, status: 'pending', isFree: false };
+      }
+      await this.cancelPendingTransaction(pending.id);
     }
 
     let originalAmount = course.price ?? '0';
@@ -270,7 +285,54 @@ export class EnrollmentsService {
       session,
     );
 
-    return { transaction, payment, status: 'pending', isFree: false };
+    return { payment, status: 'pending', isFree: false };
+  }
+
+  private async pendingMatchesRequest(
+    pending: { id: number; couponId: number | null },
+    dto: CreateEnrollmentIntentDto,
+  ): Promise<boolean> {
+    const pendingSections = await this.database
+      .select({ sectionId: schema.transactionSections.sectionId })
+      .from(schema.transactionSections)
+      .where(eq(schema.transactionSections.transactionId, pending.id));
+
+    const pendingIds = pendingSections
+      .map((s) => s.sectionId)
+      .sort((a, b) => a - b);
+    const requestIds = [...(dto.sectionIds ?? [])].sort((a, b) => a - b);
+    if (
+      pendingIds.length !== requestIds.length ||
+      pendingIds.some((id, i) => id !== requestIds[i])
+    ) {
+      return false;
+    }
+
+    const requestCouponId = dto.couponCode
+      ? ((
+          await this.database.query.coupons.findFirst({
+            columns: { id: true },
+            where: eq(schema.coupons.code, dto.couponCode.toUpperCase()),
+          })
+        )?.id ?? null)
+      : null;
+
+    return (pending.couponId ?? null) === requestCouponId;
+  }
+
+  private async cancelPendingTransaction(transactionId: number): Promise<void> {
+    await this.database.transaction(async (tx) => {
+      await tx
+        .delete(schema.couponRedemptions)
+        .where(eq(schema.couponRedemptions.transactionId, transactionId));
+      await tx
+        .delete(schema.transactionSections)
+        .where(eq(schema.transactionSections.transactionId, transactionId));
+      await tx
+        .update(schema.transactions)
+        .set({ status: 'failed' })
+        .where(eq(schema.transactions.id, transactionId));
+    });
   }
 
   private async resolveSectionPurchaseAmount(
@@ -410,7 +472,6 @@ export class EnrollmentsService {
         courseId: true,
       },
       with: {
-        student: { columns: { id: true, name: true, email: true } },
         course: {
           columns: { id: true, title: true, slug: true, thumbnail: true },
         },
@@ -595,10 +656,8 @@ export class EnrollmentsService {
       columns: {
         id: true,
         status: true,
-        pricePaid: true,
+        accessType: true,
         enrolledAt: true,
-        completedAt: true,
-        courseId: true,
       },
       where: and(
         eq(schema.enrollments.courseId, courseId),

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -6,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -29,6 +30,19 @@ export class QaService {
     private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
+  private async assertSectionInCourse(sectionId: number, courseId: number) {
+    const section = await this.database.query.sections.findFirst({
+      where: and(
+        eq(schema.sections.id, sectionId),
+        eq(schema.sections.courseId, courseId),
+      ),
+      columns: { id: true },
+    });
+    if (!section) {
+      throw new BadRequestException('Section does not belong to this course');
+    }
+  }
+
   async createQuestion(
     courseId: number,
     dto: CreateQuestionDto,
@@ -41,11 +55,16 @@ export class QaService {
     if (!course) throw new NotFoundException('Course not found');
 
     await this.requireCourseAccess(courseId, session);
+    if (dto.sectionId !== undefined) {
+      await this.assertSectionInCourse(dto.sectionId, courseId);
+    }
 
     const [question] = await this.database
       .insert(schema.courseQuestions)
       .values({
         courseId,
+        sectionId: dto.sectionId ?? null,
+        scope: dto.sectionId ? 'section' : 'course',
         lessonId: dto.lessonId ?? null,
         authorId: session.user.id,
         title: dto.title,
@@ -69,15 +88,20 @@ export class QaService {
   async findQuestionsForCourse(
     courseId: number,
     session: UserSession,
-    params: { page?: number; limit?: number },
+    params: { page?: number; limit?: number; sectionId?: number },
   ) {
     await this.requireCourseAccess(courseId, session);
 
     const { page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
 
+    const conditions: SQL[] = [eq(schema.courseQuestions.courseId, courseId)];
+    if (params.sectionId !== undefined) {
+      conditions.push(eq(schema.courseQuestions.sectionId, params.sectionId));
+    }
+
     const rows = await this.database.query.courseQuestions.findMany({
-      where: eq(schema.courseQuestions.courseId, courseId),
+      where: and(...conditions),
       orderBy: [
         asc(schema.courseQuestions.isResolved),
         desc(schema.courseQuestions.createdAt),

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -92,6 +93,19 @@ export class ResourcesService {
     return conditions;
   }
 
+  async findSectionScoped(sectionIds: number[]) {
+    if (sectionIds.length === 0) return [];
+    const rows = await this.database.query.courseResources.findMany({
+      where: and(
+        eq(schema.courseResources.scope, 'section'),
+        inArray(schema.courseResources.sectionId, sectionIds),
+      ),
+      columns: RESOURCE_PUBLIC_COLUMNS,
+      orderBy: asc(schema.courseResources.order),
+    });
+    return this.withDocumentsMany(rows);
+  }
+
   async findByCourse(
     courseId: number,
     session: UserSession | undefined | null,
@@ -113,14 +127,16 @@ export class ResourcesService {
             courseId,
             session.user.id,
           ));
+    if (!hasAccess) {
+      throw new ForbiddenException(
+        'You must be enrolled in this course to access its resources',
+      );
+    }
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.courseResources.courseId, courseId),
       ...this.scopeConditions(params),
     ];
-    if (!hasAccess) {
-      conditions.push(eq(schema.courseResources.isFree, true));
-    }
 
     const rows = await this.database.query.courseResources.findMany({
       where: and(...conditions),
@@ -204,6 +220,19 @@ export class ResourcesService {
       throw new NotFoundException('Section not found');
     }
     return section.courseId;
+  }
+
+  private async assertSectionInCourse(sectionId: number, courseId: number) {
+    const section = await this.database.query.sections.findFirst({
+      where: and(
+        eq(schema.sections.id, sectionId),
+        eq(schema.sections.courseId, courseId),
+      ),
+      columns: { id: true },
+    });
+    if (!section) {
+      throw new BadRequestException('Section does not belong to this course');
+    }
   }
 
   async createForSection(
@@ -326,23 +355,21 @@ export class ResourcesService {
       throw new NotFoundException();
     }
 
-    if (!resource.isFree) {
-      const hasAccess =
-        resource.scope === 'section' && resource.sectionId
-          ? await this.studentAccess.hasSectionAccess(
-              resource.sectionId,
-              resource.courseId,
-              session.user.id,
-            )
-          : await this.studentAccess.hasFullCourseAccess(
-              resource.courseId,
-              session.user.id,
-            );
-      if (!hasAccess) {
-        throw new ForbiddenException(
-          'You must be enrolled in this course to access this resource',
-        );
-      }
+    const hasAccess =
+      resource.scope === 'section' && resource.sectionId
+        ? await this.studentAccess.hasSectionAccess(
+            resource.sectionId,
+            resource.courseId,
+            session.user.id,
+          )
+        : await this.studentAccess.hasFullCourseAccess(
+            resource.courseId,
+            session.user.id,
+          );
+    if (!hasAccess) {
+      throw new ForbiddenException(
+        'You must be enrolled in this course to access this resource',
+      );
     }
 
     return this.withDocuments(resource);
@@ -389,10 +416,17 @@ export class ResourcesService {
       resource.courseId,
       session,
     );
+    if (dto.sectionId !== undefined) {
+      await this.assertSectionInCourse(dto.sectionId, resource.courseId);
+    }
 
     const [updated] = await this.database
       .update(schema.courseResources)
       .set({
+        ...(dto.sectionId !== undefined && {
+          sectionId: dto.sectionId,
+          scope: 'section' as const,
+        }),
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.type !== undefined && { type: dto.type }),
         ...(dto.url !== undefined && { url: dto.url }),

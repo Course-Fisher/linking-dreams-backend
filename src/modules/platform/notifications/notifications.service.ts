@@ -8,12 +8,11 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { interval, merge, Observable, Subject } from 'rxjs';
-import { map, finalize } from 'rxjs/operators';
+import { map, filter } from 'rxjs/operators';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
-import { Page } from '@dto/cursor-page.dto';
 import { AuthorizationService } from '@shared/authorization.service';
 import { OrganizationService } from '@modules/organization/organization.service';
 import {
@@ -58,9 +57,29 @@ interface NotificationsQueryParams {
   limit?: number;
 }
 
+const NOTIFICATION_USER_COLUMNS = {
+  id: true,
+  type: true,
+  relatedId: true,
+  message: true,
+  isRead: true,
+  createdAt: true,
+} as const;
+
+const NOTIFICATION_STAFF_COLUMNS = {
+  ...NOTIFICATION_USER_COLUMNS,
+  userId: true,
+} as const;
+
+const NOTIFICATION_RECIPIENT_COLUMNS = {
+  id: true,
+  name: true,
+  email: true,
+} as const;
+
 @Injectable()
 export class NotificationsService {
-  private readonly channels = new Map<string, Subject<Notification>>();
+  private readonly bus = new Subject<Notification>();
 
   constructor(
     @Inject(DATABASE_CONNECTION)
@@ -70,19 +89,11 @@ export class NotificationsService {
     private readonly organizationService: OrganizationService,
   ) {}
 
-  private getOrCreateChannel(userId: string): Subject<Notification> {
-    if (!this.channels.has(userId)) {
-      this.channels.set(userId, new Subject<Notification>());
-    }
-    return this.channels.get(userId)!;
-  }
-
   getSseStream(userId: string): Observable<MessageEvent> {
-    const channel = this.getOrCreateChannel(userId);
-
-    const notifications$ = channel.asObservable().pipe(
+    const notifications$ = this.bus.pipe(
+      filter((notification) => notification.userId === userId),
       map((notification) => ({
-        data: notification,
+        data: this.toUserNotification(notification),
         type: 'notification',
       })),
     );
@@ -91,16 +102,22 @@ export class NotificationsService {
       map(() => ({ data: '', type: 'heartbeat' })),
     );
 
-    return merge(notifications$, heartbeat$).pipe(
-      finalize(() => {
-        this.channels.delete(userId);
-      }),
-    );
+    return merge(notifications$, heartbeat$);
   }
 
   private broadcast(notification: Notification): void {
-    const channel = this.channels.get(notification.userId);
-    channel?.next(notification);
+    this.bus.next(notification);
+  }
+
+  private toUserNotification(n: Notification) {
+    return {
+      id: n.id,
+      type: n.type,
+      relatedId: n.relatedId,
+      message: n.message,
+      isRead: n.isRead,
+      createdAt: n.createdAt,
+    };
   }
 
   async create(createNotificationDto: CreateNotificationDto) {
@@ -221,10 +238,7 @@ export class NotificationsService {
     );
   }
 
-  async findAllForUser(
-    session: UserSession,
-    params: NotificationsQueryParams,
-  ): Promise<Page<Notification>> {
+  async findAllForUser(session: UserSession, params: NotificationsQueryParams) {
     const { type, isRead, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
@@ -238,6 +252,7 @@ export class NotificationsService {
     const whereCondition = and(...conditions);
 
     const notifications = await this.database.query.notifications.findMany({
+      columns: NOTIFICATION_USER_COLUMNS,
       where: whereCondition,
       orderBy: desc(schema.notifications.createdAt),
       limit: limit + 1,
@@ -247,9 +262,7 @@ export class NotificationsService {
     return paginate(notifications, limit, page);
   }
 
-  async findAllForAdmin(
-    params: NotificationsQueryParams,
-  ): Promise<Page<Notification>> {
+  async findAllForAdmin(params: NotificationsQueryParams) {
     const { userId, type, isRead, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
@@ -263,6 +276,8 @@ export class NotificationsService {
       conditions.length > 0 ? and(...conditions) : undefined;
 
     const notifications = await this.database.query.notifications.findMany({
+      columns: NOTIFICATION_STAFF_COLUMNS,
+      with: { user: { columns: NOTIFICATION_RECIPIENT_COLUMNS } },
       where: whereCondition,
       orderBy: desc(schema.notifications.createdAt),
       limit: limit + 1,
