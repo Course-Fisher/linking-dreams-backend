@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsBoolean,
   IsNumber,
   IsOptional,
@@ -14,7 +15,22 @@ export class CreateCourseDto {
   title!: string;
 
   @IsString()
+  @IsOptional()
+  @MaxLength(255)
+  subtitle?: string | null;
+
+  @IsString()
   description!: string;
+
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  whatYouWillLearn?: string[];
+
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  requirements?: string[];
 
   @IsOptional()
   thumbnail?: string | null;

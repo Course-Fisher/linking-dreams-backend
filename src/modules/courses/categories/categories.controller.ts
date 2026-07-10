@@ -36,10 +36,7 @@ export class CategoriesController {
   }
 
   @Get(':id/courses')
-  async findCourses(
-    @Param('id', ParseIntPipe) id: number,
-    @Query() query: CoursesQueryDto,
-  ) {
+  async findCourses(@Param('id') id: string, @Query() query: CoursesQueryDto) {
     return this.categoriesService.findCourses(id, {
       search: query.search,
       page: query.page ?? 1,
@@ -55,7 +52,7 @@ export class CategoriesController {
   }
 
   @Get(':id')
-  async findOne(@Param('id', ParseIntPipe) id: number) {
+  async findOne(@Param('id') id: string) {
     return this.categoriesService.findOne(id);
   }
 
