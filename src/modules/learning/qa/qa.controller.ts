@@ -11,9 +11,9 @@ import {
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
-import { PaginationQueryDto } from '@dto/pagination.dto';
 import { CreateAnswerDto } from './dto/create-answer.dto';
 import { CreateQuestionDto } from './dto/create-question.dto';
+import { QuestionsQueryDto } from './dto/questions-query.dto';
 import { UpdateAnswerDto } from './dto/update-answer.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
 import { QaService } from './qa.service';
@@ -34,15 +34,13 @@ export class QaController {
   @Get('courses/:courseId/questions')
   findQuestions(
     @Param('courseId', ParseIntPipe) courseId: number,
-    @Query() query: PaginationQueryDto,
-    @Query('sectionId', new ParseIntPipe({ optional: true }))
-    sectionId: number | undefined,
+    @Query() query: QuestionsQueryDto,
     @Session() session: UserSession,
   ) {
     return this.qaService.findQuestionsForCourse(courseId, session, {
       page: query.page ?? 1,
       limit: query.limit,
-      sectionId,
+      sectionId: query.sectionId,
     });
   }
 

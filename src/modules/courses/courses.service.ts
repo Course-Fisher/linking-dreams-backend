@@ -52,7 +52,7 @@ interface CoursesQueryParams {
 
 const ACTIVE_ENROLLMENT_STATUSES = ['active', 'completed'] as const;
 
-const PUBLIC_COURSE_CARD_COLUMNS = {
+export const PUBLIC_COURSE_CARD_COLUMNS = {
   id: true,
   slug: true,
   title: true,
@@ -68,7 +68,7 @@ const PUBLIC_COURSE_CARD_COLUMNS = {
   createdAt: true,
 } as const;
 
-const PUBLIC_COURSE_CARD_RELATIONS = {
+export const PUBLIC_COURSE_CARD_RELATIONS = {
   category: {
     columns: { id: true, slug: true, title: true, description: true },
   },
@@ -556,6 +556,7 @@ export class CoursesService {
                 description: true,
                 order: true,
                 isFreePreview: true,
+                videoUrl: true,
               },
             },
           },
@@ -564,6 +565,15 @@ export class CoursesService {
     });
 
     if (!course) throw new NotFoundException();
+
+    course.sections = course.sections.map((section) => ({
+      ...section,
+      lessons: section.lessons.map((lesson) => ({
+        ...lesson,
+        videoUrl:
+          lesson.isFreePreview || section.isFree ? lesson.videoUrl : null,
+      })),
+    }));
 
     const ratingRows = await this.database
       .select({

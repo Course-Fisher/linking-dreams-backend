@@ -207,6 +207,7 @@ export class EnrollmentsService {
           pending.id,
           dto.provider ?? 'esewa',
           session,
+          dto.platform,
         );
         return { payment, status: 'pending', isFree: false };
       }
@@ -283,6 +284,7 @@ export class EnrollmentsService {
       transaction.id,
       dto.provider ?? 'esewa',
       session,
+      dto.platform,
     );
 
     return { payment, status: 'pending', isFree: false };

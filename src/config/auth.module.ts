@@ -44,12 +44,10 @@ function buildSocialProviders(config: ConfigService) {
         config: ConfigService,
         emailService: EmailService,
       ) => {
-        const adminOrigins = config
-          .getOrThrow<string>('ADMIN_URLS')
-          .split(',')
-          .map((origin) => origin.trim())
-          .filter(Boolean);
-        const passkeyRpId = new URL(adminOrigins[0]).hostname;
+        const dashboardUrl = config.getOrThrow<string>('DASHBOARD_URL');
+        const frontendUrl = config.getOrThrow<string>('FRONTEND_URL');
+        const trustedOrigins = [dashboardUrl, frontendUrl];
+        const passkeyRpId = new URL(dashboardUrl).hostname;
 
         return {
           disableTrustedOriginsCors: true,
@@ -115,7 +113,7 @@ function buildSocialProviders(config: ConfigService) {
               passkey({
                 rpID: passkeyRpId,
                 rpName: 'Linking Dreams',
-                origin: adminOrigins,
+                origin: trustedOrigins,
               }),
               admin(),
               emailOTP({
@@ -181,7 +179,7 @@ function buildSocialProviders(config: ConfigService) {
                   },
                 },
                 sendInvitationEmail: async (data) => {
-                  const inviteUrl = `${config.getOrThrow<string>('ADMIN_URLS').split(',')[0].trim()}/accept-invite?id=${data.invitation.id}`;
+                  const inviteUrl = `${dashboardUrl}/accept-invite?id=${data.invitation.id}`;
                   await emailService.send(
                     data.email,
                     `You're invited to join ${data.organization.name} on Linking Dreams`,
@@ -194,7 +192,7 @@ function buildSocialProviders(config: ConfigService) {
             ],
             databaseHooks: {},
             trustedOrigins: [
-              ...adminOrigins,
+              ...trustedOrigins,
 
               'linkingdreams://',
               'linkingdreams://*',
