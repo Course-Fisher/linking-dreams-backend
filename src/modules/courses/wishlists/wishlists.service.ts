@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -14,6 +14,10 @@ import { paginate } from '@utils/pagination.util';
 import { Page } from '@dto/cursor-page.dto';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
+import {
+  PUBLIC_COURSE_CARD_COLUMNS,
+  PUBLIC_COURSE_CARD_RELATIONS,
+} from '@modules/courses/courses.service';
 
 interface WishlistsQueryParams {
   studentId?: string;
@@ -39,33 +43,46 @@ export class WishlistsService {
       eq(schema.wishlists.userId, session.user.id),
     ];
 
-    const rows = await this.database
-      .select({
-        id: schema.wishlists.id,
-        userId: schema.wishlists.userId,
-        courseId: schema.wishlists.courseId,
-        createdAt: schema.wishlists.createdAt,
+    const rows = await this.database.query.wishlists.findMany({
+      columns: { id: true, userId: true, courseId: true, createdAt: true },
+      with: {
         course: {
-          id: schema.courses.id,
-          title: schema.courses.title,
-          slug: schema.courses.slug,
-          thumbnail: schema.courses.thumbnail,
-          price: schema.courses.price,
-          discountedPrice: schema.courses.discountedPrice,
-          isFree: schema.courses.isFree,
+          columns: PUBLIC_COURSE_CARD_COLUMNS,
+          with: PUBLIC_COURSE_CARD_RELATIONS,
         },
-      })
-      .from(schema.wishlists)
-      .leftJoin(
-        schema.courses,
-        eq(schema.wishlists.courseId, schema.courses.id),
-      )
-      .where(and(...conditions))
-      .orderBy(desc(schema.wishlists.createdAt))
-      .limit(limit + 1)
-      .offset(offset);
+      },
+      where: and(...conditions),
+      orderBy: desc(schema.wishlists.createdAt),
+      limit: limit + 1,
+      offset,
+    });
 
-    return paginate(rows, limit, page);
+    const courseIds = rows.map((r) => r.course?.id).filter((id) => id != null);
+    const ratings = courseIds.length
+      ? await this.database
+          .select({
+            courseId: schema.reviews.courseId,
+            avgRating: sql<string>`AVG(${schema.reviews.rating})`.as(
+              'avg_rating',
+            ),
+          })
+          .from(schema.reviews)
+          .where(inArray(schema.reviews.courseId, courseIds))
+          .groupBy(schema.reviews.courseId)
+      : [];
+    const ratingMap = new Map(ratings.map((r) => [r.courseId, r.avgRating]));
+
+    const data = rows.map((row) => ({
+      ...row,
+      course: row.course && {
+        ...row.course,
+        avgRating: ratingMap.has(row.course.id)
+          ? Number(ratingMap.get(row.course.id))
+          : null,
+      },
+    }));
+
+    return paginate(data, limit, page);
   }
 
   async findAllForAdmin(

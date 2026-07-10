@@ -18,16 +18,23 @@ export class PushService {
       return;
     }
 
-    const app =
-      getApps()[0] ??
-      initializeApp({
-        credential: cert({
-          projectId,
-          clientEmail,
-          privateKey: privateKey.replace(/\\n/g, '\n'),
-        }),
-      });
-    this.messaging = getMessaging(app);
+    try {
+      const app =
+        getApps()[0] ??
+        initializeApp({
+          credential: cert({
+            projectId,
+            clientEmail,
+            privateKey: privateKey.replace(/\\n/g, '\n'),
+          }),
+        });
+      this.messaging = getMessaging(app);
+    } catch (error) {
+      this.logger.warn(
+        `Firebase credentials invalid, push notifications disabled: ${(error as Error).message}`,
+      );
+      this.messaging = null;
+    }
   }
 
   async sendToTokens(

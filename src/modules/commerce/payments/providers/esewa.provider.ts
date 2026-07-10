@@ -46,7 +46,7 @@ export class EsewaProvider implements PaymentProvider {
       config.get<string>('ESEWA_STATUS_URL') ?? ESEWA_TEST_DEFAULTS.statusUrl;
 
     const base = (
-      config.get<string>('BETTER_AUTH_URL') ?? 'http://localhost:3000'
+      config.get<string>('BETTER_AUTH_URL') ?? 'http://localhost:3001'
     ).replace(/\/$/, '');
     this.successUrl = `${base}/payments/esewa/success`;
     this.failureUrl = `${base}/payments/esewa/failure`;
@@ -62,9 +62,15 @@ export class EsewaProvider implements PaymentProvider {
       .digest('base64');
   }
 
-  buildRequest(ctx: { providerRef: string; amount: string }): InitiatedPayment {
+  buildRequest(ctx: {
+    providerRef: string;
+    amount: string;
+    platform?: 'web' | 'app';
+  }): InitiatedPayment {
     const total = this.normalizeAmount(ctx.amount);
     const message = `total_amount=${total},transaction_uuid=${ctx.providerRef},product_code=${this.productCode}`;
+
+    const suffix = ctx.platform === 'web' ? '/web' : '';
 
     return {
       provider: this.key,
@@ -78,8 +84,8 @@ export class EsewaProvider implements PaymentProvider {
         product_code: this.productCode,
         product_service_charge: '0',
         product_delivery_charge: '0',
-        success_url: this.successUrl,
-        failure_url: this.failureUrl,
+        success_url: `${this.successUrl}${suffix}`,
+        failure_url: `${this.failureUrl}${suffix}`,
         signed_field_names: SIGNED_FIELD_NAMES,
         signature: this.sign(message),
       },

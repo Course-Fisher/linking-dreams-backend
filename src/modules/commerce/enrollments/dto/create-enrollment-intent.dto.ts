@@ -31,4 +31,8 @@ export class CreateEnrollmentIntentDto {
   @IsOptional()
   @IsString()
   couponCode?: string;
+
+  @IsOptional()
+  @IsEnum(['web', 'app'])
+  platform?: 'web' | 'app';
 }

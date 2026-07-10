@@ -93,8 +93,7 @@ export const auth = betterAuth({
     }),
   ],
   databaseHooks: {},
-  trustedOrigins: (process.env.ADMIN_URLS ?? '')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean),
+  trustedOrigins: [process.env.DASHBOARD_URL, process.env.FRONTEND_URL].filter(
+    (url): url is string => Boolean(url),
+  ),
 });

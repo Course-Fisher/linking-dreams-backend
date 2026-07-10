@@ -37,6 +37,7 @@ export class PaymentsService {
     transactionId: number,
     providerKey: string,
     session: UserSession,
+    platform?: 'web' | 'app',
   ): Promise<InitiatedPayment> {
     const provider = this.registry.get(providerKey);
 
@@ -71,6 +72,7 @@ export class PaymentsService {
       providerRef,
       amount: transaction.amount,
       transactionId: transaction.id,
+      platform,
     });
   }
 

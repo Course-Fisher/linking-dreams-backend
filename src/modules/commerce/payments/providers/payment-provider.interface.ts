@@ -22,6 +22,7 @@ export interface PaymentProvider {
     providerRef: string;
     amount: string;
     transactionId: number;
+    platform?: 'web' | 'app';
   }): InitiatedPayment | Promise<InitiatedPayment>;
 
   verify(ctx: {
