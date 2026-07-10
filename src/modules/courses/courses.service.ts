@@ -27,6 +27,8 @@ import { schema } from '@db/schema';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { paginate } from '@utils/pagination.util';
+import { InstructorPublicProfileService } from '../users/instructor-profiles/instructor-public-profile.service';
+import { ResourcesService } from './resources/resources.service';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 import {
@@ -41,6 +43,7 @@ interface CoursesQueryParams {
   page?: number;
   limit?: number;
   categoryId?: number;
+  teacherId?: string;
   isFeatured?: boolean;
   level?: 'beginner' | 'intermediate' | 'advanced';
   type?: 'online' | 'offline' | 'private';
@@ -50,7 +53,7 @@ interface CoursesQueryParams {
   minRating?: number;
 }
 
-const ACTIVE_ENROLLMENT_STATUSES = ['active', 'completed'] as const;
+export const ACTIVE_ENROLLMENT_STATUSES = ['active', 'completed'] as const;
 
 export const PUBLIC_COURSE_CARD_COLUMNS = {
   id: true,
@@ -66,6 +69,7 @@ export const PUBLIC_COURSE_CARD_COLUMNS = {
   discountedPrice: true,
   promotionalVideo: true,
   createdAt: true,
+  updatedAt: true,
 } as const;
 
 export const PUBLIC_COURSE_CARD_RELATIONS = {
@@ -100,6 +104,8 @@ export class CoursesService {
     private readonly authorizationService: AuthorizationService,
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
+    private readonly instructorPublicProfile: InstructorPublicProfileService,
+    private readonly resourcesService: ResourcesService,
   ) {}
 
   async create(createCourseDto: CreateCourseDto, session: UserSession) {
@@ -138,6 +144,7 @@ export class CoursesService {
 
   private buildCourseFilterConditions(params: {
     categoryId?: number;
+    teacherId?: string;
     isFeatured?: boolean;
     level?: 'beginner' | 'intermediate' | 'advanced';
     type?: 'online' | 'offline' | 'private';
@@ -149,6 +156,8 @@ export class CoursesService {
 
     if (params.categoryId !== undefined)
       conditions.push(eq(schema.courses.categoryId, params.categoryId));
+    if (params.teacherId !== undefined)
+      conditions.push(eq(schema.courses.teacherId, params.teacherId));
     if (params.isFeatured !== undefined)
       conditions.push(eq(schema.courses.isFeatured, params.isFeatured));
     if (params.level) conditions.push(eq(schema.courses.level, params.level));
@@ -171,6 +180,7 @@ export class CoursesService {
       page = 1,
       limit = 10,
       categoryId,
+      teacherId,
       isFeatured,
       level,
       type,
@@ -214,6 +224,7 @@ export class CoursesService {
       eq(schema.courses.isPublished, true),
       ...this.buildCourseFilterConditions({
         categoryId,
+        teacherId,
         isFeatured,
         level,
         type,
@@ -533,7 +544,12 @@ export class CoursesService {
         eq(schema.courses.id, id),
         eq(schema.courses.isPublished, true),
       ),
-      columns: PUBLIC_COURSE_CARD_COLUMNS,
+      columns: {
+        ...PUBLIC_COURSE_CARD_COLUMNS,
+        subtitle: true,
+        whatYouWillLearn: true,
+        requirements: true,
+      },
       with: {
         ...PUBLIC_COURSE_CARD_RELATIONS,
         sections: {
@@ -555,8 +571,10 @@ export class CoursesService {
                 title: true,
                 description: true,
                 order: true,
+                type: true,
                 isFreePreview: true,
                 videoUrl: true,
+                videoDuration: true,
               },
             },
           },
@@ -574,6 +592,16 @@ export class CoursesService {
           lesson.isFreePreview || section.isFree ? lesson.videoUrl : null,
       })),
     }));
+
+    const totalDurationSeconds = course.sections.reduce(
+      (sum, section) =>
+        sum +
+        section.lessons.reduce(
+          (lessonSum, lesson) => lessonSum + (lesson.videoDuration ?? 0),
+          0,
+        ),
+      0,
+    );
 
     const ratingRows = await this.database
       .select({
@@ -600,6 +628,19 @@ export class CoursesService {
       orderBy: desc(schema.reviews.createdAt),
     });
 
+    const featuredReview =
+      reviews
+        .slice()
+        .sort((a, b) => {
+          if (b.rating !== a.rating) return b.rating - a.rating;
+          const aHasComment = a.comment ? 1 : 0;
+          const bHasComment = b.comment ? 1 : 0;
+          if (bHasComment !== aHasComment) return bHasComment - aHasComment;
+          return (
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+        })[0] ?? null;
+
     const ratingBreakdown: Record<1 | 2 | 3 | 4 | 5, number> = {
       1: 0,
       2: 0,
@@ -616,14 +657,65 @@ export class CoursesService {
       weightedSum += star * row.count;
     }
 
+    const teacherId = course.teacher.id;
+
+    const [enrolledRow] = await this.database
+      .select({ count: count() })
+      .from(schema.enrollments)
+      .where(
+        and(
+          eq(schema.enrollments.courseId, id),
+          inArray(schema.enrollments.status, ACTIVE_ENROLLMENT_STATUSES),
+        ),
+      );
+
+    const [{ bio, stats }, resourcesCount] = await Promise.all([
+      this.instructorPublicProfile.getPublicProfile(teacherId),
+      this.resourcesService.countForCourse(id),
+    ]);
+
     return {
       ...course,
+      teacher: {
+        ...course.teacher,
+        bio,
+        stats,
+      },
       sectionsCount: course.sections.length,
+      totalDurationSeconds,
+      resourcesCount,
       avgRating: reviewsCount > 0 ? weightedSum / reviewsCount : null,
       reviewsCount,
       ratingBreakdown,
+      featuredReview,
+      enrolledCount: enrolledRow.count,
       reviews,
     };
+  }
+
+  async findRelated(id: number, limit = 8) {
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, id),
+      columns: { categoryId: true },
+    });
+    if (!course || course.categoryId === null) return [];
+
+    const courses = await this.database.query.courses.findMany({
+      where: and(
+        eq(schema.courses.categoryId, course.categoryId),
+        eq(schema.courses.isPublished, true),
+        ne(schema.courses.id, id),
+      ),
+      orderBy: [
+        desc(schema.courses.isFeatured),
+        desc(schema.courses.createdAt),
+      ],
+      limit,
+      columns: PUBLIC_COURSE_CARD_COLUMNS,
+      with: PUBLIC_COURSE_CARD_RELATIONS,
+    });
+
+    return this.enrichCourseCards(courses);
   }
 
   async findOneForInstructor(id: number, session: UserSession) {

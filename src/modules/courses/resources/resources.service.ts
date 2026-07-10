@@ -106,6 +106,14 @@ export class ResourcesService {
     return this.withDocumentsMany(rows);
   }
 
+  async countForCourse(courseId: number): Promise<number> {
+    const [row] = await this.database
+      .select({ count: count() })
+      .from(schema.courseResources)
+      .where(eq(schema.courseResources.courseId, courseId));
+    return row.count;
+  }
+
   async findByCourse(
     courseId: number,
     session: UserSession | undefined | null,

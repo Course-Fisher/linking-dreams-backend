@@ -20,6 +20,7 @@ export class CoursesController {
       page: query.page ?? 1,
       limit: query.limit,
       categoryId: query.categoryId,
+      teacherId: query.teacherId,
       isFeatured: query.isFeatured,
       level: query.level,
       type: query.type,
@@ -38,5 +39,10 @@ export class CoursesController {
   @Get(':id')
   async findOne(@Param('id', ParseIntPipe) id: number) {
     return this.coursesService.findOne(id);
+  }
+
+  @Get(':id/related')
+  async findRelated(@Param('id', ParseIntPipe) id: number) {
+    return this.coursesService.findRelated(id);
   }
 }

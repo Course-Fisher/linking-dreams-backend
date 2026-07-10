@@ -40,6 +40,13 @@ export class CategoriesService {
     updatedAt: schema.categories.updatedAt,
   } as const;
 
+  private resolveIdOrSlug(idOrSlug: string | number) {
+    const numericId = Number(idOrSlug);
+    return Number.isInteger(numericId)
+      ? eq(schema.categories.id, numericId)
+      : eq(schema.categories.slug, String(idOrSlug));
+  }
+
   async findAll() {
     const publishedCounts = this.database
       .select({
@@ -66,11 +73,14 @@ export class CategoriesService {
     return rows;
   }
 
-  async findCourses(id: number, params: CategoryCoursesQueryParams = {}) {
+  async findCourses(
+    idOrSlug: string | number,
+    params: CategoryCoursesQueryParams = {},
+  ) {
     const [category] = await this.database
       .select(this.categoryColumns)
       .from(schema.categories)
-      .where(eq(schema.categories.id, id))
+      .where(this.resolveIdOrSlug(idOrSlug))
       .limit(1);
 
     if (!category) {
@@ -82,14 +92,14 @@ export class CategoriesService {
       .from(schema.courses)
       .where(
         and(
-          eq(schema.courses.categoryId, id),
+          eq(schema.courses.categoryId, category.id),
           eq(schema.courses.isPublished, true),
         ),
       );
 
     const courses = await this.coursesService.findAll({
       ...params,
-      categoryId: id,
+      categoryId: category.id,
     });
 
     return {
@@ -112,17 +122,28 @@ export class CategoriesService {
     return newCategory;
   }
 
-  async findOne(id: number) {
+  async findOne(idOrSlug: string | number) {
     const [category] = await this.database
       .select(this.categoryColumns)
       .from(schema.categories)
-      .where(eq(schema.categories.id, id))
+      .where(this.resolveIdOrSlug(idOrSlug))
       .limit(1);
 
     if (!category) {
       throw new NotFoundException();
     }
-    return category;
+
+    const [{ publishedCoursesCount }] = await this.database
+      .select({ publishedCoursesCount: count(schema.courses.id) })
+      .from(schema.courses)
+      .where(
+        and(
+          eq(schema.courses.categoryId, category.id),
+          eq(schema.courses.isPublished, true),
+        ),
+      );
+
+    return { ...category, publishedCoursesCount };
   }
 
   async update(id: number, updateCategoryDto: UpdateCategoryDto) {

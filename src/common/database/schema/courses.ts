@@ -70,8 +70,12 @@ export const courses = pgTable(
     id: integer().primaryKey().generatedAlwaysAsIdentity(),
     slug: varchar({ length: 255 }).notNull().unique(),
     title: varchar({ length: 255 }).notNull(),
+    subtitle: text(),
     description: text().notNull(),
     thumbnail: text(),
+
+    whatYouWillLearn: jsonb('what_you_will_learn').$type<string[]>().default([]),
+    requirements: jsonb('requirements').$type<string[]>().default([]),
 
     isFree: boolean('is_free').default(false).notNull(),
     isPublished: boolean('is_published').default(false).notNull(),

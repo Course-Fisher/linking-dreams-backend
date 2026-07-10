@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsNumber,
   IsEnum,
+  IsString,
   Min,
   Max,
 } from 'class-validator';
@@ -25,6 +26,10 @@ export class CoursesQueryDto extends SearchQueryDto {
   @IsOptional()
   @Type(() => Number)
   categoryId?: number;
+
+  @IsOptional()
+  @IsString()
+  teacherId?: string;
 
   @IsOptional()
   @Transform(toBoolean)

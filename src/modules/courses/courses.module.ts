@@ -6,6 +6,7 @@ import { CourseReviewModule } from './course-review/course-review.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { SectionsModule } from './sections/sections.module';
 import { ResourcesModule } from './resources/resources.module';
+import { InstructorProfilesModule } from '../users/instructor-profiles/instructor-profiles.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { ResourcesModule } from './resources/resources.module';
     ReviewsModule,
     SectionsModule,
     ResourcesModule,
+    InstructorProfilesModule,
   ],
   providers: [CoursesService],
   controllers: [CoursesController],
