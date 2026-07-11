@@ -31,6 +31,7 @@ import { InstructorAnnouncementsController } from './courses/instructor-announce
 import { InstructorReviewsController } from './reviews/instructor-reviews.controller';
 import { InstructorResourcesController } from './courses/instructor-resources.controller';
 import { InstructorSectionResourcesController } from './courses/instructor-section-resources.controller';
+import { InstructorLessonResourcesController } from './courses/instructor-lesson-resources.controller';
 import { InstructorEnrollmentsController } from './commerce/instructor-enrollments.controller';
 import { InstructorStudentsController } from './users/instructor-students.controller';
 import { InstructorTransactionsController } from './commerce/instructor-transactions.controller';
@@ -69,6 +70,7 @@ import { InstructorOrganizationHook } from './instructor-organization.hook';
     InstructorReviewsController,
     InstructorResourcesController,
     InstructorSectionResourcesController,
+    InstructorLessonResourcesController,
     InstructorEnrollmentsController,
     InstructorStudentsController,
     InstructorTransactionsController,

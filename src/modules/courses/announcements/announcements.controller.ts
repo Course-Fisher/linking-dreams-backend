@@ -30,6 +30,7 @@ export class AnnouncementsController {
     const params = {
       type: query.type,
       sectionId: query.sectionId,
+      lessonId: query.lessonId,
       page: query.page ?? 1,
       limit: query.limit,
     };
@@ -39,7 +40,11 @@ export class AnnouncementsController {
     }
 
     await this.assertEnrolled(courseId, session);
-    return this.announcementsService.findAllByCourseForUser(courseId, params);
+    return this.announcementsService.findAllByCourseForUser(
+      courseId,
+      session.user.id,
+      params,
+    );
   }
 
   @Get(':id')
@@ -48,10 +53,15 @@ export class AnnouncementsController {
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
-    if (!this.authorizationService.isAdmin(session)) {
+    const isAdmin = this.authorizationService.isAdmin(session);
+    if (!isAdmin) {
       await this.assertEnrolled(courseId, session);
     }
-    return this.announcementsService.findOne(id, courseId);
+    return this.announcementsService.findOne(
+      id,
+      courseId,
+      isAdmin ? undefined : session.user.id,
+    );
   }
 
   private async assertEnrolled(courseId: number, session: UserSession) {

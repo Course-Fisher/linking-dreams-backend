@@ -1,24 +1,27 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { CourseOwnershipService } from '@shared/course-ownership.service';
 
 interface AnnouncementsQueryParams {
   type?: 'announcement' | 'review' | 'enrollment' | 'course_published';
   sectionId?: number;
+  lessonId?: number;
   page?: number;
   limit?: number;
 }
@@ -29,6 +32,7 @@ export class AnnouncementsService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnershipService: CourseOwnershipService,
+    private readonly studentAccess: StudentCourseAccessService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
@@ -45,6 +49,17 @@ export class AnnouncementsService {
     }
   }
 
+  private async assertLessonInCourse(lessonId: number, courseId: number) {
+    const lesson = await this.database.query.lessons.findFirst({
+      where: eq(schema.lessons.id, lessonId),
+      columns: { id: true },
+      with: { section: { columns: { courseId: true } } },
+    });
+    if (!lesson || lesson.section.courseId !== courseId) {
+      throw new BadRequestException('Lesson does not belong to this course');
+    }
+  }
+
   async create(
     courseId: number,
     createDto: CreateAnnouncementDto,
@@ -55,10 +70,27 @@ export class AnnouncementsService {
       session,
     );
 
-    const { isPublished, studentIds, sectionId, ...rest } = createDto;
+    const { isPublished, studentIds, sectionId, lessonId, studentId, ...rest } =
+      createDto;
     if (sectionId !== undefined) {
       await this.assertSectionInCourse(sectionId, courseId);
     }
+    if (lessonId !== undefined) {
+      await this.assertLessonInCourse(lessonId, courseId);
+    }
+    if (studentId !== undefined) {
+      const enrolled = await this.studentAccess.isEnrolled(courseId, studentId);
+      if (!enrolled) {
+        throw new ForbiddenException('Student is not enrolled in this course');
+      }
+    }
+    const scope = studentId
+      ? 'student'
+      : lessonId
+        ? 'lesson'
+        : sectionId
+          ? 'section'
+          : 'course';
     const publishedAt = isPublished ? new Date() : null;
 
     const [newAnnouncement] = await this.database
@@ -66,8 +98,10 @@ export class AnnouncementsService {
       .values({
         ...rest,
         courseId,
-        sectionId: sectionId ?? null,
-        scope: sectionId ? 'section' : 'course',
+        sectionId: scope === 'section' ? sectionId : null,
+        lessonId: scope === 'lesson' ? lessonId : null,
+        studentId: scope === 'student' ? studentId : null,
+        scope,
         isPublished: isPublished ?? false,
         publishedAt,
         expiresAt: createDto.expiresAt ? new Date(createDto.expiresAt) : null,
@@ -75,8 +109,13 @@ export class AnnouncementsService {
       .returning();
 
     if (newAnnouncement) {
-      const targetIds = new Set(studentIds);
-      const enrollmentConditions = studentIds?.length
+      const notifyIds = studentIds?.length
+        ? studentIds
+        : studentId
+          ? [studentId]
+          : undefined;
+      const targetIds = new Set(notifyIds);
+      const enrollmentConditions = notifyIds?.length
         ? and(
             eq(schema.enrollments.courseId, courseId),
             inArray(schema.enrollments.studentId, [...targetIds]),
@@ -116,6 +155,9 @@ export class AnnouncementsService {
     if (params.sectionId !== undefined) {
       conditions.push(eq(schema.announcements.sectionId, params.sectionId));
     }
+    if (params.lessonId !== undefined) {
+      conditions.push(eq(schema.announcements.lessonId, params.lessonId));
+    }
     const whereCondition = and(...conditions);
 
     const announcements = await this.database.query.announcements.findMany({
@@ -130,6 +172,7 @@ export class AnnouncementsService {
 
   async findAllByCourseForUser(
     courseId: number,
+    viewerStudentId: string,
     params: AnnouncementsQueryParams,
   ) {
     const { page = 1, limit = 10 } = params;
@@ -143,6 +186,18 @@ export class AnnouncementsService {
     ];
     if (params.sectionId !== undefined) {
       conditions.push(eq(schema.announcements.sectionId, params.sectionId));
+    } else if (params.lessonId !== undefined) {
+      conditions.push(eq(schema.announcements.lessonId, params.lessonId));
+    } else {
+      conditions.push(
+        or(
+          eq(schema.announcements.scope, 'course'),
+          and(
+            eq(schema.announcements.scope, 'student'),
+            eq(schema.announcements.studentId, viewerStudentId),
+          ),
+        )!,
+      );
     }
 
     const announcements = await this.database.query.announcements.findMany({
@@ -151,6 +206,7 @@ export class AnnouncementsService {
         id: true,
         courseId: true,
         sectionId: true,
+        lessonId: true,
         scope: true,
         title: true,
         content: true,
@@ -166,7 +222,11 @@ export class AnnouncementsService {
     return paginate(announcements, limit, page);
   }
 
-  async findOne(announcementId: number, courseId: number) {
+  async findOne(
+    announcementId: number,
+    courseId: number,
+    viewerStudentId?: string,
+  ) {
     const announcement = await this.database.query.announcements.findFirst({
       where: and(
         eq(schema.announcements.id, announcementId),
@@ -177,6 +237,8 @@ export class AnnouncementsService {
         id: true,
         courseId: true,
         sectionId: true,
+        lessonId: true,
+        studentId: true,
         scope: true,
         title: true,
         content: true,
@@ -190,7 +252,16 @@ export class AnnouncementsService {
       throw new NotFoundException();
     }
 
-    return announcement;
+    if (
+      viewerStudentId !== undefined &&
+      announcement.scope === 'student' &&
+      announcement.studentId !== viewerStudentId
+    ) {
+      throw new NotFoundException();
+    }
+
+    const { studentId: _studentId, ...publicAnnouncement } = announcement;
+    return publicAnnouncement;
   }
 
   async findOneForInstructor(
@@ -243,9 +314,12 @@ export class AnnouncementsService {
       session,
     );
 
-    const { isPublished, expiresAt, sectionId, ...rest } = updateDto;
+    const { isPublished, expiresAt, sectionId, lessonId, ...rest } = updateDto;
     if (sectionId !== undefined) {
       await this.assertSectionInCourse(sectionId, courseId);
+    }
+    if (lessonId !== undefined) {
+      await this.assertLessonInCourse(lessonId, courseId);
     }
 
     const current = await this.database.query.announcements.findFirst({
@@ -260,13 +334,23 @@ export class AnnouncementsService {
       publishedAt = null;
     }
 
+    const { studentIds: _studentIds, studentId, ...fields } = rest;
+
     const [updated] = await this.database
       .update(schema.announcements)
       .set({
-        ...rest,
+        ...fields,
         ...(sectionId !== undefined && {
           sectionId,
           scope: 'section' as const,
+        }),
+        ...(lessonId !== undefined && {
+          lessonId,
+          scope: 'lesson' as const,
+        }),
+        ...(studentId !== undefined && {
+          studentId,
+          scope: 'student' as const,
         }),
         ...(isPublished !== undefined && { isPublished }),
         ...(publishedAt && { publishedAt }),

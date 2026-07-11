@@ -55,6 +55,10 @@ export class CreateResourceDto {
   sectionId?: number;
 
   @IsOptional()
+  @IsInt()
+  lessonId?: number;
+
+  @IsOptional()
   @IsString()
   studentId?: string;
 

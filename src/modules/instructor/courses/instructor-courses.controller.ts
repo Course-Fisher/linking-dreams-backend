@@ -227,6 +227,8 @@ export class InstructorCoursesController {
     @Query() query: ResourcesQueryDto,
   ) {
     return this.resourcesService.findByCourseForInstructor(id, session, {
+      sectionId: query.sectionId,
+      lessonId: query.lessonId,
       page: query.page ?? 1,
       limit: query.limit,
       type: query.type,
@@ -275,6 +277,8 @@ export class InstructorCoursesController {
   ) {
     return this.announcementsService.findAllByCourse(id, {
       type: query.type,
+      sectionId: query.sectionId,
+      lessonId: query.lessonId,
       page: query.page ?? 1,
       limit: query.limit,
     });

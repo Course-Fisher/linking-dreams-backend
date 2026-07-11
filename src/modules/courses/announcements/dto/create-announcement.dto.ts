@@ -15,6 +15,15 @@ export class CreateAnnouncementDto {
   @Min(1)
   sectionId?: number;
 
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  lessonId?: number;
+
+  @IsOptional()
+  @IsString()
+  studentId?: string;
+
   @IsString()
   @MaxLength(255)
   title!: string;

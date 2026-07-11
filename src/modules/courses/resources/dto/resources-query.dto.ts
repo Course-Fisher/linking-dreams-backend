@@ -20,4 +20,9 @@ export class ResourcesQueryDto extends PaginationQueryDto {
   @Type(() => Number)
   @IsInt()
   sectionId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  lessonId?: number;
 }

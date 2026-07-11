@@ -47,6 +47,8 @@ export class InstructorAnnouncementsController {
   ) {
     return this.announcementsService.findAllByCourse(courseId, {
       type: query.type,
+      sectionId: query.sectionId,
+      lessonId: query.lessonId,
       page: query.page ?? 1,
       limit: query.limit,
     });

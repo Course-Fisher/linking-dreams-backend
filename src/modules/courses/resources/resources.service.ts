@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -20,6 +20,7 @@ import { UpdateResourceDto } from './dto/update-resource.dto';
 
 interface ResourceScopeFilter {
   sectionId?: number;
+  lessonId?: number;
   studentId?: string;
   type?: string;
 }
@@ -28,6 +29,7 @@ const RESOURCE_PUBLIC_COLUMNS = {
   id: true,
   courseId: true,
   sectionId: true,
+  lessonId: true,
   scope: true,
   type: true,
   title: true,
@@ -71,14 +73,30 @@ export class ResourcesService {
     }));
   }
 
-  private scopeConditions(filter: ResourceScopeFilter): SQL[] {
+  private scopeConditions(
+    filter: ResourceScopeFilter,
+    viewerStudentId?: string,
+  ): SQL[] {
     const conditions: SQL[] = [];
-    if (filter.sectionId !== undefined) {
+    if (filter.lessonId !== undefined) {
+      conditions.push(eq(schema.courseResources.scope, 'lesson'));
+      conditions.push(eq(schema.courseResources.lessonId, filter.lessonId));
+    } else if (filter.sectionId !== undefined) {
       conditions.push(eq(schema.courseResources.scope, 'section'));
       conditions.push(eq(schema.courseResources.sectionId, filter.sectionId));
     } else if (filter.studentId !== undefined) {
       conditions.push(eq(schema.courseResources.scope, 'student'));
       conditions.push(eq(schema.courseResources.studentId, filter.studentId));
+    } else if (viewerStudentId) {
+      conditions.push(
+        or(
+          eq(schema.courseResources.scope, 'course'),
+          and(
+            eq(schema.courseResources.scope, 'student'),
+            eq(schema.courseResources.studentId, viewerStudentId),
+          ),
+        )!,
+      );
     } else {
       conditions.push(eq(schema.courseResources.scope, 'course'));
     }
@@ -125,16 +143,22 @@ export class ResourcesService {
 
     const hasAccess =
       !!session &&
-      (params.sectionId
-        ? await this.studentAccess.hasSectionAccess(
-            params.sectionId,
+      (params.lessonId
+        ? await this.studentAccess.hasLessonAccess(
+            params.lessonId,
             courseId,
             session.user.id,
           )
-        : await this.studentAccess.hasFullCourseAccess(
-            courseId,
-            session.user.id,
-          ));
+        : params.sectionId
+          ? await this.studentAccess.hasSectionAccess(
+              params.sectionId,
+              courseId,
+              session.user.id,
+            )
+          : await this.studentAccess.hasFullCourseAccess(
+              courseId,
+              session.user.id,
+            ));
     if (!hasAccess) {
       throw new ForbiddenException(
         'You must be enrolled in this course to access its resources',
@@ -143,7 +167,7 @@ export class ResourcesService {
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.courseResources.courseId, courseId),
-      ...this.scopeConditions(params),
+      ...this.scopeConditions(params, session.user.id),
     ];
 
     const rows = await this.database.query.courseResources.findMany({
@@ -243,6 +267,42 @@ export class ResourcesService {
     }
   }
 
+  private async resolveLessonSectionId(lessonId: number): Promise<number> {
+    const lesson = await this.database.query.lessons.findFirst({
+      where: eq(schema.lessons.id, lessonId),
+      columns: { sectionId: true },
+    });
+    if (!lesson) {
+      throw new NotFoundException('Lesson not found');
+    }
+    return lesson.sectionId;
+  }
+
+  private async assertLessonInCourse(lessonId: number, courseId: number) {
+    const lesson = await this.database.query.lessons.findFirst({
+      where: eq(schema.lessons.id, lessonId),
+      columns: { id: true },
+      with: { section: { columns: { courseId: true } } },
+    });
+    if (!lesson || lesson.section.courseId !== courseId) {
+      throw new BadRequestException('Lesson does not belong to this course');
+    }
+  }
+
+  async createForLesson(
+    lessonId: number,
+    dto: CreateResourceDto,
+    session: UserSession,
+  ) {
+    const sectionId = await this.resolveLessonSectionId(lessonId);
+    await this.courseOwnershipService.assertSectionOwnership(
+      sectionId,
+      session,
+    );
+    const courseId = await this.resolveSectionCourseId(sectionId);
+    return this.create(courseId, { ...dto, lessonId }, session);
+  }
+
   async createForSection(
     sectionId: number,
     dto: CreateResourceDto,
@@ -290,17 +350,59 @@ export class ResourcesService {
     });
   }
 
+  async findByLessonForInstructor(
+    lessonId: number,
+    session: UserSession,
+    params: { page?: number; limit?: number } & Omit<
+      ResourceScopeFilter,
+      'lessonId'
+    >,
+  ) {
+    const sectionId = await this.resolveLessonSectionId(lessonId);
+    await this.courseOwnershipService.assertSectionOwnership(
+      sectionId,
+      session,
+    );
+    const courseId = await this.resolveSectionCourseId(sectionId);
+    return this.findByCourseForInstructor(courseId, session, {
+      ...params,
+      lessonId,
+    });
+  }
+
+  async findByLesson(
+    lessonId: number,
+    session: UserSession,
+    params: { page?: number; limit?: number } & Omit<
+      ResourceScopeFilter,
+      'lessonId'
+    >,
+  ) {
+    const sectionId = await this.resolveLessonSectionId(lessonId);
+    const courseId = await this.resolveSectionCourseId(sectionId);
+    return this.findByCourse(courseId, session, {
+      ...params,
+      lessonId,
+    });
+  }
+
   async create(courseId: number, dto: CreateResourceDto, session: UserSession) {
     await this.courseOwnershipService.validateCourseOwnership(
       courseId,
       session,
     );
 
-    const scope = dto.studentId
-      ? 'student'
-      : dto.sectionId
-        ? 'section'
-        : 'course';
+    const scope = dto.lessonId
+      ? 'lesson'
+      : dto.studentId
+        ? 'student'
+        : dto.sectionId
+          ? 'section'
+          : 'course';
+
+    if (scope === 'lesson' && dto.lessonId) {
+      await this.assertLessonInCourse(dto.lessonId, courseId);
+    }
 
     if (scope === 'student' && dto.studentId) {
       const enrolled = await this.studentAccess.isEnrolled(
@@ -315,9 +417,11 @@ export class ResourcesService {
     const scopeConditions =
       scope === 'section'
         ? [eq(schema.courseResources.sectionId, dto.sectionId!)]
-        : scope === 'student'
-          ? [eq(schema.courseResources.studentId, dto.studentId!)]
-          : [];
+        : scope === 'lesson'
+          ? [eq(schema.courseResources.lessonId, dto.lessonId!)]
+          : scope === 'student'
+            ? [eq(schema.courseResources.studentId, dto.studentId!)]
+            : [];
 
     const [{ count: maxOrder }] = await this.database
       .select({ count: count(schema.courseResources.order) })
@@ -332,6 +436,7 @@ export class ResourcesService {
       .values({
         courseId,
         sectionId: scope === 'section' ? dto.sectionId : null,
+        lessonId: scope === 'lesson' ? dto.lessonId : null,
         studentId: scope === 'student' ? dto.studentId : null,
         scope,
         type: dto.type ?? 'link',
@@ -356,7 +461,7 @@ export class ResourcesService {
   async findOne(resourceId: number, session: UserSession) {
     const resource = await this.database.query.courseResources.findFirst({
       where: eq(schema.courseResources.id, resourceId),
-      columns: RESOURCE_PUBLIC_COLUMNS,
+      columns: { ...RESOURCE_PUBLIC_COLUMNS, studentId: true },
     });
 
     if (!resource) {
@@ -370,17 +475,26 @@ export class ResourcesService {
             resource.courseId,
             session.user.id,
           )
-        : await this.studentAccess.hasFullCourseAccess(
-            resource.courseId,
-            session.user.id,
-          );
+        : resource.scope === 'lesson' && resource.lessonId
+          ? await this.studentAccess.hasLessonAccess(
+              resource.lessonId,
+              resource.courseId,
+              session.user.id,
+            )
+          : resource.scope === 'student'
+            ? resource.studentId === session.user.id
+            : await this.studentAccess.hasFullCourseAccess(
+                resource.courseId,
+                session.user.id,
+              );
     if (!hasAccess) {
       throw new ForbiddenException(
         'You must be enrolled in this course to access this resource',
       );
     }
 
-    return this.withDocuments(resource);
+    const { studentId: _studentId, ...publicResource } = resource;
+    return this.withDocuments(publicResource);
   }
 
   async findOneForInstructor(resourceId: number, session: UserSession) {
@@ -427,6 +541,9 @@ export class ResourcesService {
     if (dto.sectionId !== undefined) {
       await this.assertSectionInCourse(dto.sectionId, resource.courseId);
     }
+    if (dto.lessonId !== undefined) {
+      await this.assertLessonInCourse(dto.lessonId, resource.courseId);
+    }
 
     const [updated] = await this.database
       .update(schema.courseResources)
@@ -434,6 +551,10 @@ export class ResourcesService {
         ...(dto.sectionId !== undefined && {
           sectionId: dto.sectionId,
           scope: 'section' as const,
+        }),
+        ...(dto.lessonId !== undefined && {
+          lessonId: dto.lessonId,
+          scope: 'lesson' as const,
         }),
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.type !== undefined && { type: dto.type }),

@@ -66,4 +66,17 @@ export class StudentCourseAccessService {
       });
     return Boolean(sectionEnrollment);
   }
+
+  async hasLessonAccess(
+    lessonId: number,
+    courseId: number,
+    studentId: string,
+  ): Promise<boolean> {
+    const lesson = await this.database.query.lessons.findFirst({
+      columns: { sectionId: true },
+      where: eq(schema.lessons.id, lessonId),
+    });
+    if (!lesson) return false;
+    return this.hasSectionAccess(lesson.sectionId, courseId, studentId);
+  }
 }
