@@ -37,10 +37,16 @@ export const courseStatusEnum = pgEnum('course_status', [
 export const resourceScopeEnum = pgEnum('resource_scope', [
   'course',
   'section',
+  'lesson',
   'student',
 ]);
 
-export const contentScopeEnum = pgEnum('content_scope', ['course', 'section']);
+export const contentScopeEnum = pgEnum('content_scope', [
+  'course',
+  'section',
+  'lesson',
+  'student',
+]);
 
 export const resourceTypeEnum = pgEnum('resource_type', [
   'text',
@@ -74,8 +80,8 @@ export const courses = pgTable(
     description: text().notNull(),
     thumbnail: text(),
 
-    whatYouWillLearn: jsonb('what_you_will_learn').$type<string[]>().default([]),
-    requirements: jsonb('requirements').$type<string[]>().default([]),
+    whatYouWillLearn: text('what_you_will_learn'),
+    requirements: text('requirements'),
 
     isFree: boolean('is_free').default(false).notNull(),
     isPublished: boolean('is_published').default(false).notNull(),
@@ -237,6 +243,9 @@ export const courseResources = pgTable(
     sectionId: integer('section_id').references(() => sections.id, {
       onDelete: 'cascade',
     }),
+    lessonId: integer('lesson_id').references(() => lessons.id, {
+      onDelete: 'cascade',
+    }),
     studentId: text('student_id').references(() => user.id, {
       onDelete: 'cascade',
     }),
@@ -257,6 +266,7 @@ export const courseResources = pgTable(
   (t) => [
     index('idx_course_resources_course').on(t.courseId),
     index('idx_course_resources_section').on(t.sectionId),
+    index('idx_course_resources_lesson').on(t.lessonId),
     index('idx_course_resources_student').on(t.studentId),
   ],
 );
@@ -269,6 +279,12 @@ export const announcements = pgTable(
       .notNull()
       .references(() => courses.id, { onDelete: 'cascade' }),
     sectionId: integer('section_id').references(() => sections.id, {
+      onDelete: 'cascade',
+    }),
+    lessonId: integer('lesson_id').references(() => lessons.id, {
+      onDelete: 'cascade',
+    }),
+    studentId: text('student_id').references(() => user.id, {
       onDelete: 'cascade',
     }),
     scope: contentScopeEnum('scope').notNull().default('course'),
@@ -286,6 +302,8 @@ export const announcements = pgTable(
   (t) => [
     index('idx_announcements_course').on(t.courseId),
     index('idx_announcements_section').on(t.sectionId),
+    index('idx_announcements_lesson').on(t.lessonId),
+    index('idx_announcements_student').on(t.studentId),
   ],
 );
 

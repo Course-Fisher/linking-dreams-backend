@@ -12,6 +12,7 @@ export const instructorProfiles = pgTable('instructor_profiles', {
   organizationId: text('organization_id')
     .unique()
     .references(() => organization.id),
+  headline: text(),
   bio: text(),
   qualifications: text(),
   expertiseAreas: text('expertise_areas'),

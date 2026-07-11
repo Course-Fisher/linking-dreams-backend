@@ -16,6 +16,7 @@ export class CourseResourcesController {
   ) {
     return this.resourcesService.findByCourse(courseId, session, {
       sectionId: query.sectionId,
+      lessonId: query.lessonId,
       type: query.type,
       page: query.page ?? 1,
       limit: query.limit,

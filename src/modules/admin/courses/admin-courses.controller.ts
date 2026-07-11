@@ -214,6 +214,9 @@ export class AdminCoursesController {
     @Query() query: ResourcesQueryDto,
   ) {
     return this.resourcesService.findByCourseForAdmin(id, {
+      sectionId: query.sectionId,
+      lessonId: query.lessonId,
+      type: query.type,
       page: query.page ?? 1,
       limit: query.limit,
     });
@@ -259,6 +262,8 @@ export class AdminCoursesController {
   ) {
     return this.announcementsService.findAllByCourse(id, {
       type: query.type,
+      sectionId: query.sectionId,
+      lessonId: query.lessonId,
       page: query.page ?? 1,
       limit: query.limit,
     });

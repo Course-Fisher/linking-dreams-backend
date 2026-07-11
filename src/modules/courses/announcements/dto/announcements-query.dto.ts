@@ -23,4 +23,9 @@ export class AnnouncementsQueryDto extends PaginationQueryDto {
   @Type(() => Number)
   @IsInt()
   sectionId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  lessonId?: number;
 }

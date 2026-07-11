@@ -629,17 +629,15 @@ export class CoursesService {
     });
 
     const featuredReview =
-      reviews
-        .slice()
-        .sort((a, b) => {
-          if (b.rating !== a.rating) return b.rating - a.rating;
-          const aHasComment = a.comment ? 1 : 0;
-          const bHasComment = b.comment ? 1 : 0;
-          if (bHasComment !== aHasComment) return bHasComment - aHasComment;
-          return (
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-          );
-        })[0] ?? null;
+      reviews.slice().sort((a, b) => {
+        if (b.rating !== a.rating) return b.rating - a.rating;
+        const aHasComment = a.comment ? 1 : 0;
+        const bHasComment = b.comment ? 1 : 0;
+        if (bHasComment !== aHasComment) return bHasComment - aHasComment;
+        return (
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+      })[0] ?? null;
 
     const ratingBreakdown: Record<1 | 2 | 3 | 4 | 5, number> = {
       1: 0,
