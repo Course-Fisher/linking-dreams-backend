@@ -70,4 +70,19 @@ export class CreateCourseDto {
   @IsString()
   @IsOptional()
   promotionalVideo?: string | null;
+
+  @IsString()
+  @IsOptional()
+  language?: string;
+
+  @IsOptional()
+  captions?: string[];
+
+  @IsString()
+  @IsOptional()
+  discountEndsAt?: string;
+
+  @IsBoolean()
+  @IsOptional()
+  hasCertificate?: boolean;
 }

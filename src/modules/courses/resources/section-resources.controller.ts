@@ -16,13 +16,13 @@ import {
 
 import { RequireSectionOwnership } from '@decorators/course-ownership.decorator';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
-import { CreateResourceDto } from '@modules/courses/resources/dto/create-resource.dto';
-import { ResourcesQueryDto } from '@modules/courses/resources/dto/resources-query.dto';
-import { ResourcesService } from '@modules/courses/resources/resources.service';
+import { CreateResourceDto } from './dto/create-resource.dto';
+import { ResourcesQueryDto } from './dto/resources-query.dto';
+import { ResourcesService } from './resources.service';
 
-@Controller('instructor/sections/:sectionId/resources')
+@Controller('sections/:sectionId/resources')
 @UseGuards(CourseOwnershipGuard)
-export class InstructorSectionResourcesController {
+export class SectionResourcesController {
   constructor(private readonly resourcesService: ResourcesService) {}
 
   @Get()
@@ -33,11 +33,11 @@ export class InstructorSectionResourcesController {
     @Query() query: ResourcesQueryDto,
     @Session() session: UserSession,
   ) {
-    return this.resourcesService.findBySectionForInstructor(
-      sectionId,
-      session,
-      { page: query.page ?? 1, limit: query.limit, type: query.type },
-    );
+    return this.resourcesService.findBySectionForStaff(sectionId, session, {
+      page: query.page ?? 1,
+      limit: query.limit,
+      type: query.type,
+    });
   }
 
   @Post()

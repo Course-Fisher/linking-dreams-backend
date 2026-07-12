@@ -1,0 +1,108 @@
+import { Controller, Get, Query } from '@nestjs/common';
+import {
+  MemberHasPermission,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
+
+import { AuthorizationService } from '@shared/authorization.service';
+import { CoursesQueryDto } from '@modules/courses/dto/courses-query.dto';
+import { CoursesService } from '@modules/courses/courses.service';
+import { EnrollmentsQueryDto } from '@modules/commerce/enrollments/dto/enrollments-query.dto';
+import { EnrollmentsService } from '@modules/commerce/enrollments/enrollments.service';
+import { TransactionsQueryDto } from '@modules/commerce/transactions/dto/transactions-query.dto';
+import { TransactionsService } from '@modules/commerce/transactions/transactions.service';
+import { StudentsService } from '@modules/users/students/students.service';
+import { InstructorDashboardService } from '@modules/users/instructor-analytics/instructor-dashboard.service';
+import { RevenueQueryDto } from '@dto/revenue-query.dto';
+import { SearchQueryDto } from '@dto/pagination.dto';
+import { AdminService } from './admin.service';
+
+@Controller('dashboard')
+@MemberHasPermission({ permissions: { organization: ['read'] } })
+export class DashboardController {
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly instructorDashboardService: InstructorDashboardService,
+    private readonly transactionsService: TransactionsService,
+    private readonly coursesService: CoursesService,
+    private readonly enrollmentsService: EnrollmentsService,
+    private readonly studentsService: StudentsService,
+    private readonly authorizationService: AuthorizationService,
+  ) {}
+
+  @Get('overview')
+  getOverview(@Session() session: UserSession) {
+    if (this.authorizationService.isAdmin(session)) {
+      return this.adminService.getOverview();
+    }
+    return this.instructorDashboardService.getOverview(session);
+  }
+
+  @Get('courses')
+  getCourses(@Session() session: UserSession, @Query() query: CoursesQueryDto) {
+    if (this.authorizationService.isAdmin(session)) {
+      return this.coursesService.findAllForAdmin(query);
+    }
+    return this.coursesService.findAllForInstructor(session, query);
+  }
+
+  @Get('students')
+  getStudents(@Session() session: UserSession, @Query() query: SearchQueryDto) {
+    if (this.authorizationService.isAdmin(session)) {
+      return this.studentsService.findAllForAdmin(query);
+    }
+    return this.studentsService.findAllForInstructor(session, query);
+  }
+
+  @Get('enrollments')
+  getEnrollments(
+    @Session() session: UserSession,
+    @Query() query: EnrollmentsQueryDto,
+  ) {
+    if (this.authorizationService.isAdmin(session)) {
+      return this.enrollmentsService.findAllForAdmin(query);
+    }
+    return this.enrollmentsService.findAllForInstructor(session, query);
+  }
+
+  @Get('transactions')
+  getTransactions(
+    @Session() session: UserSession,
+    @Query() query: TransactionsQueryDto,
+  ) {
+    if (this.authorizationService.isAdmin(session)) {
+      return this.transactionsService.findAllForAdmin({
+        status: query.status,
+        page: query.page ?? 1,
+        limit: query.limit,
+      });
+    }
+    return this.transactionsService.findAllForInstructor(session, query);
+  }
+
+  @Get('revenue')
+  getRevenue(@Session() session: UserSession, @Query() query: RevenueQueryDto) {
+    if (this.authorizationService.isAdmin(session)) {
+      return this.adminService.getRevenue({
+        range: query.range,
+        from: query.from,
+        to: query.to,
+      });
+    }
+    return this.instructorDashboardService.getRevenue(session, query);
+  }
+
+  @Get('enrollment-trend')
+  getEnrollmentTrend(
+    @Session() session: UserSession,
+    @Query() query: RevenueQueryDto,
+  ) {
+    return this.instructorDashboardService.getEnrollmentTrend(session, query);
+  }
+
+  @Get('documents')
+  getDocuments(@Session() session: UserSession) {
+    return this.instructorDashboardService.getDocuments(session);
+  }
+}

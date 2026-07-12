@@ -178,7 +178,7 @@ export class InstructorPublicProfileService {
       bio: instructorProfile?.bio ?? null,
       rating: overallRating,
       reviewsCount: totalReviewsCount,
-      studentsCount: Number(studentRow.count),
+      studentsCount: Number(studentRow[0].count),
       coursesCount: courseRows.length,
       courses,
     };

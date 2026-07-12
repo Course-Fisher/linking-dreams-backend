@@ -18,16 +18,20 @@ import {
 
 import { RequireSectionOwnership } from '@decorators/course-ownership.decorator';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
+import { AuthorizationService } from '@shared/authorization.service';
 import { SearchQueryDto } from '@dto/pagination.dto';
 import { ReorderDto } from '@dto/reorder.dto';
-import { CreateLessonDto } from '@modules/courses/lessons/dto/create-lesson.dto';
-import { UpdateLessonDto } from '@modules/courses/lessons/dto/update-lesson.dto';
-import { LessonsService } from '@modules/courses/lessons/lessons.service';
+import { CreateLessonDto } from './dto/create-lesson.dto';
+import { UpdateLessonDto } from './dto/update-lesson.dto';
+import { LessonsService } from './lessons.service';
 
-@Controller('instructor/sections/:sectionId/lessons')
+@Controller('sections/:sectionId/lessons')
 @UseGuards(CourseOwnershipGuard)
-export class InstructorLessonsController {
-  constructor(private readonly lessonsService: LessonsService) {}
+export class LessonsController {
+  constructor(
+    private readonly lessonsService: LessonsService,
+    private readonly authorizationService: AuthorizationService,
+  ) {}
 
   @Post()
   @MemberHasPermission({ permissions: { courses: ['create'] } })
@@ -60,6 +64,9 @@ export class InstructorLessonsController {
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
+    if (this.authorizationService.isAdmin(session)) {
+      return this.lessonsService.findOneForAdmin(id, sectionId);
+    }
     return this.lessonsService.findOneForInstructor(id, sectionId, session);
   }
 

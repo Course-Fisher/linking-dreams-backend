@@ -15,6 +15,7 @@ import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { AuthorizationService } from '@shared/authorization.service';
+import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CreateReviewDto } from './dto/create-review.dto';
@@ -57,6 +58,7 @@ export class ReviewsService {
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
     private readonly studentAccess: StudentCourseAccessService,
+    private readonly courseOwnershipService: CourseOwnershipService,
   ) {}
 
   async create(
@@ -316,13 +318,12 @@ export class ReviewsService {
       throw new NotFoundException();
     }
 
-    const isOwner = review[0].studentId === session.user.id;
-    const isAdminOrInstructor =
-      this.authorizationService.isAdmin(session) ||
-      (await this.instructorContext.tryResolveInstructorId(session)) !== null;
+    if (review[0].studentId === session.user.id) return;
+    if (this.authorizationService.isAdmin(session)) return;
 
-    if (!isOwner && !isAdminOrInstructor) {
-      throw new ForbiddenException('You can only modify your own reviews');
-    }
+    await this.courseOwnershipService.assertCourseOwnership(
+      review[0].courseId,
+      session,
+    );
   }
 }

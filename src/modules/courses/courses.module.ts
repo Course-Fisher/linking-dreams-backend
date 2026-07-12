@@ -6,7 +6,11 @@ import { CourseReviewModule } from './course-review/course-review.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { SectionsModule } from './sections/sections.module';
 import { ResourcesModule } from './resources/resources.module';
+import { WishlistsModule } from './wishlists/wishlists.module';
 import { InstructorProfilesModule } from '../users/instructor-profiles/instructor-profiles.module';
+import { EnrollmentsModule } from '../commerce/enrollments/enrollments.module';
+import { StudentsModule } from '../users/students/students.module';
+import { AttendanceModule } from '../learning/attendance/attendance.module';
 
 @Module({
   imports: [
@@ -15,7 +19,11 @@ import { InstructorProfilesModule } from '../users/instructor-profiles/instructo
     ReviewsModule,
     SectionsModule,
     ResourcesModule,
+    WishlistsModule,
     InstructorProfilesModule,
+    EnrollmentsModule,
+    StudentsModule,
+    AttendanceModule,
   ],
   providers: [CoursesService],
   controllers: [CoursesController],

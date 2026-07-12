@@ -60,12 +60,45 @@ export class AnnouncementsService {
     }
   }
 
+  private async resolveSectionCourseId(sectionId: number): Promise<number> {
+    const section = await this.database.query.sections.findFirst({
+      where: eq(schema.sections.id, sectionId),
+      columns: { courseId: true },
+    });
+    if (!section) {
+      throw new NotFoundException('Section not found');
+    }
+    return section.courseId;
+  }
+
+  async createForSection(
+    sectionId: number,
+    createDto: CreateAnnouncementDto,
+    session: UserSession,
+  ) {
+    const courseId = await this.resolveSectionCourseId(sectionId);
+    return this.create(courseId, { ...createDto, sectionId }, session);
+  }
+
+  async findBySectionForStaff(
+    sectionId: number,
+    session: UserSession,
+    params: Omit<AnnouncementsQueryParams, 'sectionId'>,
+  ) {
+    const courseId = await this.resolveSectionCourseId(sectionId);
+    await this.courseOwnershipService.assertSectionOwnership(
+      sectionId,
+      session,
+    );
+    return this.findAllByCourse(courseId, { ...params, sectionId });
+  }
+
   async create(
     courseId: number,
     createDto: CreateAnnouncementDto,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       courseId,
       session,
     );
@@ -269,7 +302,7 @@ export class AnnouncementsService {
     courseId: number,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       courseId,
       session,
     );
@@ -309,7 +342,7 @@ export class AnnouncementsService {
     updateDto: UpdateAnnouncementDto,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       courseId,
       session,
     );
@@ -367,7 +400,7 @@ export class AnnouncementsService {
   }
 
   async remove(announcementId: number, courseId: number, session: UserSession) {
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       courseId,
       session,
     );
