@@ -31,7 +31,7 @@ export class LessonsService {
     createLessonDto: CreateLessonDto,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.validateSectionOwnership(
+    await this.courseOwnershipService.assertSectionOwnership(
       sectionId,
       session,
     );
@@ -115,7 +115,7 @@ export class LessonsService {
     sectionId: number,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.validateSectionOwnership(
+    await this.courseOwnershipService.assertSectionOwnership(
       sectionId,
       session,
     );
@@ -155,7 +155,7 @@ export class LessonsService {
     updateLessonDto: UpdateLessonDto,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.validateSectionOwnership(
+    await this.courseOwnershipService.assertSectionOwnership(
       sectionId,
       session,
     );
@@ -194,7 +194,7 @@ export class LessonsService {
   }
 
   async remove(lessonId: number, sectionId: number, session: UserSession) {
-    await this.courseOwnershipService.validateSectionOwnership(
+    await this.courseOwnershipService.assertSectionOwnership(
       sectionId,
       session,
     );
@@ -221,7 +221,7 @@ export class LessonsService {
     orders: { id: number; order: number }[],
     session: UserSession,
   ) {
-    await this.courseOwnershipService.validateSectionOwnership(
+    await this.courseOwnershipService.assertSectionOwnership(
       sectionId,
       session,
     );

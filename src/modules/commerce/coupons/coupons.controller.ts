@@ -15,14 +15,20 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { CouponsService } from '@modules/commerce/coupons/coupons.service';
-import { CreateCouponDto } from '@modules/commerce/coupons/dto/create-coupon.dto';
-import { UpdateCouponDto } from '@modules/commerce/coupons/dto/update-coupon.dto';
-import { CouponsQueryDto } from '@modules/commerce/coupons/dto/coupons-query.dto';
+import { AuthorizationService } from '@shared/authorization.service';
+import { InstructorContextService } from '@shared/instructor-context.service';
+import { CouponsService } from './coupons.service';
+import { CreateCouponDto } from './dto/create-coupon.dto';
+import { UpdateCouponDto } from './dto/update-coupon.dto';
+import { CouponsQueryDto } from './dto/coupons-query.dto';
 
-@Controller('admin/coupons')
-export class AdminCouponsController {
-  constructor(private readonly couponsService: CouponsService) {}
+@Controller('coupons')
+export class CouponsController {
+  constructor(
+    private readonly couponsService: CouponsService,
+    private readonly authorizationService: AuthorizationService,
+    private readonly instructorContext: InstructorContextService,
+  ) {}
 
   @Post()
   @MemberHasPermission({ permissions: { coupons: ['create'] } })
@@ -32,8 +38,16 @@ export class AdminCouponsController {
 
   @Get()
   @MemberHasPermission({ permissions: { coupons: ['read'] } })
-  findAll(@Query() query: CouponsQueryDto) {
-    return this.couponsService.findAllForAdmin(query);
+  async findAll(
+    @Session() session: UserSession,
+    @Query() query: CouponsQueryDto,
+  ) {
+    if (this.authorizationService.isAdmin(session)) {
+      return this.couponsService.findAllForAdmin(query);
+    }
+    const instructorId =
+      await this.instructorContext.resolveInstructorId(session);
+    return this.couponsService.findAllForInstructor(instructorId, query);
   }
 
   @Get(':id')

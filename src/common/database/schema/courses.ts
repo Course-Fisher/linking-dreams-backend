@@ -100,6 +100,11 @@ export const courses = pgTable(
 
     promotionalVideo: text('promotional_video'),
 
+    language: varchar({ length: 50 }).default('English'),
+    captions: jsonb('captions').default([]),
+    discountEndsAt: timestamp('discount_ends_at'),
+    hasCertificate: boolean('has_certificate').default(false).notNull(),
+
     teacherId: text('teacher_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),

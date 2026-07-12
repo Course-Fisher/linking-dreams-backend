@@ -42,7 +42,6 @@ import { NotificationsModule } from '@modules/platform/notifications/notificatio
 import { SettingsModule } from '@modules/platform/settings/settings.module';
 import { AdminAnalyticsModule } from '@modules/platform/admin-analytics/admin-analytics.module';
 
-import { AdminModule } from '@modules/admin/admin.module';
 import { InstructorModule } from '@modules/instructor/instructor.module';
 import { OrganizationModule } from '@modules/organization/organization.module';
 
@@ -99,7 +98,6 @@ import { OrganizationModule } from '@modules/organization/organization.module';
     SettingsModule,
     AdminAnalyticsModule,
 
-    AdminModule,
     InstructorModule,
     OrganizationModule,
   ],

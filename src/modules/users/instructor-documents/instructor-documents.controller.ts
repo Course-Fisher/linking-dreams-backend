@@ -13,10 +13,10 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { type UserSession } from '@thallesp/nestjs-better-auth';
 
-import { CreateDocumentDto } from '@modules/users/instructor-documents/dto/create-document.dto';
-import { InstructorDocumentsService } from '@modules/users/instructor-documents/instructor-documents.service';
+import { CreateDocumentDto } from './dto/create-document.dto';
+import { InstructorDocumentsService } from './instructor-documents.service';
 
-@Controller('instructor/onboarding/profile/documents')
+@Controller('instructor-profiles/me/documents')
 export class InstructorDocumentsController {
   constructor(private readonly documentsService: InstructorDocumentsService) {}
 

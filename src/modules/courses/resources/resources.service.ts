@@ -186,7 +186,7 @@ export class ResourcesService {
     session: UserSession,
     params: { page?: number; limit?: number } & ResourceScopeFilter,
   ) {
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       courseId,
       session,
     );
@@ -222,7 +222,7 @@ export class ResourcesService {
     session: UserSession,
     params: { page?: number; limit?: number },
   ) {
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       courseId,
       session,
     );
@@ -316,7 +316,7 @@ export class ResourcesService {
     return this.create(courseId, { ...dto, sectionId }, session);
   }
 
-  async findBySectionForInstructor(
+  async findBySectionForStaff(
     sectionId: number,
     session: UserSession,
     params: { page?: number; limit?: number } & Omit<
@@ -387,7 +387,7 @@ export class ResourcesService {
   }
 
   async create(courseId: number, dto: CreateResourceDto, session: UserSession) {
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       courseId,
       session,
     );
@@ -504,7 +504,7 @@ export class ResourcesService {
     if (!resource) {
       throw new NotFoundException();
     }
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       resource.courseId,
       session,
     );
@@ -534,7 +534,7 @@ export class ResourcesService {
     if (!resource) {
       throw new NotFoundException();
     }
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       resource.courseId,
       session,
     );
@@ -582,7 +582,7 @@ export class ResourcesService {
     if (!resource) {
       throw new NotFoundException();
     }
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       resource.courseId,
       session,
     );
@@ -601,7 +601,7 @@ export class ResourcesService {
     orders: { id: number; order: number }[],
     session: UserSession,
   ) {
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       courseId,
       session,
     );

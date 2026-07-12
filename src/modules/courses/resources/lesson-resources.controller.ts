@@ -13,12 +13,12 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
-import { CreateResourceDto } from '@modules/courses/resources/dto/create-resource.dto';
-import { ResourcesQueryDto } from '@modules/courses/resources/dto/resources-query.dto';
-import { ResourcesService } from '@modules/courses/resources/resources.service';
+import { CreateResourceDto } from './dto/create-resource.dto';
+import { ResourcesQueryDto } from './dto/resources-query.dto';
+import { ResourcesService } from './resources.service';
 
-@Controller('instructor/lessons/:lessonId/resources')
-export class InstructorLessonResourcesController {
+@Controller('lessons/:lessonId/resources')
+export class LessonResourcesController {
   constructor(private readonly resourcesService: ResourcesService) {}
 
   @Get()

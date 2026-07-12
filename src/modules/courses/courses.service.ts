@@ -81,12 +81,19 @@ export const PUBLIC_COURSE_CARD_RELATIONS = {
 
 const STAFF_COURSE_COLUMNS = {
   ...PUBLIC_COURSE_CARD_COLUMNS,
+  subtitle: true,
+  whatYouWillLearn: true,
+  requirements: true,
   isPublished: true,
   status: true,
   splitPercentage: true,
   teacherId: true,
   categoryId: true,
   updatedAt: true,
+  language: true,
+  captions: true,
+  discountEndsAt: true,
+  hasCertificate: true,
 } as const;
 
 const STAFF_COURSE_RELATIONS = {
@@ -125,15 +132,18 @@ export class CoursesService {
       createCourseDto.discountedPrice,
     );
 
+    const { discountEndsAt, ...createRest } = createCourseDto;
+
     const [newCourse] = await this.database
       .insert(schema.courses)
       .values({
-        ...createCourseDto,
+        ...createRest,
         slug,
         teacherId: await this.instructorContext.resolveInstructorId(session),
         isFree: pricing.isFree,
         price: pricing.price.toString(),
         discountedPrice: pricing.discountedPrice.toString(),
+        ...(discountEndsAt && { discountEndsAt: new Date(discountEndsAt) }),
         isPublished: false,
         status: 'draft',
       })
@@ -549,6 +559,10 @@ export class CoursesService {
         subtitle: true,
         whatYouWillLearn: true,
         requirements: true,
+        language: true,
+        captions: true,
+        discountEndsAt: true,
+        hasCertificate: true,
       },
       with: {
         ...PUBLIC_COURSE_CARD_RELATIONS,
@@ -593,15 +607,16 @@ export class CoursesService {
       })),
     }));
 
-    const totalDurationSeconds = course.sections.reduce(
-      (sum, section) =>
-        sum +
-        section.lessons.reduce(
-          (lessonSum, lesson) => lessonSum + (lesson.videoDuration ?? 0),
-          0,
-        ),
-      0,
-    );
+    let totalDurationSeconds = 0;
+    let lecturesCount = 0;
+    let articlesCount = 0;
+    for (const section of course.sections) {
+      for (const lesson of section.lessons) {
+        totalDurationSeconds += lesson.videoDuration ?? 0;
+        lecturesCount++;
+        if (lesson.type === 'article') articlesCount++;
+      }
+    }
 
     const ratingRows = await this.database
       .select({
@@ -655,6 +670,18 @@ export class CoursesService {
       weightedSum += star * row.count;
     }
 
+    const avgRating = reviewsCount > 0 ? weightedSum / reviewsCount : null;
+
+    const ratingDistribution: Record<string, number> = {};
+    for (const row of ratingRows) {
+      const star = row.rating as 1 | 2 | 3 | 4 | 5;
+      ratingDistribution[String(star)] =
+        reviewsCount > 0 ? Math.round((row.count / reviewsCount) * 100) : 0;
+    }
+    for (let i = 1; i <= 5; i++) {
+      if (!ratingDistribution[String(i)]) ratingDistribution[String(i)] = 0;
+    }
+
     const teacherId = course.teacher.id;
 
     const [enrolledRow] = await this.database
@@ -667,10 +694,45 @@ export class CoursesService {
         ),
       );
 
-    const [{ bio, stats }, resourcesCount] = await Promise.all([
+    const [
+      {
+        bio,
+        headline,
+        rating: instructorRating,
+        reviewsCount: instructorReviewsCount,
+        studentsCount: instructorStudentsCount,
+        coursesCount: instructorCoursesCount,
+      },
+      resourcesCount,
+      relatedCourses,
+    ] = await Promise.all([
       this.instructorPublicProfile.getPublicProfile(teacherId),
       this.resourcesService.countForCourse(id),
+      this.findRelated(id),
     ]);
+
+    const stats = {
+      coursesCount: instructorCoursesCount,
+      studentsCount: instructorStudentsCount,
+      avgRating: instructorRating,
+    };
+
+    const instructors = [
+      {
+        id: course.teacher.id,
+        name: course.teacher.name,
+        headline,
+        image: course.teacher.image,
+        bio,
+        rating: instructorRating,
+        reviewsCount: instructorReviewsCount,
+        studentsCount: instructorStudentsCount,
+        coursesCount: instructorCoursesCount,
+      },
+    ];
+
+    const totalDurationMinutes = Math.round(totalDurationSeconds / 60);
+    const studentsCount = enrolledRow.count;
 
     return {
       ...course,
@@ -681,13 +743,22 @@ export class CoursesService {
       },
       sectionsCount: course.sections.length,
       totalDurationSeconds,
+      totalDurationMinutes,
       resourcesCount,
-      avgRating: reviewsCount > 0 ? weightedSum / reviewsCount : null,
+      avgRating,
       reviewsCount,
+      ratingsCount: reviewsCount,
+      studentsCount,
       ratingBreakdown,
+      ratingDistribution,
       featuredReview,
-      enrolledCount: enrolledRow.count,
+      enrolledCount: studentsCount,
       reviews,
+      lecturesCount,
+      articlesCount,
+      hasCertificate: course.hasCertificate,
+      instructors,
+      relatedCourses,
     };
   }
 
@@ -761,8 +832,14 @@ export class CoursesService {
     updateCourseDto: UpdateCourseDto,
     session: UserSession,
   ) {
-    const { title, price, discountedPrice, isPublished, ...rest } =
-      updateCourseDto;
+    const {
+      title,
+      price,
+      discountedPrice,
+      isPublished,
+      discountEndsAt,
+      ...rest
+    } = updateCourseDto;
 
     const existingCourse = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, id),
@@ -851,6 +928,7 @@ export class CoursesService {
       ...rest,
       ...(title && { title, slug: newSlug }),
       ...pricingPayload,
+      ...(discountEndsAt && { discountEndsAt: new Date(discountEndsAt) }),
       isPublished,
     };
 

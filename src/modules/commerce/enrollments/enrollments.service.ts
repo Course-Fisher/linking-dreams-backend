@@ -675,7 +675,7 @@ export class EnrollmentsService {
     session: UserSession,
     params: EnrollmentsQueryParams,
   ) {
-    await this.courseOwnershipService.validateCourseOwnership(
+    await this.courseOwnershipService.assertCourseOwnership(
       courseId,
       session,
     );
