@@ -675,10 +675,7 @@ export class EnrollmentsService {
     session: UserSession,
     params: EnrollmentsQueryParams,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const { status, page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;

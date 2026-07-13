@@ -4,6 +4,10 @@ import { IsArray, IsInt, IsOptional, IsString, Min } from 'class-validator';
 export class CreateProfileDto {
   @IsOptional()
   @IsString()
+  headline?: string;
+
+  @IsOptional()
+  @IsString()
   bio?: string;
 
   @IsOptional()
@@ -31,6 +35,12 @@ export class CreateProfileDto {
   @IsOptional()
   @IsString()
   profileImage?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  onboardingStep?: number;
 
   @IsOptional()
   @Transform(({ value }) => (Array.isArray(value) ? value : [value]))

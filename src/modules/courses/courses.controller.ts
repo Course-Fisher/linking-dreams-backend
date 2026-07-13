@@ -108,7 +108,10 @@ export class CoursesController {
     if (session && this.authorizationService.isAdmin(session)) {
       return this.coursesService.findOneForAdmin(id);
     }
-    if (session && (await this.courseOwnership.validateCourseOwnership(id, session))) {
+    if (
+      session &&
+      (await this.courseOwnership.validateCourseOwnership(id, session))
+    ) {
       return this.coursesService.findOneForInstructor(id, session);
     }
     return this.coursesService.findOne(id);
@@ -233,7 +236,10 @@ export class CoursesController {
   ) {
     const params = { page: query.page ?? 1, limit: query.limit };
     if (this.authorizationService.isAdmin(session)) {
-      return this.enrollmentsService.findAllForAdmin({ courseId: id, ...params });
+      return this.enrollmentsService.findAllForAdmin({
+        courseId: id,
+        ...params,
+      });
     }
     return this.enrollmentsService.findAllForInstructor(session, {
       courseId: id,

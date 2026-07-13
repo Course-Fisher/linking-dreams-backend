@@ -1,11 +1,11 @@
 import {
-  IsOptional,
   IsBoolean,
+  IsIn,
   IsNumber,
-  IsEnum,
+  IsOptional,
   IsString,
-  Min,
   Max,
+  Min,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { SearchQueryDto } from '@dto/pagination.dto';
@@ -20,7 +20,7 @@ export class CoursesQueryDto extends SearchQueryDto {
   isPublished?: boolean;
 
   @IsOptional()
-  @IsEnum(['draft', 'pending', 'reviewed'])
+  @IsIn(['draft', 'pending', 'reviewed'])
   status?: 'draft' | 'pending' | 'reviewed';
 
   @IsOptional()

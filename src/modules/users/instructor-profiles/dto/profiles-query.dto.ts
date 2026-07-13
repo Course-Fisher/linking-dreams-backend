@@ -1,9 +1,9 @@
-import { IsOptional, IsEnum } from 'class-validator';
+import { IsIn, IsOptional } from 'class-validator';
 
 import { PaginationQueryDto } from '@dto/pagination.dto';
 
 export class ProfilesQueryDto extends PaginationQueryDto {
   @IsOptional()
-  @IsEnum(['pending', 'approved', 'rejected'])
+  @IsIn(['pending', 'approved', 'rejected'])
   status?: 'pending' | 'approved' | 'rejected';
 }

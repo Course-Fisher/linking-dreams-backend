@@ -1,10 +1,10 @@
-import { IsEnum, IsInt, IsOptional } from 'class-validator';
+import { IsIn, IsInt, IsOptional } from 'class-validator';
 
 export class InitiatePaymentDto {
   @IsInt()
   transactionId: number;
 
   @IsOptional()
-  @IsEnum(['web', 'app'])
+  @IsIn(['web', 'app'])
   platform?: 'web' | 'app';
 }

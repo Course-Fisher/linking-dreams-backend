@@ -1,7 +1,7 @@
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsIn, IsOptional, IsString } from 'class-validator';
 
 export class ReviewRefundDto {
-  @IsEnum(['approved', 'rejected'])
+  @IsIn(['approved', 'rejected'])
   status: 'approved' | 'rejected';
 
   @IsOptional()

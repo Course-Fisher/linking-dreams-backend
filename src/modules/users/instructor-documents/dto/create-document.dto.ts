@@ -1,6 +1,6 @@
 import { Transform } from 'class-transformer';
 import {
-  IsEnum,
+  IsIn,
   IsObject,
   IsOptional,
   IsString,
@@ -17,7 +17,7 @@ export class CreateDocumentDto {
   @MaxLength(255)
   name!: string;
 
-  @IsEnum(schema.instructorDocumentTypeEnum.enumValues)
+  @IsIn(schema.instructorDocumentTypeEnum.enumValues)
   documentType!: DocumentType;
 
   @IsOptional()

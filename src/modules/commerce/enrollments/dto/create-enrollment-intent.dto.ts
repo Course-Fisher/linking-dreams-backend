@@ -1,6 +1,6 @@
 import {
   IsArray,
-  IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -12,12 +12,12 @@ export class CreateEnrollmentIntentDto {
   courseId: number;
 
   @IsOptional()
-  @IsEnum(['free', 'full'])
+  @IsIn(['free', 'full'])
   mode?: 'free' | 'full';
 
   @IsOptional()
-  @IsEnum(['esewa'])
-  provider?: 'esewa';
+  @IsIn(['esewa', 'esewa_sdk'])
+  provider?: 'esewa' | 'esewa_sdk';
 
   @IsOptional()
   @IsString()
@@ -33,6 +33,6 @@ export class CreateEnrollmentIntentDto {
   couponCode?: string;
 
   @IsOptional()
-  @IsEnum(['web', 'app'])
+  @IsIn(['web', 'app'])
   platform?: 'web' | 'app';
 }

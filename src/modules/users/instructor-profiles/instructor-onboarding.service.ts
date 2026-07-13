@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -6,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, type SQL } from 'drizzle-orm';
+import { and, desc, eq, ne, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -17,6 +18,17 @@ import { InstructorDocumentsService } from '../../users/instructor-documents/ins
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { ReviewProfileDto } from './dto/review-profile.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+
+const REQUIRED_FOR_SUBMISSION = [
+  { field: 'profileImage', label: 'profile photo' },
+  { field: 'headline', label: 'headline' },
+  { field: 'bio', label: 'bio' },
+  { field: 'expertiseAreas', label: 'areas of expertise' },
+  { field: 'phoneNumber', label: 'phone number' },
+] as const satisfies ReadonlyArray<{
+  field: keyof typeof schema.instructorProfiles.$inferSelect;
+  label: string;
+}>;
 
 @Injectable()
 export class InstructorOnboardingService {
@@ -60,31 +72,28 @@ export class InstructorOnboardingService {
     const existing = await this.database.query.instructorProfiles.findFirst({
       where: eq(schema.instructorProfiles.userId, userId),
     });
-    if (existing) {
+    if (existing && existing.verificationStatus !== 'draft') {
       throw new ConflictException(
         'Profile is being reviewed, we will notify you once it is approved',
       );
+    }
+    if (existing) {
+      await this.updateProfile(session, dto, files);
+      return this.getProfile(session);
     }
 
     const membership = await this.database.query.member.findFirst({
       where: eq(schema.member.userId, userId),
     });
 
-    await this.database
-      .update(schema.user)
-      .set({
-        role: 'instructor',
-        phoneNumber: dto.phoneNumber,
-        bio: dto.bio,
-        image: dto.profileImage,
-      })
-      .where(eq(schema.user.id, userId));
-
     const [profile] = await this.database
       .insert(schema.instructorProfiles)
       .values({
         userId,
         organizationId: membership?.organizationId,
+        verificationStatus: 'draft',
+        onboardingStep: dto.onboardingStep ?? 0,
+        headline: dto.headline,
         bio: dto.bio,
         qualifications: dto.qualifications,
         expertiseAreas: dto.expertiseAreas,
@@ -99,13 +108,69 @@ export class InstructorOnboardingService {
       await this.uploadDocuments(profile.id, files, dto.documentLabels);
     }
 
+    return this.getProfile(session);
+  }
+
+  async submitProfile(session: UserSession) {
+    const userId = session.user.id;
+
+    const profile = await this.database.query.instructorProfiles.findFirst({
+      where: eq(schema.instructorProfiles.userId, userId),
+    });
+    if (!profile) {
+      throw new NotFoundException('Instructor profile not found');
+    }
+    if (profile.verificationStatus === 'approved') {
+      throw new ConflictException('Your profile has already been approved');
+    }
+    if (profile.verificationStatus === 'pending') {
+      throw new ConflictException(
+        'Your profile is already under review, we will notify you once it is approved',
+      );
+    }
+
+    const missing = REQUIRED_FOR_SUBMISSION.filter(
+      ({ field }) => !profile[field],
+    ).map(({ label }) => label);
+    if (missing.length > 0) {
+      throw new BadRequestException(
+        `Complete your profile before submitting, missing: ${missing.join(', ')}`,
+      );
+    }
+
+    await this.database
+      .update(schema.user)
+      .set({
+        role: 'instructor',
+        phoneNumber: profile.phoneNumber,
+        bio: profile.bio,
+        image: profile.profileImage,
+      })
+      .where(eq(schema.user.id, userId));
+
+    const [updated] = await this.database
+      .update(schema.instructorProfiles)
+      .set({
+        verificationStatus: 'pending',
+        rejectionReason: null,
+        verifiedAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.instructorProfiles.userId, userId))
+      .returning();
+
     this.eventEmitter.emit('instructor.profile.submitted', {
       userId,
-      profileId: profile.id,
+      profileId: updated.id,
       name: session.user.name,
     });
 
     return {
+      id: updated.id,
+      verificationStatus: updated.verificationStatus,
+      rejectionReason: updated.rejectionReason,
+      verifiedAt: updated.verifiedAt,
+      updatedAt: updated.updatedAt,
       message:
         'Your profile is under review and you will be notified once it is approved',
     };
@@ -125,7 +190,8 @@ export class InstructorOnboardingService {
       profile.id,
     );
 
-    return { ...profile, documentGroups };
+    const { userId: _, organizationId: __, ...rest } = profile;
+    return { ...rest, documentGroups };
   }
 
   async updateProfile(
@@ -142,17 +208,14 @@ export class InstructorOnboardingService {
       throw new NotFoundException('Instructor profile not found');
     }
 
-    const isResubmission = existing.verificationStatus === 'rejected';
-    const { documentLabels, ...profileFields } = dto;
+    const { documentLabels, onboardingStep, ...profileFields } = dto;
 
     const [updated] = await this.database
       .update(schema.instructorProfiles)
       .set({
         ...profileFields,
-        ...(isResubmission && {
-          verificationStatus: 'pending',
-          rejectionReason: null,
-          verifiedAt: null,
+        ...(onboardingStep !== undefined && {
+          onboardingStep: Math.max(onboardingStep, existing.onboardingStep),
         }),
         updatedAt: new Date(),
       })
@@ -170,7 +233,8 @@ export class InstructorOnboardingService {
         .where(eq(schema.user.id, userId));
     }
 
-    return updated;
+    const { userId: _, organizationId: __, ...rest } = updated;
+    return rest;
   }
 
   async getProfilesForAdmin(query: {
@@ -182,10 +246,11 @@ export class InstructorOnboardingService {
 
     const offset = (page - 1) * limit;
 
-    const where: (SQL | undefined)[] = [];
-    if (status) {
-      where.push(eq(schema.instructorProfiles.verificationStatus, status));
-    }
+    const where: (SQL | undefined)[] = [
+      status
+        ? eq(schema.instructorProfiles.verificationStatus, status)
+        : ne(schema.instructorProfiles.verificationStatus, 'draft'),
+    ];
 
     const profiles = await this.database.query.instructorProfiles.findMany({
       where: and(...where),
@@ -218,7 +283,7 @@ export class InstructorOnboardingService {
       },
     });
 
-    if (!profile) {
+    if (!profile || profile.verificationStatus === 'draft') {
       throw new NotFoundException('Profile not found');
     }
 
@@ -226,8 +291,9 @@ export class InstructorOnboardingService {
       profile.id,
     );
 
+    const { userId: _, organizationId: __, ...rest } = profile;
     return {
-      ...profile,
+      ...rest,
       documentGroups,
     };
   }
@@ -235,10 +301,20 @@ export class InstructorOnboardingService {
   async reviewProfile(id: number, dto: ReviewProfileDto) {
     const profile = await this.database.query.instructorProfiles.findFirst({
       where: eq(schema.instructorProfiles.id, id),
+      with: {
+        user: {
+          columns: { name: true, email: true },
+        },
+      },
     });
 
     if (!profile) {
       throw new NotFoundException('Profile not found');
+    }
+    if (profile.verificationStatus === 'draft') {
+      throw new ConflictException(
+        'This profile has not been submitted for review yet',
+      );
     }
 
     const isApproved = dto.action === 'approve';
@@ -258,9 +334,25 @@ export class InstructorOnboardingService {
       this.eventEmitter.emit('instructor.profile.approved', {
         userId: profile.userId,
         profileId: profile.id,
+        email: profile.user.email,
+        name: profile.user.name,
+      });
+    } else {
+      this.eventEmitter.emit('instructor.profile.rejected', {
+        userId: profile.userId,
+        profileId: profile.id,
+        email: profile.user.email,
+        name: profile.user.name,
+        reason: dto.reason ?? 'No reason provided',
       });
     }
 
-    return updated;
+    return {
+      id: updated.id,
+      verificationStatus: updated.verificationStatus,
+      rejectionReason: updated.rejectionReason,
+      verifiedAt: updated.verifiedAt,
+      updatedAt: updated.updatedAt,
+    };
   }
 }
