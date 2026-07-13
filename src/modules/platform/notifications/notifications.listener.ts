@@ -16,9 +16,9 @@ export class NotificationsListener {
   }) {
     try {
       const messagesByRole: Record<string, string> = {
-        admin: `Welcome aboard, ${payload.name}! Your admin account is ready to go.`,
-        instructor: `Welcome to Linking Dreams, ${payload.name}! Finish your instructor onboarding to start publishing courses.`,
-        user: `Welcome to Linking Dreams, ${payload.name}! Explore our courses and start learning today.`,
+        admin: `Welcome aboard, ${payload.name}!`,
+        instructor: `Welcome, ${payload.name}! Finish onboarding to start publishing courses.`,
+        user: `Welcome, ${payload.name}! Start exploring courses.`,
       };
       const message = messagesByRole[payload.role] ?? messagesByRole.user;
 
@@ -30,7 +30,7 @@ export class NotificationsListener {
 
       await this.notificationsService.notifyAdmins({
         type: 'welcome',
-        message: `A new ${payload.role} just joined: ${payload.name}.`,
+        message: `New ${payload.role} joined: ${payload.name}.`,
       });
     } catch (error) {
       this.logger.error('Failed to handle user.signed_up', error);
@@ -48,14 +48,13 @@ export class NotificationsListener {
         userId: payload.userId,
         type: 'instructor_application',
         relatedId: payload.profileId,
-        message:
-          'Your instructor application has been received and is under review. We will let you know once it is approved.',
+        message: 'Your instructor application is under review.',
       });
 
       await this.notificationsService.notifyAdmins({
         type: 'instructor_application',
         relatedId: payload.profileId,
-        message: `${payload.name} submitted an instructor application awaiting review.`,
+        message: `${payload.name} submitted an instructor application.`,
       });
     } catch (error) {
       this.logger.error('Failed to handle instructor.profile.submitted', error);
@@ -72,14 +71,13 @@ export class NotificationsListener {
         userId: payload.userId,
         type: 'instructor_approved',
         relatedId: payload.profileId,
-        message:
-          'Congratulations! Your instructor application has been approved. You can now create and publish courses.',
+        message: 'Your instructor application was approved!',
       });
 
       await this.notificationsService.notifyAdmins({
         type: 'instructor_approved',
         relatedId: payload.profileId,
-        message: 'An instructor application has been approved.',
+        message: 'An instructor application was approved.',
       });
     } catch (error) {
       this.logger.error('Failed to handle instructor.profile.approved', error);
@@ -99,7 +97,7 @@ export class NotificationsListener {
           userId: studentId,
           type: 'course_published' as const,
           relatedId: payload.courseId,
-          message: `New content is live in "${payload.title}". Jump back in and keep learning!`,
+          message: `New content is live in "${payload.title}".`,
         })),
       );
 
@@ -108,7 +106,7 @@ export class NotificationsListener {
             userId: payload.teacherId,
             type: 'course_published',
             relatedId: payload.courseId,
-            message: `Your course "${payload.title}" is now published and visible to students.`,
+            message: `Your course "${payload.title}" is now published.`,
           })
         : Promise.resolve();
 
@@ -141,7 +139,7 @@ export class NotificationsListener {
           userId: studentId,
           type: 'course_unpublished' as const,
           relatedId: payload.courseId,
-          message: `"${payload.title}" is temporarily unavailable. Your progress is saved and we will notify you when it is back.`,
+          message: `"${payload.title}" is temporarily unavailable.`,
         })),
       );
 
@@ -150,7 +148,7 @@ export class NotificationsListener {
             userId: payload.teacherId,
             type: 'course_unpublished',
             relatedId: payload.courseId,
-            message: `Your course "${payload.title}" has been unpublished and is no longer visible to students.`,
+            message: `Your course "${payload.title}" was unpublished.`,
           })
         : Promise.resolve();
 
@@ -213,7 +211,7 @@ export class NotificationsListener {
         userId: payload.studentId,
         type: 'enrollment',
         relatedId: payload.enrollmentId,
-        message: `You're enrolled in "${payload.courseTitle}". Happy learning!`,
+        message: `You're enrolled in "${payload.courseTitle}".`,
       });
 
       const instructorNotification = payload.teacherId
@@ -254,7 +252,7 @@ export class NotificationsListener {
         userId: payload.studentId,
         type: 'transaction_initiated',
         relatedId: payload.transactionId,
-        message: `We received your enrollment request for "${payload.courseTitle}". It will be activated once your payment is confirmed.`,
+        message: `Enrollment request received for "${payload.courseTitle}".`,
       });
 
       const instructorNotification = payload.teacherId
@@ -295,8 +293,8 @@ export class NotificationsListener {
       const approved = payload.status === 'completed';
 
       const studentMessage = approved
-        ? `Your payment for "${payload.courseTitle}" is confirmed. You now have full access, enjoy the course!`
-        : `Your payment for "${payload.courseTitle}" could not be verified. Please check your details and try again.`;
+        ? `Your payment for "${payload.courseTitle}" is confirmed.`
+        : `Your payment for "${payload.courseTitle}" could not be verified.`;
 
       const studentNotification = this.notificationsService.create({
         userId: payload.studentId,
@@ -440,7 +438,7 @@ export class NotificationsListener {
         userId: payload.studentId,
         type: 'course_completed',
         relatedId: payload.enrollmentId,
-        message: `Congratulations on completing "${payload.courseTitle}"! Keep up the great work.`,
+        message: `Congratulations on completing "${payload.courseTitle}"!`,
       });
 
       const instructorNotification = payload.teacherId
@@ -481,7 +479,7 @@ export class NotificationsListener {
         userId: payload.studentId,
         type: 'certificate_issued',
         relatedId: payload.certificateId,
-        message: `Your certificate for "${payload.courseTitle}" is ready. Download or share it any time.`,
+        message: `Your certificate for "${payload.courseTitle}" is ready.`,
       });
 
       const adminNotification = this.notificationsService.notifyAdmins({
