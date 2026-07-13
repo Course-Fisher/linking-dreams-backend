@@ -1,7 +1,7 @@
-import { IsEnum, IsNotEmpty, IsString, ValidateIf } from 'class-validator';
+import { IsIn, IsNotEmpty, IsString, ValidateIf } from 'class-validator';
 
 export class ReviewProfileDto {
-  @IsEnum(['approve', 'reject'])
+  @IsIn(['approve', 'reject'])
   action: 'approve' | 'reject';
 
   @ValidateIf((dto: ReviewProfileDto) => dto.action === 'reject')

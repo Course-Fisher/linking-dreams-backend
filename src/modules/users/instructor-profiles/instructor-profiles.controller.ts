@@ -54,6 +54,11 @@ export class InstructorProfilesController {
     return this.onboardingService.updateProfile(session, dto, documents);
   }
 
+  @Post('me/submit')
+  submitMyProfile(@Session() session: UserSession) {
+    return this.onboardingService.submitProfile(session);
+  }
+
   @Get()
   @MemberHasPermission({ permissions: { instructors: ['read'] } })
   getProfiles(@Query() query: ProfilesQueryDto) {

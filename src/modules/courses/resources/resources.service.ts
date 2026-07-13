@@ -186,10 +186,7 @@ export class ResourcesService {
     session: UserSession,
     params: { page?: number; limit?: number } & ResourceScopeFilter,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
     return this.findByCourseForAdmin(courseId, params);
   }
 
@@ -222,10 +219,7 @@ export class ResourcesService {
     session: UserSession,
     params: { page?: number; limit?: number },
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
     const { page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
 
@@ -387,10 +381,7 @@ export class ResourcesService {
   }
 
   async create(courseId: number, dto: CreateResourceDto, session: UserSession) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const scope = dto.lessonId
       ? 'lesson'
@@ -601,10 +592,7 @@ export class ResourcesService {
     orders: { id: number; order: number }[],
     session: UserSession,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const caseExpr = sql`(CASE ${sql.join(
       orders.map(

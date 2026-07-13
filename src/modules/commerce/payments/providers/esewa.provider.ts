@@ -12,6 +12,7 @@ import {
   PaymentProvider,
   PaymentVerification,
 } from './payment-provider.interface';
+import { settleUnresolved } from './session-window';
 
 const SIGNED_FIELD_NAMES = 'total_amount,transaction_uuid,product_code';
 
@@ -73,6 +74,7 @@ export class EsewaProvider implements PaymentProvider {
     const suffix = ctx.platform === 'web' ? '/web' : '';
 
     return {
+      kind: 'form',
       provider: this.key,
       method: 'POST',
       url: this.formUrl,
@@ -95,6 +97,7 @@ export class EsewaProvider implements PaymentProvider {
   async verify(ctx: {
     providerRef: string;
     amount: string;
+    createdAt: Date;
   }): Promise<PaymentVerification> {
     const total = this.normalizeAmount(ctx.amount);
     const url =
@@ -133,6 +136,10 @@ export class EsewaProvider implements PaymentProvider {
 
     if (data.status === 'PENDING' || data.status === 'AMBIGUOUS') {
       return { status: 'pending', raw: data };
+    }
+
+    if (data.status === 'NOT_FOUND') {
+      return { status: settleUnresolved(ctx.createdAt), raw: data };
     }
 
     return { status: 'failed', raw: data };

@@ -98,10 +98,7 @@ export class AnnouncementsService {
     createDto: CreateAnnouncementDto,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const { isPublished, studentIds, sectionId, lessonId, studentId, ...rest } =
       createDto;
@@ -302,10 +299,7 @@ export class AnnouncementsService {
     courseId: number,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const announcement = await this.database.query.announcements.findFirst({
       where: and(
@@ -342,10 +336,7 @@ export class AnnouncementsService {
     updateDto: UpdateAnnouncementDto,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const { isPublished, expiresAt, sectionId, lessonId, ...rest } = updateDto;
     if (sectionId !== undefined) {
@@ -400,10 +391,7 @@ export class AnnouncementsService {
   }
 
   async remove(announcementId: number, courseId: number, session: UserSession) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const [deleted] = await this.database
       .delete(schema.announcements)

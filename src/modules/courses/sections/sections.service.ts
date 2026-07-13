@@ -79,10 +79,7 @@ export class SectionsService {
     createSectionDto: CreateSectionDto,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const { title, price, ...rest } = createSectionDto;
 
@@ -375,10 +372,7 @@ export class SectionsService {
     courseId: number,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const section = await this.database.query.sections.findFirst({
       where: and(
@@ -415,10 +409,7 @@ export class SectionsService {
     updateSectionDto: UpdateSectionDto,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const { title, price, ...rest } = updateSectionDto;
 
@@ -499,10 +490,7 @@ export class SectionsService {
     orders: { id: number; order: number }[],
     session: UserSession,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const caseExpr = sql`(CASE ${sql.join(
       orders.map(
@@ -529,10 +517,7 @@ export class SectionsService {
   }
 
   async remove(sectionId: number, courseId: number, session: UserSession) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const [deletedSection] = await this.database
       .delete(schema.sections)

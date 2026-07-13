@@ -5,6 +5,7 @@ import { PaymentsService } from './payments.service';
 import { PaymentsController } from './payments.controller';
 import { PaymentProviderRegistry } from './payment-provider.registry';
 import { EsewaProvider } from './providers/esewa.provider';
+import { EsewaSdkProvider } from './providers/esewa-sdk.provider';
 import { PAYMENT_PROVIDERS } from './providers/payment-provider.interface';
 
 @Module({
@@ -14,10 +15,14 @@ import { PAYMENT_PROVIDERS } from './providers/payment-provider.interface';
     PaymentsService,
     PaymentProviderRegistry,
     EsewaProvider,
+    EsewaSdkProvider,
     {
       provide: PAYMENT_PROVIDERS,
-      useFactory: (esewa: EsewaProvider) => [esewa],
-      inject: [EsewaProvider],
+      useFactory: (esewa: EsewaProvider, esewaSdk: EsewaSdkProvider) => [
+        esewa,
+        esewaSdk,
+      ],
+      inject: [EsewaProvider, EsewaSdkProvider],
     },
   ],
   exports: [PaymentsService],
