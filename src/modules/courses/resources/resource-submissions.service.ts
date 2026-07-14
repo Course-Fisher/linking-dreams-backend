@@ -129,7 +129,13 @@ export class ResourceSubmissionsService {
         gradedAt: new Date(),
         gradedById: session.user.id,
         ...(dto.score !== undefined && { score: String(dto.score) }),
-        ...(dto.metadata !== undefined && { metadata: dto.metadata }),
+        ...((dto.feedback !== undefined || dto.metadata !== undefined) && {
+          metadata: {
+            ...(submission.metadata ?? {}),
+            ...(dto.metadata ?? {}),
+            ...(dto.feedback !== undefined ? { feedback: dto.feedback } : {}),
+          },
+        }),
       })
       .where(eq(schema.resourceSubmissions.id, submissionId))
       .returning();
