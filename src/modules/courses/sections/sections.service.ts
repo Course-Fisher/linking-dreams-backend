@@ -175,6 +175,48 @@ export class SectionsService {
     );
   }
 
+  async findStudentsForSection(
+    sectionId: number,
+    session: UserSession,
+    params: SectionsQueryParams,
+  ) {
+    await this.courseOwnershipService.assertSectionOwnership(sectionId, session);
+    const { search, page = 1, limit = 10 } = params;
+    const offset = (page - 1) * limit;
+
+    const conditions: SQL[] = [
+      eq(schema.sectionEnrollments.sectionId, sectionId),
+      inArray(schema.sectionEnrollments.status, [...ACCESS_STATUSES]),
+    ];
+    if (search) {
+      const pattern = `%${search}%`;
+      conditions.push(
+        sql`(${schema.user.name} ILIKE ${pattern} OR ${schema.user.email} ILIKE ${pattern})`,
+      );
+    }
+
+    const rows = await this.database
+      .select({
+        id: schema.user.id,
+        name: schema.user.name,
+        email: schema.user.email,
+        image: schema.user.image,
+        status: schema.sectionEnrollments.status,
+        enrolledAt: schema.sectionEnrollments.enrolledAt,
+      })
+      .from(schema.sectionEnrollments)
+      .innerJoin(
+        schema.user,
+        eq(schema.sectionEnrollments.studentId, schema.user.id),
+      )
+      .where(and(...conditions))
+      .orderBy(desc(schema.sectionEnrollments.enrolledAt))
+      .limit(limit + 1)
+      .offset(offset);
+
+    return paginate(rows, limit, page);
+  }
+
   async findAllForEnrolledStudent(courseId: number, session: UserSession) {
     const userId = session.user.id;
     const enrolled = await this.studentAccess.isEnrolled(courseId, userId);

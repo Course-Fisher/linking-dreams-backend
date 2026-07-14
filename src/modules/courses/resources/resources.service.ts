@@ -73,6 +73,82 @@ export class ResourcesService {
     }));
   }
 
+  private recipientExists(studentId: string): SQL {
+    return sql`EXISTS (SELECT 1 FROM ${schema.resourceRecipients} WHERE ${schema.resourceRecipients.resourceId} = ${schema.courseResources.id} AND ${schema.resourceRecipients.studentId} = ${studentId})`;
+  }
+
+  private targetStudentIds(dto: {
+    studentIds?: string[];
+    studentId?: string;
+  }): string[] {
+    if (dto.studentIds?.length) return [...new Set(dto.studentIds)];
+    return dto.studentId ? [dto.studentId] : [];
+  }
+
+  private async setResourceRecipients(
+    courseId: number,
+    resourceId: number,
+    studentIds: string[],
+  ) {
+    const enrolled = await this.studentAccess.getEnrolledStudentIds(
+      courseId,
+      studentIds,
+    );
+    const notEnrolled = studentIds.filter((id) => !enrolled.has(id));
+    if (notEnrolled.length) {
+      throw new ForbiddenException(
+        'One or more target students are not enrolled in this course',
+      );
+    }
+    await this.database
+      .delete(schema.resourceRecipients)
+      .where(eq(schema.resourceRecipients.resourceId, resourceId));
+    if (studentIds.length) {
+      await this.database
+        .insert(schema.resourceRecipients)
+        .values(studentIds.map((studentId) => ({ resourceId, studentId })));
+    }
+  }
+
+  private async withRecipientsMany<T extends { id: number }>(
+    rows: T[],
+  ): Promise<(T & { recipientIds: string[] })[]> {
+    if (rows.length === 0) return [];
+    const recs = await this.database
+      .select({
+        resourceId: schema.resourceRecipients.resourceId,
+        studentId: schema.resourceRecipients.studentId,
+      })
+      .from(schema.resourceRecipients)
+      .where(
+        inArray(
+          schema.resourceRecipients.resourceId,
+          rows.map((r) => r.id),
+        ),
+      );
+    const byResource = new Map<number, string[]>();
+    for (const rec of recs) {
+      const list = byResource.get(rec.resourceId);
+      if (list) list.push(rec.studentId);
+      else byResource.set(rec.resourceId, [rec.studentId]);
+    }
+    return rows.map((r) => ({ ...r, recipientIds: byResource.get(r.id) ?? [] }));
+  }
+
+  private async isResourceRecipient(
+    resourceId: number,
+    studentId: string,
+  ): Promise<boolean> {
+    const row = await this.database.query.resourceRecipients.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(schema.resourceRecipients.resourceId, resourceId),
+        eq(schema.resourceRecipients.studentId, studentId),
+      ),
+    });
+    return Boolean(row);
+  }
+
   private scopeConditions(
     filter: ResourceScopeFilter,
     viewerStudentId?: string,
@@ -86,14 +162,14 @@ export class ResourcesService {
       conditions.push(eq(schema.courseResources.sectionId, filter.sectionId));
     } else if (filter.studentId !== undefined) {
       conditions.push(eq(schema.courseResources.scope, 'student'));
-      conditions.push(eq(schema.courseResources.studentId, filter.studentId));
+      conditions.push(this.recipientExists(filter.studentId));
     } else if (viewerStudentId) {
       conditions.push(
         or(
           eq(schema.courseResources.scope, 'course'),
           and(
             eq(schema.courseResources.scope, 'student'),
-            eq(schema.courseResources.studentId, viewerStudentId),
+            this.recipientExists(viewerStudentId),
           ),
         )!,
       );
@@ -210,7 +286,11 @@ export class ResourcesService {
       offset,
     });
 
-    return paginate(await this.withDocumentsMany(rows), limit, page);
+    return paginate(
+      await this.withRecipientsMany(await this.withDocumentsMany(rows)),
+      limit,
+      page,
+    );
   }
 
   async findForUser(
@@ -227,14 +307,18 @@ export class ResourcesService {
       where: and(
         eq(schema.courseResources.courseId, courseId),
         eq(schema.courseResources.scope, 'student'),
-        eq(schema.courseResources.studentId, studentId),
+        this.recipientExists(studentId),
       ),
       orderBy: asc(schema.courseResources.order),
       limit: limit + 1,
       offset,
     });
 
-    return paginate(await this.withDocumentsMany(rows), limit, page);
+    return paginate(
+      await this.withRecipientsMany(await this.withDocumentsMany(rows)),
+      limit,
+      page,
+    );
   }
 
   private async resolveSectionCourseId(sectionId: number): Promise<number> {
@@ -383,9 +467,10 @@ export class ResourcesService {
   async create(courseId: number, dto: CreateResourceDto, session: UserSession) {
     await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
+    const targetStudentIds = this.targetStudentIds(dto);
     const scope = dto.lessonId
       ? 'lesson'
-      : dto.studentId
+      : targetStudentIds.length
         ? 'student'
         : dto.sectionId
           ? 'section'
@@ -395,13 +480,16 @@ export class ResourcesService {
       await this.assertLessonInCourse(dto.lessonId, courseId);
     }
 
-    if (scope === 'student' && dto.studentId) {
-      const enrolled = await this.studentAccess.isEnrolled(
+    if (scope === 'student') {
+      const enrolled = await this.studentAccess.getEnrolledStudentIds(
         courseId,
-        dto.studentId,
+        targetStudentIds,
       );
-      if (!enrolled) {
-        throw new ForbiddenException('Student is not enrolled in this course');
+      const notEnrolled = targetStudentIds.filter((id) => !enrolled.has(id));
+      if (notEnrolled.length) {
+        throw new ForbiddenException(
+          'One or more target students are not enrolled in this course',
+        );
       }
     }
 
@@ -411,7 +499,7 @@ export class ResourcesService {
         : scope === 'lesson'
           ? [eq(schema.courseResources.lessonId, dto.lessonId!)]
           : scope === 'student'
-            ? [eq(schema.courseResources.studentId, dto.studentId!)]
+            ? [eq(schema.courseResources.scope, 'student')]
             : [];
 
     const [{ count: maxOrder }] = await this.database
@@ -428,7 +516,7 @@ export class ResourcesService {
         courseId,
         sectionId: scope === 'section' ? dto.sectionId : null,
         lessonId: scope === 'lesson' ? dto.lessonId : null,
-        studentId: scope === 'student' ? dto.studentId : null,
+        studentId: null,
         scope,
         type: dto.type ?? 'link',
         title: dto.title,
@@ -440,13 +528,24 @@ export class ResourcesService {
       })
       .returning();
 
+    if (scope === 'student') {
+      await this.database
+        .insert(schema.resourceRecipients)
+        .values(
+          targetStudentIds.map((studentId) => ({
+            resourceId: resource.id,
+            studentId,
+          })),
+        );
+    }
+
     if (dto.files?.length) {
       await this.documentsService.upsertForOwner('resource', resource.id, {
         files: dto.files,
       });
     }
 
-    return this.withDocuments(resource);
+    return { ...(await this.withDocuments(resource)), recipientIds: targetStudentIds };
   }
 
   async findOne(resourceId: number, session: UserSession) {
@@ -473,7 +572,7 @@ export class ResourcesService {
               session.user.id,
             )
           : resource.scope === 'student'
-            ? resource.studentId === session.user.id
+            ? await this.isResourceRecipient(resource.id, session.user.id)
             : await this.studentAccess.hasFullCourseAccess(
                 resource.courseId,
                 session.user.id,
@@ -499,7 +598,8 @@ export class ResourcesService {
       resource.courseId,
       session,
     );
-    return this.withDocuments(resource);
+    const [withRecipients] = await this.withRecipientsMany([resource]);
+    return { ...(await this.withDocuments(resource)), recipientIds: withRecipients.recipientIds };
   }
 
   async findOneForAdmin(resourceId: number) {
@@ -511,7 +611,8 @@ export class ResourcesService {
       throw new NotFoundException();
     }
 
-    return this.withDocuments(resource);
+    const [withRecipients] = await this.withRecipientsMany([resource]);
+    return { ...(await this.withDocuments(resource)), recipientIds: withRecipients.recipientIds };
   }
 
   async update(
@@ -536,16 +637,32 @@ export class ResourcesService {
       await this.assertLessonInCourse(dto.lessonId, resource.courseId);
     }
 
+    const wantsStudentScope =
+      dto.studentIds !== undefined || dto.studentId !== undefined;
+    const targetStudentIds = wantsStudentScope
+      ? this.targetStudentIds(dto)
+      : [];
+
     const [updated] = await this.database
       .update(schema.courseResources)
       .set({
         ...(dto.sectionId !== undefined && {
           sectionId: dto.sectionId,
+          lessonId: null,
+          studentId: null,
           scope: 'section' as const,
         }),
         ...(dto.lessonId !== undefined && {
           lessonId: dto.lessonId,
+          sectionId: null,
+          studentId: null,
           scope: 'lesson' as const,
+        }),
+        ...(wantsStudentScope && {
+          scope: 'student' as const,
+          sectionId: null,
+          lessonId: null,
+          studentId: null,
         }),
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.type !== undefined && { type: dto.type }),
@@ -557,13 +674,29 @@ export class ResourcesService {
       .where(eq(schema.courseResources.id, resourceId))
       .returning();
 
+    if (wantsStudentScope) {
+      await this.setResourceRecipients(
+        resource.courseId,
+        resourceId,
+        targetStudentIds,
+      );
+    } else if (dto.sectionId !== undefined || dto.lessonId !== undefined) {
+      await this.database
+        .delete(schema.resourceRecipients)
+        .where(eq(schema.resourceRecipients.resourceId, resourceId));
+    }
+
     if (dto.files !== undefined) {
       await this.documentsService.upsertForOwner('resource', resourceId, {
         files: dto.files,
       });
     }
 
-    return this.withDocuments(updated);
+    const [withRecipients] = await this.withRecipientsMany([updated]);
+    return {
+      ...(await this.withDocuments(updated)),
+      recipientIds: withRecipients.recipientIds,
+    };
   }
 
   async remove(resourceId: number, session: UserSession) {

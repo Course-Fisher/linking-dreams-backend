@@ -18,11 +18,17 @@ const SDK_TEST_DEFAULTS = {
   verifyUrl: 'https://rc.esewa.com.np/mobile/transaction',
 } as const;
 
-interface SdkTransactionDetails {
-  status?: string;
-  referenceId?: string;
-  date?: string;
+interface SdkVerifyEntry {
+  productId?: string;
+  totalAmount?: string;
+  transactionDetails?: {
+    status?: string;
+    referenceId?: string;
+    date?: string;
+  };
 }
+
+type SdkVerifyResponse = SdkVerifyEntry[] | { message?: unknown };
 
 @Injectable()
 export class EsewaSdkProvider implements PaymentProvider {
@@ -33,8 +39,8 @@ export class EsewaSdkProvider implements PaymentProvider {
   private readonly clientId: string;
   private readonly secretId: string;
   private readonly verifyUrl: string;
-  private readonly merchantId: string | undefined;
-  private readonly merchantSecret: string | undefined;
+  private readonly merchantId: string;
+  private readonly merchantSecret: string;
 
   constructor(config: ConfigService) {
     this.environment =
@@ -49,8 +55,19 @@ export class EsewaSdkProvider implements PaymentProvider {
         ? 'https://esewa.com.np/mobile/transaction'
         : SDK_TEST_DEFAULTS.verifyUrl);
 
-    this.merchantId = config.get<string>('ESEWA_SDK_MERCHANT_ID');
-    this.merchantSecret = config.get<string>('ESEWA_SDK_MERCHANT_SECRET');
+    this.merchantId =
+      config.get<string>('ESEWA_SDK_MERCHANT_ID') ?? this.clientId;
+    this.merchantSecret =
+      config.get<string>('ESEWA_SDK_MERCHANT_SECRET') ?? this.secretId;
+
+    if (
+      this.environment === 'live' &&
+      this.clientId === SDK_TEST_DEFAULTS.clientId
+    ) {
+      this.logger.warn(
+        'ESEWA_SDK_ENVIRONMENT=live but ESEWA_SDK_CLIENT_ID/SECRET_ID are eSewa test credentials, real payments will not verify.',
+      );
+    }
   }
 
   private normalizeAmount(amount: string): string {
@@ -81,17 +98,13 @@ export class EsewaSdkProvider implements PaymentProvider {
     amount: string;
     createdAt: Date;
   }): Promise<PaymentVerification> {
-    if (!this.merchantId || !this.merchantSecret) {
-      throw new ServiceUnavailableException(
-        'eSewa SDK verification is not configured (ESEWA_SDK_MERCHANT_ID / ESEWA_SDK_MERCHANT_SECRET).',
-      );
-    }
+    const total = this.normalizeAmount(ctx.amount);
 
     const url =
       `${this.verifyUrl}?productId=${encodeURIComponent(ctx.providerRef)}` +
-      `&amount=${encodeURIComponent(this.normalizeAmount(ctx.amount))}`;
+      `&amount=${encodeURIComponent(total)}`;
 
-    let data: { transactionDetails?: SdkTransactionDetails };
+    let data: SdkVerifyResponse;
     try {
       const res = await fetch(url, {
         headers: {
@@ -114,13 +127,20 @@ export class EsewaSdkProvider implements PaymentProvider {
       );
     }
 
-    const details = data.transactionDetails;
-
+    const entry = Array.isArray(data) ? data[0] : undefined;
+    const details = entry?.transactionDetails;
     if (!details?.status) {
       return { status: settleUnresolved(ctx.createdAt), raw: data };
     }
 
     if (details.status === 'COMPLETE') {
+      if (Number(entry?.totalAmount) !== Number(total)) {
+        this.logger.error(
+          `eSewa SDK amount mismatch for ${ctx.providerRef}: billed ${total}, gateway reported ${entry?.totalAmount}`,
+        );
+        return { status: 'failed', raw: data };
+      }
+
       return {
         status: 'completed',
         providerTxnId: details.referenceId,

@@ -46,6 +46,14 @@ export class CoursesQueryDto extends SearchQueryDto {
   sortBy?: 'newest' | 'popular' | 'trending';
 
   @IsOptional()
+  @IsIn(['title', 'price', 'createdAt', 'status'])
+  sortField?: 'title' | 'price' | 'createdAt' | 'status';
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortOrder?: 'asc' | 'desc';
+
+  @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0)

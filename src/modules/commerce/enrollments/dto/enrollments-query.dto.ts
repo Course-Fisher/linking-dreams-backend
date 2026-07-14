@@ -9,6 +9,19 @@ export enum EnrollmentStatusFilter {
   REFUNDED = 'refunded',
 }
 
+export enum EnrollmentSortBy {
+  ENROLLED_AT = 'enrolledAt',
+  COMPLETED_AT = 'completedAt',
+  PRICE_PAID = 'pricePaid',
+  STATUS = 'status',
+  CRN = 'crn',
+}
+
+export enum SortOrder {
+  ASC = 'asc',
+  DESC = 'desc',
+}
+
 export class EnrollmentsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
@@ -22,4 +35,12 @@ export class EnrollmentsQueryDto extends PaginationQueryDto {
   @Type(() => Number)
   @IsInt()
   courseId?: number;
+
+  @IsOptional()
+  @IsEnum(EnrollmentSortBy)
+  sortBy?: EnrollmentSortBy;
+
+  @IsOptional()
+  @IsEnum(SortOrder)
+  sortOrder?: SortOrder;
 }

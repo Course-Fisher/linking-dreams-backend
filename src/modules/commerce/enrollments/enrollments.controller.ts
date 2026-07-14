@@ -69,12 +69,17 @@ export class EnrollmentsController {
         studentId: query.studentId,
         status: query.status,
         courseId: query.courseId,
+        sortBy: query.sortBy,
+        sortOrder: query.sortOrder,
         page: query.page ?? 1,
         limit: query.limit,
       });
     }
     return this.enrollmentsService.findAllForInstructor(session, {
       status: query.status,
+      courseId: query.courseId,
+      sortBy: query.sortBy,
+      sortOrder: query.sortOrder,
       page: query.page ?? 1,
       limit: query.limit,
     });
