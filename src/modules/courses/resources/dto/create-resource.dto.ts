@@ -63,6 +63,11 @@ export class CreateResourceDto {
   studentId?: string;
 
   @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  studentIds?: string[];
+
+  @IsOptional()
   @IsObject()
   metadata?: Record<string, unknown>;
 

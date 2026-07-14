@@ -68,6 +68,8 @@ export class CoursesController {
         level: query.level,
         type: query.type,
         sortBy: query.sortBy,
+        sortField: query.sortField,
+        sortOrder: query.sortOrder,
       });
     }
     return this.coursesService.findAll({

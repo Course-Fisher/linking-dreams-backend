@@ -15,7 +15,7 @@ import { TransactionsService } from '@modules/commerce/transactions/transactions
 import { StudentsService } from '@modules/users/students/students.service';
 import { InstructorDashboardService } from '@modules/users/instructor-analytics/instructor-dashboard.service';
 import { RevenueQueryDto } from '@dto/revenue-query.dto';
-import { SearchQueryDto } from '@dto/pagination.dto';
+import { StudentsQueryDto } from '@modules/users/students/dto/students-query.dto';
 import { AdminService } from './admin.service';
 
 @Controller('dashboard')
@@ -48,7 +48,7 @@ export class DashboardController {
   }
 
   @Get('students')
-  getStudents(@Session() session: UserSession, @Query() query: SearchQueryDto) {
+  getStudents(@Session() session: UserSession, @Query() query: StudentsQueryDto) {
     if (this.authorizationService.isAdmin(session)) {
       return this.studentsService.findAllForAdmin(query);
     }

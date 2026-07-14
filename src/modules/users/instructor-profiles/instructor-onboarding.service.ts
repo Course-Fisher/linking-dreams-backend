@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, ne, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -239,10 +239,13 @@ export class InstructorOnboardingService {
 
   async getProfilesForAdmin(query: {
     status?: 'pending' | 'approved' | 'rejected';
+    search?: string;
+    sortBy?: 'createdAt' | 'verifiedAt' | 'status';
+    sortOrder?: 'asc' | 'desc';
     page?: number;
     limit?: number;
   }) {
-    const { status, page = 1, limit = 10 } = query;
+    const { status, search, sortBy, sortOrder, page = 1, limit = 10 } = query;
 
     const offset = (page - 1) * limit;
 
@@ -252,11 +255,26 @@ export class InstructorOnboardingService {
         : ne(schema.instructorProfiles.verificationStatus, 'draft'),
     ];
 
+    if (search) {
+      const pattern = `%${search}%`;
+      where.push(
+        inArray(
+          schema.instructorProfiles.userId,
+          this.database
+            .select({ id: schema.user.id })
+            .from(schema.user)
+            .where(
+              sql`(${schema.user.name} ILIKE ${pattern} OR ${schema.user.email} ILIKE ${pattern})`,
+            ),
+        ),
+      );
+    }
+
     const profiles = await this.database.query.instructorProfiles.findMany({
       where: and(...where),
       limit: limit + 1,
       offset,
-      orderBy: [desc(schema.instructorProfiles.id)],
+      orderBy: [this.resolveProfileOrderBy(sortBy, sortOrder)],
       with: {
         user: {
           columns: {
@@ -268,6 +286,21 @@ export class InstructorOnboardingService {
     });
 
     return paginate(profiles, limit, page);
+  }
+
+  private resolveProfileOrderBy(
+    sortBy?: 'createdAt' | 'verifiedAt' | 'status',
+    sortOrder?: 'asc' | 'desc',
+  ): SQL {
+    const column =
+      sortBy === 'createdAt'
+        ? schema.instructorProfiles.createdAt
+        : sortBy === 'verifiedAt'
+          ? schema.instructorProfiles.verifiedAt
+          : sortBy === 'status'
+            ? schema.instructorProfiles.verificationStatus
+            : schema.instructorProfiles.id;
+    return sortOrder === 'asc' ? asc(column) : desc(column);
   }
 
   async getProfileById(id: number) {

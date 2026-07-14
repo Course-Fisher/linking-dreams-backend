@@ -3,6 +3,7 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import {
   SQL,
   and,
+  asc,
   count,
   desc,
   eq,
@@ -19,7 +20,8 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
-import { PaginationQueryDto, SearchQueryDto } from '@dto/pagination.dto';
+import { PaginationQueryDto } from '@dto/pagination.dto';
+import { StudentsQueryDto } from './dto/students-query.dto';
 import { PLATFORM_ORG_SLUG } from '@config/auth';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
@@ -136,6 +138,19 @@ export class StudentsService {
     return this.getMyPreferences(session);
   }
 
+  private resolveStudentOrderBy(
+    sortBy?: 'name' | 'email' | 'createdAt',
+    sortOrder?: 'asc' | 'desc',
+  ): SQL {
+    const column =
+      sortBy === 'name'
+        ? schema.user.name
+        : sortBy === 'email'
+          ? schema.user.email
+          : schema.user.createdAt;
+    return sortOrder === 'asc' ? asc(column) : desc(column);
+  }
+
   private buildStudentSearchCondition(search?: string): SQL | undefined {
     if (!search) return undefined;
     const pattern = `%${search}%`;
@@ -160,8 +175,8 @@ export class StudentsService {
       .where(eq(schema.organization.slug, PLATFORM_ORG_SLUG));
   }
 
-  async findAllForAdmin(params: SearchQueryDto) {
-    const { search, page = 1, limit = 10 } = params;
+  async findAllForAdmin(params: StudentsQueryDto) {
+    const { search, sortBy, sortOrder, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
 
@@ -176,15 +191,15 @@ export class StudentsService {
       .select(STUDENT_FIELDS)
       .from(schema.user)
       .where(and(...conditions))
-      .orderBy(desc(schema.user.createdAt))
+      .orderBy(this.resolveStudentOrderBy(sortBy, sortOrder))
       .limit(limit + 1)
       .offset(offset);
 
     return paginate(rows, limit, page);
   }
 
-  async findAllForInstructor(session: UserSession, params: SearchQueryDto) {
-    const { search, page = 1, limit = 10 } = params;
+  async findAllForInstructor(session: UserSession, params: StudentsQueryDto) {
+    const { search, sortBy, sortOrder, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
     const instructorId =
@@ -206,7 +221,7 @@ export class StudentsService {
         eq(schema.enrollments.courseId, schema.courses.id),
       )
       .where(and(...conditions))
-      .orderBy(desc(schema.user.createdAt))
+      .orderBy(this.resolveStudentOrderBy(sortBy, sortOrder))
       .limit(limit + 1)
       .offset(offset);
 
