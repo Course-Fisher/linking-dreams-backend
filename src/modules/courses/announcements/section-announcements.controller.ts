@@ -33,16 +33,12 @@ export class SectionAnnouncementsController {
     @Query() query: AnnouncementsQueryDto,
     @Session() session: UserSession,
   ) {
-    return this.announcementsService.findBySectionForStaff(
-      sectionId,
-      session,
-      {
-        type: query.type,
-        lessonId: query.lessonId,
-        page: query.page ?? 1,
-        limit: query.limit,
-      },
-    );
+    return this.announcementsService.findBySectionForStaff(sectionId, session, {
+      type: query.type,
+      lessonId: query.lessonId,
+      page: query.page ?? 1,
+      limit: query.limit,
+    });
   }
 
   @Post()

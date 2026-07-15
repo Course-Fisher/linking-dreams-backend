@@ -7,7 +7,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -23,13 +23,30 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 
+type EnrollmentSortColumn =
+  | 'enrolledAt'
+  | 'completedAt'
+  | 'pricePaid'
+  | 'status'
+  | 'crn';
+
 interface EnrollmentsQueryParams {
   studentId?: string;
   status?: 'active' | 'completed' | 'cancelled' | 'refunded';
   courseId?: number;
+  sortBy?: EnrollmentSortColumn;
+  sortOrder?: 'asc' | 'desc';
   page?: number;
   limit?: number;
 }
+
+const ENROLLMENT_SORT_COLUMNS = {
+  enrolledAt: schema.enrollments.enrolledAt,
+  completedAt: schema.enrollments.completedAt,
+  pricePaid: schema.enrollments.pricePaid,
+  status: schema.enrollments.status,
+  crn: schema.enrollments.crn,
+} as const;
 
 const ENROLLMENT_INTENT_COLUMNS = {
   id: schema.enrollments.id,
@@ -74,6 +91,16 @@ export class EnrollmentsService {
       conditions.push(eq(schema.enrollments.courseId, params.courseId));
 
     return conditions.length > 0 ? and(...conditions) : undefined;
+  }
+
+  private resolveEnrollmentOrderBy(
+    sortBy?: EnrollmentSortColumn,
+    sortOrder?: 'asc' | 'desc',
+  ): SQL {
+    const column =
+      (sortBy && ENROLLMENT_SORT_COLUMNS[sortBy]) ??
+      schema.enrollments.enrolledAt;
+    return sortOrder === 'asc' ? asc(column) : desc(column);
   }
 
   async createIntent(dto: CreateEnrollmentIntentDto, session: UserSession) {
@@ -419,7 +446,15 @@ export class EnrollmentsService {
   }
 
   async findAllForAdmin(params: EnrollmentsQueryParams) {
-    const { studentId, status, courseId, page = 1, limit = 10 } = params;
+    const {
+      studentId,
+      status,
+      courseId,
+      sortBy,
+      sortOrder,
+      page = 1,
+      limit = 10,
+    } = params;
 
     const offset = (page - 1) * limit;
     const where = this.buildEnrollmentConditions({
@@ -444,7 +479,7 @@ export class EnrollmentsService {
         course: { columns: { title: true } },
       },
       where,
-      orderBy: desc(schema.enrollments.enrolledAt),
+      orderBy: this.resolveEnrollmentOrderBy(sortBy, sortOrder),
       limit: limit + 1,
       offset,
     });
@@ -492,11 +527,13 @@ export class EnrollmentsService {
     params: {
       status?: 'active' | 'completed' | 'cancelled' | 'refunded';
       courseId?: number;
+      sortBy?: EnrollmentSortColumn;
+      sortOrder?: 'asc' | 'desc';
       page?: number;
       limit?: number;
     },
   ) {
-    const { status, courseId, page = 1, limit = 10 } = params;
+    const { status, courseId, sortBy, sortOrder, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
 
@@ -536,7 +573,7 @@ export class EnrollmentsService {
       )
       .innerJoin(schema.user, eq(schema.enrollments.studentId, schema.user.id))
       .where(and(...conditions))
-      .orderBy(desc(schema.enrollments.enrolledAt))
+      .orderBy(this.resolveEnrollmentOrderBy(sortBy, sortOrder))
       .limit(limit + 1)
       .offset(offset);
 
@@ -675,10 +712,7 @@ export class EnrollmentsService {
     session: UserSession,
     params: EnrollmentsQueryParams,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(
-      courseId,
-      session,
-    );
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
     const { status, page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;

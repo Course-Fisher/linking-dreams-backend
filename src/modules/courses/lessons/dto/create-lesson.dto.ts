@@ -1,6 +1,6 @@
 import {
   IsBoolean,
-  IsEnum,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -21,7 +21,7 @@ export class CreateLessonDto {
   @IsString()
   description!: string;
 
-  @IsEnum(['video', 'article'])
+  @IsIn(['video', 'article'])
   type!: 'video' | 'article';
 
   @IsOptional()

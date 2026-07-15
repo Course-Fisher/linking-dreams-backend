@@ -21,6 +21,7 @@ export const instructorProfiles = pgTable('instructor_profiles', {
   phoneNumber: text('phone_number'),
   profileImage: text('profile_image'),
   verificationStatus: text('verification_status').default('pending').notNull(),
+  onboardingStep: integer('onboarding_step').default(0).notNull(),
   rejectionReason: text('rejection_reason'),
   verifiedAt: timestamp('verified_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),

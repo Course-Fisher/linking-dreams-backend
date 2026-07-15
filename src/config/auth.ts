@@ -63,7 +63,6 @@ export const memberRole = ac.newRole({
   banners: ['read'],
   announcements: ['read'],
   transactions: ['read'],
-  instructors: ['read'],
   students: ['read'],
   reviews: ['read'],
   organization: ['read'],

@@ -2,7 +2,7 @@ import {
   IsArray,
   IsBoolean,
   IsDateString,
-  IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -15,7 +15,7 @@ export class CreateCouponDto {
   @IsString()
   code: string;
 
-  @IsEnum(['percentage', 'fixed'])
+  @IsIn(['percentage', 'fixed'])
   type: 'percentage' | 'fixed';
 
   @IsNumber()

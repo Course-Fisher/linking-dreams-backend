@@ -16,7 +16,8 @@ import {
 } from '@thallesp/nestjs-better-auth';
 
 import { AuthorizationService } from '@shared/authorization.service';
-import { PaginationQueryDto, SearchQueryDto } from '@dto/pagination.dto';
+import { PaginationQueryDto } from '@dto/pagination.dto';
+import { StudentsQueryDto } from './dto/students-query.dto';
 import { AttendanceService } from '@modules/learning/attendance/attendance.service';
 import { CreateResourceDto } from '@modules/courses/resources/dto/create-resource.dto';
 import { ResourcesService } from '@modules/courses/resources/resources.service';
@@ -64,7 +65,7 @@ export class StudentsController {
 
   @Get()
   @MemberHasPermission({ permissions: { students: ['read'] } })
-  findAll(@Session() session: UserSession, @Query() query: SearchQueryDto) {
+  findAll(@Session() session: UserSession, @Query() query: StudentsQueryDto) {
     if (this.authorizationService.isAdmin(session)) {
       return this.studentsService.findAllForAdmin(query);
     }
