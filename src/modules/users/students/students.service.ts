@@ -28,6 +28,7 @@ import { InstructorContextService } from '@shared/instructor-context.service';
 import { UpdateStudentProfileDto } from './dto/update-student-profile.dto';
 import { SetStudentPreferencesDto } from './dto/set-student-preferences.dto';
 import { AttendanceService } from '@modules/learning/attendance/attendance.service';
+import { StudentCourseAccessService } from '@shared/student-course-access.service';
 
 const MY_PROFILE_FIELDS = {
   id: schema.user.id,
@@ -49,7 +50,17 @@ const STUDENT_FIELDS = {
 const STUDENT_FIELDS_WITH_CRN = {
   ...STUDENT_FIELDS,
   crn: schema.enrollments.crn,
+  status: schema.enrollments.status,
+  enrolledAt: schema.enrollments.enrolledAt,
+  accessType: schema.enrollments.accessType,
 } as const;
+
+export interface CourseStudentsParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  sectionId?: number;
+}
 
 @Injectable()
 export class StudentsService {
@@ -59,6 +70,7 @@ export class StudentsService {
     private readonly authorizationService: AuthorizationService,
     private readonly instructorContext: InstructorContextService,
     private readonly attendanceService: AttendanceService,
+    private readonly studentCourseAccess: StudentCourseAccessService,
   ) {}
 
   async getMyProfile(session: UserSession) {
@@ -228,51 +240,56 @@ export class StudentsService {
     return paginate(rows, limit, page);
   }
 
-  async findByCourseForAdmin(
-    courseId: number,
-    params: { page?: number; limit?: number },
-  ) {
-    const { page = 1, limit = 10 } = params;
-
-    const offset = (page - 1) * limit;
-
-    const conditions: SQL[] = [
-      eq(schema.enrollments.courseId, courseId),
-      ne(schema.enrollments.accessType, 'free'),
-    ];
-
-    const rows = await this.database
-      .selectDistinct(STUDENT_FIELDS_WITH_CRN)
-      .from(schema.enrollments)
-      .innerJoin(schema.user, eq(schema.enrollments.studentId, schema.user.id))
-      .innerJoin(
-        schema.courses,
-        eq(schema.enrollments.courseId, schema.courses.id),
-      )
-      .where(and(...conditions))
-      .orderBy(desc(schema.user.createdAt))
-      .limit(limit + 1)
-      .offset(offset);
-
-    return paginate(rows, limit, page);
+  async findByCourseForAdmin(courseId: number, params: CourseStudentsParams) {
+    return this.queryCourseStudents(courseId, [], params);
   }
 
   async findByCourseForInstructor(
     courseId: number,
     session: UserSession,
-    params: { page?: number; limit?: number },
+    params: CourseStudentsParams,
   ) {
-    const { page = 1, limit = 10 } = params;
-
-    const offset = (page - 1) * limit;
     const instructorId =
       await this.instructorContext.resolveInstructorId(session);
 
+    return this.queryCourseStudents(
+      courseId,
+      [eq(schema.courses.teacherId, instructorId)],
+      params,
+    );
+  }
+
+  private async queryCourseStudents(
+    courseId: number,
+    scopeConditions: SQL[],
+    params: CourseStudentsParams,
+  ) {
+    const { page = 1, limit = 10, search, sectionId } = params;
+    const offset = (page - 1) * limit;
+
     const conditions: SQL[] = [
-      eq(schema.courses.teacherId, instructorId),
+      ...scopeConditions,
       eq(schema.enrollments.courseId, courseId),
-      ne(schema.enrollments.accessType, 'free'),
     ];
+
+    if (sectionId) {
+      const audienceIds =
+        await this.studentCourseAccess.getSectionAudienceStudentIds(
+          sectionId,
+          courseId,
+        );
+      if (audienceIds.length === 0) return paginate([], limit, page);
+      conditions.push(inArray(schema.enrollments.studentId, audienceIds));
+    } else {
+      conditions.push(ne(schema.enrollments.accessType, 'free'));
+    }
+
+    if (search) {
+      const pattern = `%${search}%`;
+      conditions.push(
+        sql`(${schema.user.name} ILIKE ${pattern} OR ${schema.user.email} ILIKE ${pattern})`,
+      );
+    }
 
     const rows = await this.database
       .selectDistinct(STUDENT_FIELDS_WITH_CRN)
