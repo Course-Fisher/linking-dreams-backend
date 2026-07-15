@@ -47,6 +47,9 @@ function buildSocialProviders(config: ConfigService) {
         const dashboardUrl = config.getOrThrow<string>('DASHBOARD_URL');
         const frontendUrl = config.getOrThrow<string>('FRONTEND_URL');
         const trustedOrigins = [dashboardUrl, frontendUrl];
+        const isCrossSiteDeploy = config
+          .getOrThrow<string>('BETTER_AUTH_URL')
+          .startsWith('https://');
         const passkeyRpId = new URL(dashboardUrl).hostname;
 
         return {
@@ -200,16 +203,14 @@ function buildSocialProviders(config: ConfigService) {
               'exp://**',
               'exp://192.168.*.*:*/**',
             ],
-            advanced:
-              process.env.NODE_ENV === 'production'
-                ? {
-                    defaultCookieAttributes: {
-                      sameSite: 'none',
-                      secure: true,
-                      partitioned: true,
-                    },
-                  }
-                : undefined,
+            advanced: isCrossSiteDeploy
+              ? {
+                  defaultCookieAttributes: {
+                    sameSite: 'none',
+                    secure: true,
+                  },
+                }
+              : undefined,
           }),
         };
       },

@@ -19,6 +19,7 @@ import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { ReorderDto } from '@dto/reorder.dto';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { ResourcesQueryDto } from './dto/resources-query.dto';
+import { ResourceSubmissionsService } from './resource-submissions.service';
 import { ResourcesService } from './resources.service';
 
 @Controller('courses/:courseId/resources')
@@ -27,7 +28,16 @@ export class CourseResourcesController {
     private readonly resourcesService: ResourcesService,
     private readonly authorizationService: AuthorizationService,
     private readonly courseOwnership: CourseOwnershipService,
+    private readonly submissionsService: ResourceSubmissionsService,
   ) {}
+
+  @Get('submissions/mine')
+  listMySubmissions(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Session() session: UserSession,
+  ) {
+    return this.submissionsService.listForUser(session.user.id, courseId);
+  }
 
   @Get()
   async findAll(
