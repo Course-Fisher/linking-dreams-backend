@@ -312,6 +312,48 @@ export const announcements = pgTable(
   ],
 );
 
+export const resourceRecipients = pgTable(
+  'resource_recipients',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    resourceId: integer('resource_id')
+      .notNull()
+      .references(() => courseResources.id, { onDelete: 'cascade' }),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_resource_recipient_resource_student').on(
+      t.resourceId,
+      t.studentId,
+    ),
+    index('idx_resource_recipients_student').on(t.studentId),
+  ],
+);
+
+export const announcementRecipients = pgTable(
+  'announcement_recipients',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    announcementId: integer('announcement_id')
+      .notNull()
+      .references(() => announcements.id, { onDelete: 'cascade' }),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_announcement_recipient_announcement_student').on(
+      t.announcementId,
+      t.studentId,
+    ),
+    index('idx_announcement_recipients_student').on(t.studentId),
+  ],
+);
+
 export const coursesRelations = relations(courses, ({ one, many }) => ({
   teacher: one(user, {
     fields: [courses.teacherId],
@@ -369,10 +411,25 @@ export const wishlistsRelations = relations(wishlists, ({ one }) => ({
 
 export const courseResourcesRelations = relations(
   courseResources,
-  ({ one }) => ({
+  ({ one, many }) => ({
     course: one(courses, {
       fields: [courseResources.courseId],
       references: [courses.id],
+    }),
+    recipients: many(resourceRecipients),
+  }),
+);
+
+export const resourceRecipientsRelations = relations(
+  resourceRecipients,
+  ({ one }) => ({
+    resource: one(courseResources, {
+      fields: [resourceRecipients.resourceId],
+      references: [courseResources.id],
+    }),
+    student: one(user, {
+      fields: [resourceRecipients.studentId],
+      references: [user.id],
     }),
   }),
 );
@@ -391,13 +448,31 @@ export const studentCategoryPreferencesRelations = relations(
   }),
 );
 
-export const announcementsRelations = relations(announcements, ({ one }) => ({
-  course: one(courses, {
-    fields: [announcements.courseId],
-    references: [courses.id],
+export const announcementsRelations = relations(
+  announcements,
+  ({ one, many }) => ({
+    course: one(courses, {
+      fields: [announcements.courseId],
+      references: [courses.id],
+    }),
+    section: one(sections, {
+      fields: [announcements.sectionId],
+      references: [sections.id],
+    }),
+    recipients: many(announcementRecipients),
   }),
-  section: one(sections, {
-    fields: [announcements.sectionId],
-    references: [sections.id],
+);
+
+export const announcementRecipientsRelations = relations(
+  announcementRecipients,
+  ({ one }) => ({
+    announcement: one(announcements, {
+      fields: [announcementRecipients.announcementId],
+      references: [announcements.id],
+    }),
+    student: one(user, {
+      fields: [announcementRecipients.studentId],
+      references: [user.id],
+    }),
   }),
-}));
+);

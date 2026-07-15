@@ -1,0 +1,1 @@
+ALTER TABLE "instructor_profiles" ADD COLUMN "onboarding_step" integer DEFAULT 0 NOT NULL;

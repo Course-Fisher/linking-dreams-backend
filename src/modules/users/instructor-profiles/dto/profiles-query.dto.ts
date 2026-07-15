@@ -1,9 +1,21 @@
-import { IsOptional, IsEnum } from 'class-validator';
+import { IsIn, IsOptional, IsString } from 'class-validator';
 
 import { PaginationQueryDto } from '@dto/pagination.dto';
 
 export class ProfilesQueryDto extends PaginationQueryDto {
   @IsOptional()
-  @IsEnum(['pending', 'approved', 'rejected'])
+  @IsIn(['pending', 'approved', 'rejected'])
   status?: 'pending' | 'approved' | 'rejected';
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @IsOptional()
+  @IsIn(['createdAt', 'verifiedAt', 'status'])
+  sortBy?: 'createdAt' | 'verifiedAt' | 'status';
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortOrder?: 'asc' | 'desc';
 }

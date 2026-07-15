@@ -48,10 +48,19 @@ interface CoursesQueryParams {
   level?: 'beginner' | 'intermediate' | 'advanced';
   type?: 'online' | 'offline' | 'private';
   sortBy?: 'newest' | 'popular' | 'trending';
+  sortField?: 'title' | 'price' | 'createdAt' | 'status';
+  sortOrder?: 'asc' | 'desc';
   minPrice?: number;
   maxPrice?: number;
   minRating?: number;
 }
+
+const STAFF_COURSE_SORT_COLUMNS = {
+  title: schema.courses.title,
+  price: schema.courses.price,
+  createdAt: schema.courses.createdAt,
+  status: schema.courses.status,
+} as const;
 
 export const ACTIVE_ENROLLMENT_STATUSES = ['active', 'completed'] as const;
 
@@ -429,6 +438,8 @@ export class CoursesService {
       level,
       type,
       sortBy = 'newest',
+      sortField,
+      sortOrder,
     } = params;
 
     const offset = (page - 1) * limit;
@@ -449,7 +460,7 @@ export class CoursesService {
       }),
     ];
 
-    const orderBy = this.resolveOrderBy(sortBy);
+    const orderBy = this.resolveStaffOrderBy({ sortField, sortOrder, sortBy });
 
     const courses = await this.database.query.courses.findMany({
       where: and(...conditions),
@@ -498,6 +509,8 @@ export class CoursesService {
       level,
       type,
       sortBy = 'newest',
+      sortField,
+      sortOrder,
     } = params;
 
     const offset = (page - 1) * limit;
@@ -512,7 +525,7 @@ export class CoursesService {
       search,
     });
 
-    const orderBy = this.resolveOrderBy(sortBy);
+    const orderBy = this.resolveStaffOrderBy({ sortField, sortOrder, sortBy });
     const where = conditions.length > 0 ? and(...conditions) : undefined;
 
     const courses = await this.database.query.courses.findMany({
@@ -1008,5 +1021,17 @@ export class CoursesService {
       default:
         return desc(schema.courses.createdAt);
     }
+  }
+
+  private resolveStaffOrderBy(params: {
+    sortField?: 'title' | 'price' | 'createdAt' | 'status';
+    sortOrder?: 'asc' | 'desc';
+    sortBy?: CoursesQueryParams['sortBy'];
+  }) {
+    if (params.sortField) {
+      const column = STAFF_COURSE_SORT_COLUMNS[params.sortField];
+      return params.sortOrder === 'asc' ? asc(column) : desc(column);
+    }
+    return this.resolveOrderBy(params.sortBy);
   }
 }

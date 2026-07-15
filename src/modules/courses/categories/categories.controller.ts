@@ -16,6 +16,7 @@ import {
 
 import { CoursesQueryDto } from '../dto/courses-query.dto';
 import { CategoriesService } from './categories.service';
+import { CategoriesQueryDto } from './dto/categories-query.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
@@ -33,6 +34,12 @@ export class CategoriesController {
   @Get()
   async findAll() {
     return this.categoriesService.findAll();
+  }
+
+  @Get('manage')
+  @MemberHasPermission({ permissions: { categories: ['read'] } })
+  async findAllForAdmin(@Query() query: CategoriesQueryDto) {
+    return this.categoriesService.findAllForAdmin(query);
   }
 
   @Get(':id/courses')

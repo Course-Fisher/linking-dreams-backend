@@ -16,7 +16,10 @@ import { user } from './auth';
 import { courses, sections } from './courses';
 import { enrollmentStatusEnum, transactions } from './commerce';
 
-export const paymentProviderEnum = pgEnum('payment_provider', ['esewa']);
+export const paymentProviderEnum = pgEnum('payment_provider', [
+  'esewa',
+  'esewa_sdk',
+]);
 
 export const paymentStatusEnum = pgEnum('payment_status', [
   'initiated',

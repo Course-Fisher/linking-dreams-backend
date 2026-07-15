@@ -44,6 +44,7 @@ export class PaymentsService {
     const transaction = await this.database.query.transactions.findFirst({
       columns: { id: true, studentId: true, amount: true, status: true },
       where: eq(schema.transactions.id, transactionId),
+      with: { course: { columns: { title: true } } },
     });
 
     if (!transaction) {
@@ -72,6 +73,7 @@ export class PaymentsService {
       providerRef,
       amount: transaction.amount,
       transactionId: transaction.id,
+      productName: transaction.course?.title ?? `Order #${transaction.id}`,
       platform,
     });
   }
@@ -112,6 +114,7 @@ export class PaymentsService {
     const verification = await provider.verify({
       providerRef,
       amount: payment.amount,
+      createdAt: payment.createdAt,
     });
 
     if (verification.status === 'completed') {

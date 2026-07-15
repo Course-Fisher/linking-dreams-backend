@@ -1,11 +1,13 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, count, eq, sql } from 'drizzle-orm';
+import { type SQL, and, asc, count, desc, eq, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { paginate } from '@utils/pagination.util';
 import { CoursesService } from '../courses.service';
+import { CategoriesQueryDto } from './dto/categories-query.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
@@ -71,6 +73,49 @@ export class CategoriesService {
       .orderBy(asc(schema.categories.title));
 
     return rows;
+  }
+
+  async findAllForAdmin(params: CategoriesQueryDto) {
+    const { search, sortBy, sortOrder, page = 1, limit = 10 } = params;
+    const offset = (page - 1) * limit;
+
+    const where = search
+      ? sql`${schema.categories.title} ILIKE ${'%' + search + '%'}`
+      : undefined;
+
+    const column =
+      sortBy === 'createdAt'
+        ? schema.categories.createdAt
+        : schema.categories.title;
+    const orderBy: SQL =
+      sortOrder === 'desc' ? desc(column) : asc(column);
+
+    const publishedCounts = this.database
+      .select({
+        categoryId: schema.courses.categoryId,
+        count: sql<number>`COUNT(*)`.as('published_count'),
+      })
+      .from(schema.courses)
+      .where(eq(schema.courses.isPublished, true))
+      .groupBy(schema.courses.categoryId)
+      .as('published_counts');
+
+    const rows = await this.database
+      .select({
+        ...this.categoryColumns,
+        publishedCoursesCount: sql<number>`COALESCE(${publishedCounts.count}, 0)::int`,
+      })
+      .from(schema.categories)
+      .leftJoin(
+        publishedCounts,
+        eq(schema.categories.id, publishedCounts.categoryId),
+      )
+      .where(where)
+      .orderBy(orderBy)
+      .limit(limit + 1)
+      .offset(offset);
+
+    return paginate(rows, limit, page);
   }
 
   async findCourses(

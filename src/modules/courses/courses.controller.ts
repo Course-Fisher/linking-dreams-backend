@@ -26,6 +26,7 @@ import { PaginationQueryDto } from '@dto/pagination.dto';
 import { AttendanceService } from '@modules/learning/attendance/attendance.service';
 import { EnrollmentsService } from '@modules/commerce/enrollments/enrollments.service';
 import { StudentsService } from '@modules/users/students/students.service';
+import { CourseStudentsQueryDto } from '@modules/users/students/dto/course-students-query.dto';
 import { WishlistsService } from '@modules/courses/wishlists/wishlists.service';
 import { CoursesService } from './courses.service';
 import { CourseReviewService } from './course-review/course-review.service';
@@ -68,6 +69,8 @@ export class CoursesController {
         level: query.level,
         type: query.type,
         sortBy: query.sortBy,
+        sortField: query.sortField,
+        sortOrder: query.sortOrder,
       });
     }
     return this.coursesService.findAll({
@@ -108,7 +111,10 @@ export class CoursesController {
     if (session && this.authorizationService.isAdmin(session)) {
       return this.coursesService.findOneForAdmin(id);
     }
-    if (session && (await this.courseOwnership.validateCourseOwnership(id, session))) {
+    if (
+      session &&
+      (await this.courseOwnership.validateCourseOwnership(id, session))
+    ) {
       return this.coursesService.findOneForInstructor(id, session);
     }
     return this.coursesService.findOne(id);
@@ -233,7 +239,10 @@ export class CoursesController {
   ) {
     const params = { page: query.page ?? 1, limit: query.limit };
     if (this.authorizationService.isAdmin(session)) {
-      return this.enrollmentsService.findAllForAdmin({ courseId: id, ...params });
+      return this.enrollmentsService.findAllForAdmin({
+        courseId: id,
+        ...params,
+      });
     }
     return this.enrollmentsService.findAllForInstructor(session, {
       courseId: id,
@@ -260,9 +269,14 @@ export class CoursesController {
   findStudents(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
-    @Query() query: PaginationQueryDto,
+    @Query() query: CourseStudentsQueryDto,
   ) {
-    const params = { page: query.page ?? 1, limit: query.limit };
+    const params = {
+      page: query.page ?? 1,
+      limit: query.limit,
+      search: query.search,
+      sectionId: query.sectionId,
+    };
     if (this.authorizationService.isAdmin(session)) {
       return this.studentsService.findByCourseForAdmin(id, params);
     }
