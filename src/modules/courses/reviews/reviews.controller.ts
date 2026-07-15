@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   ParseIntPipe,
@@ -9,14 +10,11 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { ReviewsService } from './reviews.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
@@ -28,6 +26,7 @@ export class ReviewsController {
     private readonly reviewsService: ReviewsService,
     private readonly authorizationService: AuthorizationService,
     private readonly courseOwnership: CourseOwnershipService,
+    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   @Post()
@@ -40,15 +39,32 @@ export class ReviewsController {
   }
 
   @Get()
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
-  findAll(
+  async findAll(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Query() query: ReviewsQueryDto,
+    @Session() session: UserSession,
   ) {
-    return this.reviewsService.findAllByCourseForStaff(courseId, {
-      studentId: query.studentId ? String(query.studentId) : undefined,
+    if (await this.isStaffForCourse(courseId, session)) {
+      return this.reviewsService.findAllByCourseForStaff(courseId, {
+        studentId: query.studentId ? String(query.studentId) : undefined,
+        rating: query.rating,
+        isPublished: query.isPublished,
+        page: query.page ?? 1,
+        limit: query.limit,
+      });
+    }
+
+    const enrolled = await this.studentAccess.isEnrolled(
+      courseId,
+      session.user.id,
+    );
+    if (!enrolled) {
+      throw new ForbiddenException(
+        'You must be enrolled in this course to view reviews',
+      );
+    }
+    return this.reviewsService.findAllByCourse(courseId, {
       rating: query.rating,
-      isPublished: query.isPublished,
       page: query.page ?? 1,
       limit: query.limit,
     });
@@ -84,5 +100,10 @@ export class ReviewsController {
     @Session() session: UserSession,
   ) {
     return this.reviewsService.remove(id, session);
+  }
+
+  private async isStaffForCourse(courseId: number, session: UserSession) {
+    if (this.authorizationService.isAdmin(session)) return true;
+    return this.courseOwnership.validateCourseOwnership(courseId, session);
   }
 }
