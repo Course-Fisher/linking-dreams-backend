@@ -24,6 +24,11 @@ export class SettingsService {
     return created;
   }
 
+  async getPaymentQr() {
+    const settings = await this.get();
+    return { paymentQrImageUrl: settings.paymentQrImageUrl };
+  }
+
   async update(updateSettingsDto: UpdateSettingsDto) {
     const current = await this.get();
 

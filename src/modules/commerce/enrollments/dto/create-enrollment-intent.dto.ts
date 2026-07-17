@@ -16,8 +16,8 @@ export class CreateEnrollmentIntentDto {
   mode?: 'free' | 'full';
 
   @IsOptional()
-  @IsIn(['esewa', 'esewa_sdk'])
-  provider?: 'esewa' | 'esewa_sdk';
+  @IsIn(['esewa', 'esewa_sdk', 'manual'])
+  provider?: 'esewa' | 'esewa_sdk' | 'manual';
 
   @IsOptional()
   @IsString()

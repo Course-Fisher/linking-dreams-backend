@@ -8,6 +8,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  varchar,
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { courses } from './courses';
@@ -55,6 +56,9 @@ export const transactions = pgTable(
       onDelete: 'set null',
     }),
     reviewedAt: timestamp('reviewed_at'),
+    paymentProofUrl: text('payment_proof_url'),
+    paymentProofPublicId: text('payment_proof_public_id'),
+    contactPhone: varchar('contact_phone', { length: 32 }),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')
       .defaultNow()

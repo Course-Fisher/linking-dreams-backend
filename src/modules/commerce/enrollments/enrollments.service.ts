@@ -24,11 +24,7 @@ import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 
 type EnrollmentSortColumn =
-  | 'enrolledAt'
-  | 'completedAt'
-  | 'pricePaid'
-  | 'status'
-  | 'crn';
+  'enrolledAt' | 'completedAt' | 'pricePaid' | 'status' | 'crn';
 
 interface EnrollmentsQueryParams {
   studentId?: string;
@@ -230,6 +226,9 @@ export class EnrollmentsService {
 
     if (pending) {
       if (await this.pendingMatchesRequest(pending, dto)) {
+        if (dto.provider === 'manual') {
+          return { transaction: pending, status: 'pending', isFree: false };
+        }
         const payment = await this.paymentsService.initiate(
           pending.id,
           dto.provider ?? 'esewa',
@@ -306,6 +305,10 @@ export class EnrollmentsService {
       teacherId: course.teacherId,
       courseTitle: course.title,
     });
+
+    if (dto.provider === 'manual') {
+      return { transaction, status: 'pending', isFree: false };
+    }
 
     const payment = await this.paymentsService.initiate(
       transaction.id,
@@ -533,7 +536,14 @@ export class EnrollmentsService {
       limit?: number;
     },
   ) {
-    const { status, courseId, sortBy, sortOrder, page = 1, limit = 10 } = params;
+    const {
+      status,
+      courseId,
+      sortBy,
+      sortOrder,
+      page = 1,
+      limit = 10,
+    } = params;
 
     const offset = (page - 1) * limit;
 

@@ -14,6 +14,11 @@ export class SettingsController {
     return this.settingsService.get();
   }
 
+  @Get('payment-qr')
+  getPaymentQr() {
+    return this.settingsService.getPaymentQr();
+  }
+
   @Patch()
   @MemberHasPermission({ permissions: { settings: ['update'] } })
   update(@Body() updateSettingsDto: UpdateSettingsDto) {

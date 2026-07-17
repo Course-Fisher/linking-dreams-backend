@@ -37,6 +37,10 @@ export class UpdateSettingsDto {
   @IsOptional()
   faviconUrl?: string;
 
+  @IsUrl()
+  @IsOptional()
+  paymentQrImageUrl?: string;
+
   @ValidateNested()
   @Type(() => SocialLinksDto)
   @IsOptional()
