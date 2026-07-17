@@ -295,6 +295,7 @@ export const announcements = pgTable(
     scope: contentScopeEnum('scope').notNull().default('lesson'),
     title: varchar({ length: 255 }).notNull(),
     content: text().notNull(),
+    url: text(),
     isPublished: boolean('is_published').default(false).notNull(),
     publishedAt: timestamp('published_at'),
     expiresAt: timestamp('expires_at'),

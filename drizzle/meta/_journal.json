@@ -141,6 +141,13 @@
       "when": 1784375497110,
       "tag": "0019_glossy_zodiak",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1784386373185,
+      "tag": "0020_wonderful_the_captain",
+      "breakpoints": true
     }
   ]
 }

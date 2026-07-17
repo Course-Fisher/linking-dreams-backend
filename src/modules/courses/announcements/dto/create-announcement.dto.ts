@@ -26,6 +26,11 @@ export class CreateAnnouncementDto {
   content!: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  url?: string;
+
+  @IsOptional()
   @IsBoolean()
   isPublished?: boolean;
 
