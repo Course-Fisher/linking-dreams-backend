@@ -503,6 +503,43 @@ async function cleanupPrevious(db: Database): Promise<void> {
             ),
           );
       }
+
+      const assignments = await db.query.assignments.findMany({
+        where: inArray(schema.assignments.courseId, courseIds),
+        columns: { id: true },
+      });
+      const assignmentIds = assignments.map((a) => a.id);
+      if (assignmentIds.length > 0) {
+        const assignmentSubmissions =
+          await db.query.assignmentSubmissions.findMany({
+            where: inArray(
+              schema.assignmentSubmissions.assignmentId,
+              assignmentIds,
+            ),
+            columns: { id: true },
+          });
+        const assignmentSubmissionIds = assignmentSubmissions.map(
+          (s) => s.id,
+        );
+        if (assignmentSubmissionIds.length > 0) {
+          await db
+            .delete(schema.documents)
+            .where(
+              and(
+                eq(schema.documents.ownerType, 'submission'),
+                inArray(schema.documents.ownerId, assignmentSubmissionIds),
+              ),
+            );
+        }
+        await db
+          .delete(schema.documents)
+          .where(
+            and(
+              eq(schema.documents.ownerType, 'assignment'),
+              inArray(schema.documents.ownerId, assignmentIds),
+            ),
+          );
+      }
     }
   }
 
@@ -643,6 +680,7 @@ async function seedCourse(
     .returning();
 
   const sectionRows: (typeof schema.sections.$inferSelect)[] = [];
+  const lessonRows: (typeof schema.lessons.$inferSelect)[] = [];
   for (let si = 0; si < data.sections.length; si++) {
     const s = data.sections[si];
     const [section] = await db
@@ -661,26 +699,36 @@ async function seedCourse(
 
     for (let li = 0; li < s.lessons.length; li++) {
       const l = s.lessons[li];
-      await db.insert(schema.lessons).values({
-        sectionId: section.id,
-        slug: `lesson-${li + 1}`,
-        title: l.title,
-        type: l.type,
-        videoUrl: l.videoId ? youtube(l.videoId) : null,
-        videoDuration: l.videoDuration,
-        content: l.content,
-        order: li,
-        isFreePreview: l.isFreePreview ?? false,
-        isPublished: true,
-      });
+      const [lesson] = await db
+        .insert(schema.lessons)
+        .values({
+          sectionId: section.id,
+          slug: `lesson-${li + 1}`,
+          title: l.title,
+          type: l.type,
+          videoUrl: l.videoId ? youtube(l.videoId) : null,
+          videoDuration: l.videoDuration,
+          content: l.content,
+          order: li,
+          isFreePreview: l.isFreePreview ?? false,
+          isPublished: true,
+        })
+        .returning();
+      lessonRows.push(lesson);
     }
   }
+  const firstLesson = lessonRows[0];
+  const firstSectionLesson = lessonRows.find(
+    (l) => l.sectionId === sectionRows[0].id,
+  )!;
 
   const [linkResource] = await db
     .insert(schema.courseResources)
     .values({
       courseId: course.id,
-      scope: 'course',
+      sectionId: firstLesson.sectionId,
+      lessonId: firstLesson.id,
+      scope: 'lesson',
       type: 'link',
       title: data.linkResource.title,
       url: data.linkResource.url,
@@ -694,7 +742,9 @@ async function seedCourse(
     .insert(schema.courseResources)
     .values({
       courseId: course.id,
-      scope: 'course',
+      sectionId: firstLesson.sectionId,
+      lessonId: firstLesson.id,
+      scope: 'lesson',
       type: 'pdf',
       title: data.pdfResource.title,
       isFree: false,
@@ -709,7 +759,9 @@ async function seedCourse(
 
   await db.insert(schema.courseResources).values({
     courseId: course.id,
-    scope: 'course',
+    sectionId: firstLesson.sectionId,
+    lessonId: firstLesson.id,
+    scope: 'lesson',
     type: 'text',
     title: data.textResource.title,
     metadata: { body: data.textResource.body },
@@ -719,8 +771,9 @@ async function seedCourse(
 
   await db.insert(schema.courseResources).values({
     courseId: course.id,
-    sectionId: sectionRows[0].id,
-    scope: 'section',
+    sectionId: firstSectionLesson.sectionId,
+    lessonId: firstSectionLesson.id,
+    scope: 'lesson',
     type: 'link',
     title: data.sectionResource.title,
     url: data.sectionResource.url,
@@ -729,19 +782,17 @@ async function seedCourse(
   });
 
   const [assignment] = await db
-    .insert(schema.courseResources)
+    .insert(schema.assignments)
     .values({
       courseId: course.id,
-      scope: 'course',
-      type: 'assignment',
+      sectionId: firstLesson.sectionId,
+      lessonId: firstLesson.id,
       title: data.assignment.title,
       description: data.assignment.description,
-      metadata: {
-        dueAt: daysFromNow(data.assignment.dueInDays).toISOString(),
-        maxScore: data.assignment.maxScore,
-      },
+      dueAt: daysFromNow(data.assignment.dueInDays),
+      maxScore: data.assignment.maxScore,
       isFree: false,
-      order: 3,
+      order: 0,
     })
     .returning();
 
@@ -794,9 +845,9 @@ async function seedCourse(
       })
       .returning();
     const [gradedSubmission] = await db
-      .insert(schema.resourceSubmissions)
+      .insert(schema.assignmentSubmissions)
       .values({
-        resourceId: assignment.id,
+        assignmentId: assignment.id,
         studentId: enrolledStudents[0],
         documentId: gradedDoc.id,
         status: 'graded',
@@ -820,9 +871,9 @@ async function seedCourse(
       })
       .returning();
     const [pendingSubmission] = await db
-      .insert(schema.resourceSubmissions)
+      .insert(schema.assignmentSubmissions)
       .values({
-        resourceId: assignment.id,
+        assignmentId: assignment.id,
         studentId: enrolledStudents[1],
         documentId: pendingDoc.id,
         status: 'submitted',
@@ -837,6 +888,8 @@ async function seedCourse(
   if (enrolledStudents.length > 0) {
     await db.insert(schema.courseResources).values({
       courseId: course.id,
+      sectionId: firstLesson.sectionId,
+      lessonId: firstLesson.id,
       studentId: enrolledStudents[0],
       scope: 'student',
       type: 'text',

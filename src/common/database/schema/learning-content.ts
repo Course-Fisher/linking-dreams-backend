@@ -11,11 +11,12 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { courses, courseResources } from './courses';
+import { assignments, courses, courseResources } from './courses';
 import { instructorProfiles } from './instructor-profile';
 
 export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'resource',
+  'assignment',
   'submission',
   'instructor_profile',
   'performance_record',
@@ -103,6 +104,34 @@ export const resourceSubmissions = pgTable(
   },
   (t) => [
     uniqueIndex('uq_submission_resource_student').on(t.resourceId, t.studentId),
+  ],
+);
+
+export const assignmentSubmissions = pgTable(
+  'assignment_submissions',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    assignmentId: integer('assignment_id')
+      .notNull()
+      .references(() => assignments.id, { onDelete: 'cascade' }),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    documentId: integer('document_id').references(() => documents.id, {
+      onDelete: 'set null',
+    }),
+    status: submissionStatusEnum('status').notNull().default('submitted'),
+    score: numeric({ precision: 6, scale: 2 }),
+    gradedAt: timestamp('graded_at'),
+    gradedById: text('graded_by_id').references(() => user.id),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}),
+    submittedAt: timestamp('submitted_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_assignment_submission_assignment_student').on(
+      t.assignmentId,
+      t.studentId,
+    ),
   ],
 );
 

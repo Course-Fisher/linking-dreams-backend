@@ -203,14 +203,17 @@ function buildSocialProviders(config: ConfigService) {
               'exp://**',
               'exp://192.168.*.*:*/**',
             ],
-            advanced: isCrossSiteDeploy
-              ? {
-                  defaultCookieAttributes: {
-                    sameSite: 'none',
-                    secure: true,
-                  },
-                }
-              : undefined,
+            advanced: {
+              cookiePrefix: 'ld-auth',
+              ...(isCrossSiteDeploy
+                ? {
+                    defaultCookieAttributes: {
+                      sameSite: 'none',
+                      secure: true,
+                    },
+                  }
+                : {}),
+            },
           }),
         };
       },

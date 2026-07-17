@@ -1,5 +1,4 @@
-import { IsOptional, IsEnum, IsInt } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsOptional, IsEnum } from 'class-validator';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 
 export enum AnnouncementType {
@@ -13,19 +12,4 @@ export class AnnouncementsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(AnnouncementType)
   type?: AnnouncementType;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  courseId?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  sectionId?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  lessonId?: number;
 }

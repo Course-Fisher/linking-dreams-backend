@@ -5,17 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  inArray,
-  ne,
-  sql,
-  type SQL,
-} from 'drizzle-orm';
+import { and, asc, count, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 import { UserSession } from '@thallesp/nestjs-better-auth';
@@ -29,6 +19,8 @@ import {
   StudentCourseAccessService,
 } from '@shared/student-course-access.service';
 import { ResourcesService } from '../resources/resources.service';
+import { AssignmentsService } from '../assignments/assignments.service';
+import { AnnouncementsService } from '../announcements/announcements.service';
 import { CreateSectionDto } from './dto/create-section.dto';
 import { UpdateSectionDto } from './dto/update-section.dto';
 import {
@@ -72,6 +64,8 @@ export class SectionsService {
     private readonly courseOwnershipService: CourseOwnershipService,
     private readonly studentAccess: StudentCourseAccessService,
     private readonly resourcesService: ResourcesService,
+    private readonly assignmentsService: AssignmentsService,
+    private readonly announcementsService: AnnouncementsService,
   ) {}
 
   async create(
@@ -225,73 +219,30 @@ export class SectionsService {
     const isUnlocked = (section: (typeof sections)[number]) =>
       section.isFree || fullAccess || unlockedSectionIds.has(section.id);
 
-    const [resources, quizRows, questionRows, sessionRows] = await Promise.all([
-      this.resourcesService.findSectionScoped(sectionIds),
-      this.database.query.quizzes.findMany({
-        where: and(
-          inArray(schema.quizzes.sectionId, sectionIds),
-          eq(schema.quizzes.isPublished, true),
-        ),
-        columns: {
-          id: true,
-          sectionId: true,
-          title: true,
-          description: true,
-          passingScore: true,
-          order: true,
-        },
-        with: { questions: { columns: { id: true } } },
-        orderBy: asc(schema.quizzes.order),
-      }),
-      this.database.query.courseQuestions.findMany({
-        where: inArray(schema.courseQuestions.sectionId, sectionIds),
-        columns: {
-          id: true,
-          sectionId: true,
-          title: true,
-          isResolved: true,
-          createdAt: true,
-        },
-        with: {
-          author: { columns: { id: true, name: true } },
-          answers: { columns: { id: true } },
-        },
-        orderBy: [
-          asc(schema.courseQuestions.isResolved),
-          desc(schema.courseQuestions.createdAt),
-        ],
-      }),
-      this.database.query.classSessions.findMany({
-        where: inArray(schema.classSessions.sectionId, sectionIds),
-        columns: {
-          id: true,
-          sectionId: true,
-          title: true,
-          scheduledAt: true,
-          durationMinutes: true,
-          meetingUrl: true,
-        },
-        orderBy: asc(schema.classSessions.scheduledAt),
-      }),
+    const lessonIds = sections.flatMap((s) => s.lessons.map((l) => l.id));
+
+    const [resources, assignments, announcements] = await Promise.all([
+      this.resourcesService.findByLessonsForStudent(lessonIds, userId),
+      this.assignmentsService.findByLessonsForStudent(lessonIds, userId),
+      this.announcementsService.findByLessonsForStudent(lessonIds, userId),
     ]);
 
-    const groupBySection = <T extends { sectionId: number | null }>(
+    const groupByLesson = <T extends { lessonId: number | null }>(
       rows: T[],
     ) => {
       const map = new Map<number, T[]>();
       for (const row of rows) {
-        if (row.sectionId == null) continue;
-        const list = map.get(row.sectionId) ?? [];
+        if (row.lessonId == null) continue;
+        const list = map.get(row.lessonId) ?? [];
         list.push(row);
-        map.set(row.sectionId, list);
+        map.set(row.lessonId, list);
       }
       return map;
     };
 
-    const resourcesBySection = groupBySection(resources);
-    const quizzesBySection = groupBySection(quizRows);
-    const questionsBySection = groupBySection(questionRows);
-    const sessionsBySection = groupBySection(sessionRows);
+    const resourcesByLesson = groupByLesson(resources);
+    const assignmentsByLesson = groupByLesson(assignments);
+    const announcementsByLesson = groupByLesson(announcements);
 
     return sections.map((section) => {
       const unlocked = isUnlocked(section);
@@ -303,50 +254,35 @@ export class SectionsService {
           (sum, lesson) => sum + (lesson.videoDuration ?? 0),
           0,
         ),
-        lessons: section.lessons.map((lesson) =>
-          unlocked || lesson.isFreePreview
+        lessons: section.lessons.map((lesson) => ({
+          ...(unlocked || lesson.isFreePreview
             ? lesson
-            : { ...lesson, videoUrl: null, content: null },
-        ),
-        resources: (resourcesBySection.get(section.id) ?? []).map((r) => ({
-          id: r.id,
-          scope: r.scope,
-          type: r.type,
-          title: r.title,
-          description: r.description,
-          metadata: r.metadata,
-          order: r.order,
-          isFree: r.isFree,
-          url: unlocked ? r.url : null,
-          files: unlocked ? r.files : [],
+            : { ...lesson, videoUrl: null, content: null }),
+          resources: (resourcesByLesson.get(lesson.id) ?? []).map((r) => ({
+            id: r.id,
+            scope: r.scope,
+            type: r.type,
+            title: r.title,
+            description: r.description,
+            metadata: r.metadata,
+            order: r.order,
+            isFree: r.isFree,
+            url: unlocked ? r.url : null,
+            files: unlocked ? r.files : [],
+          })),
+          assignments: (assignmentsByLesson.get(lesson.id) ?? []).map((a) => ({
+            id: a.id,
+            title: a.title,
+            description: a.description,
+            dueAt: a.dueAt,
+            maxScore: a.maxScore,
+            metadata: a.metadata,
+            order: a.order,
+            isFree: a.isFree,
+            files: unlocked ? a.files : [],
+          })),
+          announcements: announcementsByLesson.get(lesson.id) ?? [],
         })),
-        quizzes: unlocked
-          ? (quizzesBySection.get(section.id) ?? []).map((q) => ({
-              id: q.id,
-              title: q.title,
-              description: q.description,
-              passingScore: q.passingScore,
-              order: q.order,
-              questionCount: q.questions.length,
-            }))
-          : [],
-        questions: (questionsBySection.get(section.id) ?? []).map((q) => ({
-          id: q.id,
-          title: q.title,
-          isResolved: q.isResolved,
-          answerCount: q.answers.length,
-          author: q.author,
-          createdAt: q.createdAt,
-        })),
-        sessions: unlocked
-          ? (sessionsBySection.get(section.id) ?? []).map((s) => ({
-              id: s.id,
-              title: s.title,
-              scheduledAt: s.scheduledAt,
-              durationMinutes: s.durationMinutes,
-              meetingUrl: s.meetingUrl,
-            }))
-          : [],
       };
     });
   }

@@ -1,6 +1,6 @@
 import { IsNumber, IsObject, IsOptional, IsString } from 'class-validator';
 
-export class GradeSubmissionDto {
+export class GradeAssignmentDto {
   @IsOptional()
   @IsNumber()
   score?: number;

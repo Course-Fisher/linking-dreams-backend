@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
@@ -17,14 +17,6 @@ import { StudentCourseAccessService } from '@shared/student-course-access.servic
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-
-interface AnnouncementsQueryParams {
-  type?: 'announcement' | 'review' | 'enrollment' | 'course_published';
-  sectionId?: number;
-  lessonId?: number;
-  page?: number;
-  limit?: number;
-}
 
 @Injectable()
 export class AnnouncementsService {
@@ -118,11 +110,12 @@ export class AnnouncementsService {
   private async resolveNotifyStudentIds(
     courseId: number,
     scope: string,
-    sectionId: number | undefined,
+    lessonId: number | undefined,
     targetStudentIds: string[],
   ): Promise<string[]> {
     if (scope === 'student') return targetStudentIds;
-    if (scope === 'section' && sectionId !== undefined) {
+    if (scope === 'lesson' && lessonId !== undefined) {
+      const sectionId = await this.resolveLessonSectionId(lessonId);
       return this.studentAccess.getSectionAudienceStudentIds(
         sectionId,
         courseId,
@@ -133,30 +126,6 @@ export class AnnouncementsService {
       .from(schema.enrollments)
       .where(eq(schema.enrollments.courseId, courseId));
     return rows.map((r) => r.studentId);
-  }
-
-  private async assertSectionInCourse(sectionId: number, courseId: number) {
-    const section = await this.database.query.sections.findFirst({
-      where: and(
-        eq(schema.sections.id, sectionId),
-        eq(schema.sections.courseId, courseId),
-      ),
-      columns: { id: true },
-    });
-    if (!section) {
-      throw new BadRequestException('Section does not belong to this course');
-    }
-  }
-
-  private async assertLessonInCourse(lessonId: number, courseId: number) {
-    const lesson = await this.database.query.lessons.findFirst({
-      where: eq(schema.lessons.id, lessonId),
-      columns: { id: true },
-      with: { section: { columns: { courseId: true } } },
-    });
-    if (!lesson || lesson.section.courseId !== courseId) {
-      throw new BadRequestException('Lesson does not belong to this course');
-    }
   }
 
   private async resolveSectionCourseId(sectionId: number): Promise<number> {
@@ -170,26 +139,96 @@ export class AnnouncementsService {
     return section.courseId;
   }
 
-  async createForSection(
-    sectionId: number,
+  private async resolveLessonSectionId(lessonId: number): Promise<number> {
+    const lesson = await this.database.query.lessons.findFirst({
+      where: eq(schema.lessons.id, lessonId),
+      columns: { sectionId: true },
+    });
+    if (!lesson) {
+      throw new NotFoundException('Lesson not found');
+    }
+    return lesson.sectionId;
+  }
+
+  private async assertLessonInCourse(lessonId: number, courseId: number) {
+    const lesson = await this.database.query.lessons.findFirst({
+      where: eq(schema.lessons.id, lessonId),
+      columns: { id: true },
+      with: { section: { columns: { courseId: true } } },
+    });
+    if (!lesson || lesson.section.courseId !== courseId) {
+      throw new BadRequestException('Lesson does not belong to this course');
+    }
+  }
+
+  async createForLesson(
+    lessonId: number,
     createDto: CreateAnnouncementDto,
     session: UserSession,
   ) {
-    const courseId = await this.resolveSectionCourseId(sectionId);
-    return this.create(courseId, { ...createDto, sectionId }, session);
-  }
-
-  async findBySectionForStaff(
-    sectionId: number,
-    session: UserSession,
-    params: Omit<AnnouncementsQueryParams, 'sectionId'>,
-  ) {
-    const courseId = await this.resolveSectionCourseId(sectionId);
+    const sectionId = await this.resolveLessonSectionId(lessonId);
     await this.courseOwnershipService.assertSectionOwnership(
       sectionId,
       session,
     );
-    return this.findAllByCourse(courseId, { ...params, sectionId });
+    const courseId = await this.resolveSectionCourseId(sectionId);
+    return this.create(courseId, { ...createDto, lessonId }, session);
+  }
+
+  async findByLessonForInstructor(
+    lessonId: number,
+    session: UserSession,
+    params: { page?: number; limit?: number },
+  ) {
+    const sectionId = await this.resolveLessonSectionId(lessonId);
+    await this.courseOwnershipService.assertSectionOwnership(
+      sectionId,
+      session,
+    );
+
+    const { page = 1, limit = 10 } = params;
+    const offset = (page - 1) * limit;
+
+    const rows = await this.database.query.announcements.findMany({
+      where: eq(schema.announcements.lessonId, lessonId),
+      orderBy: asc(schema.announcements.createdAt),
+      limit: limit + 1,
+      offset,
+    });
+
+    return paginate(await this.withRecipientsMany(rows), limit, page);
+  }
+
+  async findByLessonsForStudent(lessonIds: number[], studentId: string) {
+    if (lessonIds.length === 0) return [];
+    const rows = await this.database.query.announcements.findMany({
+      where: and(
+        inArray(schema.announcements.lessonId, lessonIds),
+        eq(schema.announcements.isPublished, true),
+        sql`(${schema.announcements.expiresAt} IS NULL OR ${schema.announcements.expiresAt} > NOW())`,
+        or(
+          eq(schema.announcements.scope, 'lesson'),
+          and(
+            eq(schema.announcements.scope, 'student'),
+            this.recipientExists(studentId),
+          ),
+        ),
+      ),
+      columns: {
+        id: true,
+        courseId: true,
+        sectionId: true,
+        lessonId: true,
+        scope: true,
+        title: true,
+        content: true,
+        publishedAt: true,
+        expiresAt: true,
+        createdAt: true,
+      },
+      orderBy: asc(schema.announcements.createdAt),
+    });
+    return rows;
   }
 
   async create(
@@ -199,23 +238,15 @@ export class AnnouncementsService {
   ) {
     await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
-    const { isPublished, studentIds, sectionId, lessonId, studentId, ...rest } =
+    const { isPublished, studentIds, lessonId, studentId, ...rest } =
       createDto;
-    if (sectionId !== undefined) {
-      await this.assertSectionInCourse(sectionId, courseId);
+    if (!lessonId) {
+      throw new BadRequestException('lessonId is required');
     }
-    if (lessonId !== undefined) {
-      await this.assertLessonInCourse(lessonId, courseId);
-    }
+    await this.assertLessonInCourse(lessonId, courseId);
 
     const targetStudentIds = this.targetStudentIds({ studentIds, studentId });
-    const scope = targetStudentIds.length
-      ? 'student'
-      : lessonId
-        ? 'lesson'
-        : sectionId
-          ? 'section'
-          : 'course';
+    const scope = targetStudentIds.length ? 'student' : 'lesson';
 
     if (scope === 'student') {
       const enrolled = await this.studentAccess.getEnrolledStudentIds(
@@ -237,8 +268,7 @@ export class AnnouncementsService {
       .values({
         ...rest,
         courseId,
-        sectionId: scope === 'section' ? sectionId : null,
-        lessonId: scope === 'lesson' ? lessonId : null,
+        lessonId,
         studentId: null,
         scope,
         isPublished: isPublished ?? false,
@@ -266,7 +296,7 @@ export class AnnouncementsService {
         this.resolveNotifyStudentIds(
           courseId,
           scope,
-          sectionId,
+          lessonId,
           targetStudentIds,
         ),
       ]);
@@ -283,129 +313,10 @@ export class AnnouncementsService {
     return newAnnouncement;
   }
 
-  async findAllByCourse(courseId: number, params: AnnouncementsQueryParams) {
-    const { page = 1, limit = 10 } = params;
-
-    const offset = (page - 1) * limit;
-
-    const conditions: (SQL | undefined)[] = [
-      eq(schema.announcements.courseId, courseId),
-    ];
-    if (params.sectionId !== undefined) {
-      conditions.push(eq(schema.announcements.sectionId, params.sectionId));
-    }
-    if (params.lessonId !== undefined) {
-      conditions.push(eq(schema.announcements.lessonId, params.lessonId));
-    }
-    const whereCondition = and(...conditions);
-
-    const announcements = await this.database.query.announcements.findMany({
-      where: whereCondition,
-      orderBy: desc(schema.announcements.createdAt),
-      limit: limit + 1,
-      offset,
-    });
-
-    return paginate(
-      await this.withRecipientsMany(announcements),
-      limit,
-      page,
-    );
-  }
-
-  async findAllByCourseForUser(
-    courseId: number,
-    viewerStudentId: string,
-    params: AnnouncementsQueryParams,
-  ) {
-    const { page = 1, limit = 10 } = params;
-
-    const offset = (page - 1) * limit;
-
-    const conditions: SQL[] = [
-      eq(schema.announcements.courseId, courseId),
-      eq(schema.announcements.isPublished, true),
-      sql`(${schema.announcements.expiresAt} IS NULL OR ${schema.announcements.expiresAt} > NOW())`,
-    ];
-    if (params.sectionId !== undefined) {
-      const ok = await this.studentAccess.hasSectionAccess(
-        params.sectionId,
-        courseId,
-        viewerStudentId,
-      );
-      if (!ok) {
-        throw new ForbiddenException(
-          'You must be enrolled in this section to view its announcements',
-        );
-      }
-      conditions.push(eq(schema.announcements.sectionId, params.sectionId));
-    } else if (params.lessonId !== undefined) {
-      const ok = await this.studentAccess.hasLessonAccess(
-        params.lessonId,
-        courseId,
-        viewerStudentId,
-      );
-      if (!ok) {
-        throw new ForbiddenException(
-          'You must be enrolled in this section to view its announcements',
-        );
-      }
-      conditions.push(eq(schema.announcements.lessonId, params.lessonId));
-    } else {
-      const accessibleSectionIds =
-        await this.studentAccess.getAccessibleSectionIds(
-          courseId,
-          viewerStudentId,
-        );
-      const disjuncts: SQL[] = [
-        eq(schema.announcements.scope, 'course'),
-        and(
-          eq(schema.announcements.scope, 'student'),
-          this.recipientExists(viewerStudentId),
-        )!,
-      ];
-      if (accessibleSectionIds.length) {
-        disjuncts.push(
-          and(
-            eq(schema.announcements.scope, 'section'),
-            inArray(schema.announcements.sectionId, accessibleSectionIds),
-          )!,
-        );
-      }
-      conditions.push(or(...disjuncts)!);
-    }
-
-    const announcements = await this.database.query.announcements.findMany({
-      where: and(...conditions),
-      columns: {
-        id: true,
-        courseId: true,
-        sectionId: true,
-        lessonId: true,
-        scope: true,
-        title: true,
-        content: true,
-        publishedAt: true,
-        expiresAt: true,
-        createdAt: true,
-      },
-      orderBy: desc(schema.announcements.createdAt),
-      limit: limit + 1,
-      offset,
-    });
-
-    return paginate(announcements, limit, page);
-  }
-
-  async findOne(
-    announcementId: number,
-    courseId: number,
-    viewerStudentId?: string,
-  ) {
+  async findOne(announcementId: number, session: UserSession) {
     const announcement = await this.database.query.announcements.findFirst({
       where: and(
         eq(schema.announcements.id, announcementId),
-        eq(schema.announcements.courseId, courseId),
         eq(schema.announcements.isPublished, true),
       ),
       columns: {
@@ -427,60 +338,27 @@ export class AnnouncementsService {
       throw new NotFoundException();
     }
 
-    if (viewerStudentId !== undefined) {
-      const allowed =
-        announcement.scope === 'student'
-          ? await this.isRecipient(announcement.id, viewerStudentId)
-          : announcement.scope === 'section' && announcement.sectionId
-            ? await this.studentAccess.hasSectionAccess(
-                announcement.sectionId,
-                courseId,
-                viewerStudentId,
-              )
-            : announcement.scope === 'lesson' && announcement.lessonId
-              ? await this.studentAccess.hasLessonAccess(
-                  announcement.lessonId,
-                  courseId,
-                  viewerStudentId,
-                )
-              : true;
-      if (!allowed) {
-        throw new NotFoundException();
-      }
+    const allowed =
+      announcement.scope === 'student'
+        ? await this.isRecipient(announcement.id, session.user.id)
+        : announcement.lessonId
+          ? await this.studentAccess.hasLessonAccess(
+              announcement.lessonId,
+              announcement.courseId,
+              session.user.id,
+            )
+          : true;
+    if (!allowed) {
+      throw new NotFoundException();
     }
 
     const { studentId: _studentId, ...publicAnnouncement } = announcement;
     return publicAnnouncement;
   }
 
-  async findOneForInstructor(
-    announcementId: number,
-    courseId: number,
-    session: UserSession,
-  ) {
-    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
-
+  async findOneForAdmin(announcementId: number) {
     const announcement = await this.database.query.announcements.findFirst({
-      where: and(
-        eq(schema.announcements.id, announcementId),
-        eq(schema.announcements.courseId, courseId),
-      ),
-    });
-
-    if (!announcement) {
-      throw new NotFoundException();
-    }
-
-    const [withRecipients] = await this.withRecipientsMany([announcement]);
-    return withRecipients;
-  }
-
-  async findOneForAdmin(announcementId: number, courseId: number) {
-    const announcement = await this.database.query.announcements.findFirst({
-      where: and(
-        eq(schema.announcements.id, announcementId),
-        eq(schema.announcements.courseId, courseId),
-      ),
+      where: eq(schema.announcements.id, announcementId),
     });
 
     if (!announcement) {
@@ -493,102 +371,80 @@ export class AnnouncementsService {
 
   async update(
     announcementId: number,
-    courseId: number,
     updateDto: UpdateAnnouncementDto,
     session: UserSession,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
-
-    const {
-      isPublished,
-      expiresAt,
-      sectionId,
-      lessonId,
-      studentIds,
-      studentId,
-      ...fields
-    } = updateDto;
-    if (sectionId !== undefined) {
-      await this.assertSectionInCourse(sectionId, courseId);
-    }
-    if (lessonId !== undefined) {
-      await this.assertLessonInCourse(lessonId, courseId);
-    }
-
     const current = await this.database.query.announcements.findFirst({
       where: eq(schema.announcements.id, announcementId),
-      columns: { isPublished: true, publishedAt: true },
     });
+    if (!current) {
+      throw new NotFoundException();
+    }
+    await this.courseOwnershipService.assertCourseOwnership(
+      current.courseId,
+      session,
+    );
 
-    let publishedAt = current?.publishedAt;
-    if (isPublished === true && !current?.publishedAt) {
+    const { isPublished, expiresAt, lessonId, studentIds, studentId, ...fields } =
+      updateDto;
+    if (lessonId !== undefined) {
+      await this.assertLessonInCourse(lessonId, current.courseId);
+    }
+
+    let publishedAt = current.publishedAt;
+    if (isPublished === true && !current.publishedAt) {
       publishedAt = new Date();
     } else if (isPublished === false) {
       publishedAt = null;
     }
 
-    const wantsStudentScope =
+    const targetingChanged =
       studentIds !== undefined || studentId !== undefined;
-    const targetStudentIds = wantsStudentScope
+    const targetStudentIds = targetingChanged
       ? this.targetStudentIds({ studentIds, studentId })
       : [];
+    const newScope = targetingChanged
+      ? targetStudentIds.length
+        ? ('student' as const)
+        : ('lesson' as const)
+      : undefined;
 
     const [updated] = await this.database
       .update(schema.announcements)
       .set({
         ...fields,
-        ...(sectionId !== undefined && {
-          sectionId,
-          lessonId: null,
-          studentId: null,
-          scope: 'section' as const,
-        }),
-        ...(lessonId !== undefined && {
-          lessonId,
-          sectionId: null,
-          studentId: null,
-          scope: 'lesson' as const,
-        }),
-        ...(wantsStudentScope && {
-          scope: 'student' as const,
-          sectionId: null,
-          lessonId: null,
-          studentId: null,
-        }),
+        ...(lessonId !== undefined && { lessonId }),
+        ...(newScope && { scope: newScope }),
         ...(isPublished !== undefined && { isPublished }),
-        ...(publishedAt && { publishedAt }),
+        ...(publishedAt !== current.publishedAt && { publishedAt }),
         ...(expiresAt && { expiresAt: new Date(expiresAt) }),
       })
       .where(eq(schema.announcements.id, announcementId))
       .returning();
 
-    if (!updated || updated.courseId !== courseId) {
-      throw new NotFoundException();
-    }
-
-    if (wantsStudentScope) {
-      await this.setRecipients(courseId, announcementId, targetStudentIds);
-    } else if (sectionId !== undefined || lessonId !== undefined) {
-      await this.database
-        .delete(schema.announcementRecipients)
-        .where(eq(schema.announcementRecipients.announcementId, announcementId));
+    if (targetingChanged) {
+      await this.setRecipients(current.courseId, announcementId, targetStudentIds);
     }
 
     const [withRecipients] = await this.withRecipientsMany([updated]);
     return withRecipients;
   }
 
-  async remove(announcementId: number, courseId: number, session: UserSession) {
-    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
-
-    const [deleted] = await this.database
-      .delete(schema.announcements)
-      .where(eq(schema.announcements.id, announcementId))
-      .returning();
-
-    if (!deleted || deleted.courseId !== courseId) {
+  async remove(announcementId: number, session: UserSession) {
+    const current = await this.database.query.announcements.findFirst({
+      where: eq(schema.announcements.id, announcementId),
+    });
+    if (!current) {
       throw new NotFoundException();
     }
+    await this.courseOwnershipService.assertCourseOwnership(
+      current.courseId,
+      session,
+    );
+
+    await this.database
+      .delete(schema.announcements)
+      .where(eq(schema.announcements.id, announcementId));
 
     return { success: true };
   }

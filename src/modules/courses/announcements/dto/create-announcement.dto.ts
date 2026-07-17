@@ -10,15 +10,9 @@ import {
 } from 'class-validator';
 
 export class CreateAnnouncementDto {
-  @IsOptional()
   @IsInt()
   @Min(1)
-  sectionId?: number;
-
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  lessonId?: number;
+  lessonId!: number;
 
   @IsOptional()
   @IsString()
