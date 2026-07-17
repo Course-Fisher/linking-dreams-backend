@@ -430,29 +430,24 @@ export class StudentsService {
       await Promise.all([
         this.database
           .select({
-            totalAssignments: count(schema.courseResources.id),
-            submitted: sql<string>`COUNT(${schema.resourceSubmissions.id})`,
+            totalAssignments: count(schema.assignments.id),
+            submitted: sql<string>`COUNT(${schema.assignmentSubmissions.id})`,
             avgScore: sql<
               string | null
-            >`AVG(${schema.resourceSubmissions.score})`,
+            >`AVG(${schema.assignmentSubmissions.score})`,
           })
-          .from(schema.courseResources)
+          .from(schema.assignments)
           .leftJoin(
-            schema.resourceSubmissions,
+            schema.assignmentSubmissions,
             and(
               eq(
-                schema.resourceSubmissions.resourceId,
-                schema.courseResources.id,
+                schema.assignmentSubmissions.assignmentId,
+                schema.assignments.id,
               ),
-              eq(schema.resourceSubmissions.studentId, studentId),
+              eq(schema.assignmentSubmissions.studentId, studentId),
             ),
           )
-          .where(
-            and(
-              eq(schema.courseResources.courseId, courseId),
-              eq(schema.courseResources.type, 'assignment'),
-            ),
-          ),
+          .where(eq(schema.assignments.courseId, courseId)),
 
         this.database
           .select({

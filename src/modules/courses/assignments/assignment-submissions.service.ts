@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -14,11 +13,11 @@ import { schema } from '@db/schema';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { DocumentsService } from '@shared/documents.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
-import { GradeSubmissionDto } from './dto/grade-submission.dto';
+import { GradeAssignmentDto } from './dto/grade-assignment.dto';
 import { SubmitAssignmentDto } from './dto/submit-assignment.dto';
 
 @Injectable()
-export class ResourceSubmissionsService {
+export class AssignmentSubmissionsService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
@@ -27,15 +26,12 @@ export class ResourceSubmissionsService {
     private readonly documentsService: DocumentsService,
   ) {}
 
-  private async getAssignmentOrThrow(resourceId: number) {
-    const resource = await this.database.query.courseResources.findFirst({
-      where: eq(schema.courseResources.id, resourceId),
+  private async getAssignmentOrThrow(assignmentId: number) {
+    const assignment = await this.database.query.assignments.findFirst({
+      where: eq(schema.assignments.id, assignmentId),
     });
-    if (!resource) throw new NotFoundException('Assignment not found');
-    if (resource.type !== 'assignment') {
-      throw new BadRequestException('This resource is not an assignment');
-    }
-    return resource;
+    if (!assignment) throw new NotFoundException('Assignment not found');
+    return assignment;
   }
 
   private async withFiles<T extends { documentId: number | null }>(
@@ -49,35 +45,37 @@ export class ResourceSubmissionsService {
   }
 
   async submit(
-    resourceId: number,
+    assignmentId: number,
     studentId: string,
     dto: SubmitAssignmentDto,
   ) {
-    const resource = await this.getAssignmentOrThrow(resourceId);
+    const assignment = await this.getAssignmentOrThrow(assignmentId);
 
     const enrolled = await this.studentAccess.isEnrolled(
-      resource.courseId,
+      assignment.courseId,
       studentId,
     );
     if (!enrolled) {
       throw new ForbiddenException('You must be enrolled in this course');
     }
 
-    let submission = await this.database.query.resourceSubmissions.findFirst({
-      where: and(
-        eq(schema.resourceSubmissions.resourceId, resourceId),
-        eq(schema.resourceSubmissions.studentId, studentId),
-      ),
-    });
+    let submission = await this.database.query.assignmentSubmissions.findFirst(
+      {
+        where: and(
+          eq(schema.assignmentSubmissions.assignmentId, assignmentId),
+          eq(schema.assignmentSubmissions.studentId, studentId),
+        ),
+      },
+    );
 
     if (!submission) {
       [submission] = await this.database
-        .insert(schema.resourceSubmissions)
-        .values({ resourceId, studentId })
+        .insert(schema.assignmentSubmissions)
+        .values({ assignmentId, studentId })
         .returning();
     } else {
       [submission] = await this.database
-        .update(schema.resourceSubmissions)
+        .update(schema.assignmentSubmissions)
         .set({
           status: 'submitted',
           score: null,
@@ -85,7 +83,7 @@ export class ResourceSubmissionsService {
           gradedById: null,
           submittedAt: new Date(),
         })
-        .where(eq(schema.resourceSubmissions.id, submission.id))
+        .where(eq(schema.assignmentSubmissions.id, submission.id))
         .returning();
     }
 
@@ -97,9 +95,9 @@ export class ResourceSubmissionsService {
 
     if (submission.documentId !== doc.id) {
       [submission] = await this.database
-        .update(schema.resourceSubmissions)
+        .update(schema.assignmentSubmissions)
         .set({ documentId: doc.id })
-        .where(eq(schema.resourceSubmissions.id, submission.id))
+        .where(eq(schema.assignmentSubmissions.id, submission.id))
         .returning();
     }
 
@@ -108,22 +106,25 @@ export class ResourceSubmissionsService {
 
   async grade(
     submissionId: number,
-    dto: GradeSubmissionDto,
+    dto: GradeAssignmentDto,
     session: UserSession,
   ) {
-    const submission = await this.database.query.resourceSubmissions.findFirst({
-      where: eq(schema.resourceSubmissions.id, submissionId),
-    });
+    const submission =
+      await this.database.query.assignmentSubmissions.findFirst({
+        where: eq(schema.assignmentSubmissions.id, submissionId),
+      });
     if (!submission) throw new NotFoundException('Submission not found');
 
-    const resource = await this.getAssignmentOrThrow(submission.resourceId);
+    const assignment = await this.getAssignmentOrThrow(
+      submission.assignmentId,
+    );
     await this.courseOwnershipService.assertCourseOwnership(
-      resource.courseId,
+      assignment.courseId,
       session,
     );
 
     const [updated] = await this.database
-      .update(schema.resourceSubmissions)
+      .update(schema.assignmentSubmissions)
       .set({
         status: 'graded',
         gradedAt: new Date(),
@@ -137,34 +138,34 @@ export class ResourceSubmissionsService {
           },
         }),
       })
-      .where(eq(schema.resourceSubmissions.id, submissionId))
+      .where(eq(schema.assignmentSubmissions.id, submissionId))
       .returning();
 
     return this.withFiles(updated);
   }
 
-  async listForAssignment(resourceId: number, session: UserSession) {
-    const resource = await this.getAssignmentOrThrow(resourceId);
+  async listForAssignment(assignmentId: number, session: UserSession) {
+    const assignment = await this.getAssignmentOrThrow(assignmentId);
     await this.courseOwnershipService.assertCourseOwnership(
-      resource.courseId,
+      assignment.courseId,
       session,
     );
 
     const rows = await this.database
       .select({
-        submission: schema.resourceSubmissions,
+        submission: schema.assignmentSubmissions,
         student: {
           id: schema.user.id,
           name: schema.user.name,
           email: schema.user.email,
         },
       })
-      .from(schema.resourceSubmissions)
+      .from(schema.assignmentSubmissions)
       .innerJoin(
         schema.user,
-        eq(schema.resourceSubmissions.studentId, schema.user.id),
+        eq(schema.assignmentSubmissions.studentId, schema.user.id),
       )
-      .where(eq(schema.resourceSubmissions.resourceId, resourceId));
+      .where(eq(schema.assignmentSubmissions.assignmentId, assignmentId));
 
     return Promise.all(
       rows.map(async ({ submission, student }) => ({
@@ -177,25 +178,25 @@ export class ResourceSubmissionsService {
   async listForUser(studentId: string, courseId: number) {
     const rows = await this.database
       .select({
-        submission: schema.resourceSubmissions,
-        resource: schema.courseResources,
+        submission: schema.assignmentSubmissions,
+        assignment: schema.assignments,
       })
-      .from(schema.resourceSubmissions)
+      .from(schema.assignmentSubmissions)
       .innerJoin(
-        schema.courseResources,
-        eq(schema.resourceSubmissions.resourceId, schema.courseResources.id),
+        schema.assignments,
+        eq(schema.assignmentSubmissions.assignmentId, schema.assignments.id),
       )
       .where(
         and(
-          eq(schema.resourceSubmissions.studentId, studentId),
-          eq(schema.courseResources.courseId, courseId),
+          eq(schema.assignmentSubmissions.studentId, studentId),
+          eq(schema.assignments.courseId, courseId),
         ),
       );
 
     return Promise.all(
-      rows.map(async ({ submission, resource }) => ({
+      rows.map(async ({ submission, assignment }) => ({
         ...(await this.withFiles(submission)),
-        resource,
+        assignment,
       })),
     );
   }

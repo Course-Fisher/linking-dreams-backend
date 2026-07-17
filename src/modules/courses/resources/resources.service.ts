@@ -187,12 +187,18 @@ export class ResourcesService {
     return conditions;
   }
 
-  async findSectionScoped(sectionIds: number[]) {
-    if (sectionIds.length === 0) return [];
+  async findByLessonsForStudent(lessonIds: number[], studentId: string) {
+    if (lessonIds.length === 0) return [];
     const rows = await this.database.query.courseResources.findMany({
       where: and(
-        eq(schema.courseResources.scope, 'section'),
-        inArray(schema.courseResources.sectionId, sectionIds),
+        inArray(schema.courseResources.lessonId, lessonIds),
+        or(
+          eq(schema.courseResources.scope, 'lesson'),
+          and(
+            eq(schema.courseResources.scope, 'student'),
+            this.recipientExists(studentId),
+          ),
+        ),
       ),
       columns: RESOURCE_PUBLIC_COLUMNS,
       orderBy: asc(schema.courseResources.order),
@@ -332,19 +338,6 @@ export class ResourcesService {
     return section.courseId;
   }
 
-  private async assertSectionInCourse(sectionId: number, courseId: number) {
-    const section = await this.database.query.sections.findFirst({
-      where: and(
-        eq(schema.sections.id, sectionId),
-        eq(schema.sections.courseId, courseId),
-      ),
-      columns: { id: true },
-    });
-    if (!section) {
-      throw new BadRequestException('Section does not belong to this course');
-    }
-  }
-
   private async resolveLessonSectionId(lessonId: number): Promise<number> {
     const lesson = await this.database.query.lessons.findFirst({
       where: eq(schema.lessons.id, lessonId),
@@ -379,53 +372,6 @@ export class ResourcesService {
     );
     const courseId = await this.resolveSectionCourseId(sectionId);
     return this.create(courseId, { ...dto, lessonId }, session);
-  }
-
-  async createForSection(
-    sectionId: number,
-    dto: CreateResourceDto,
-    session: UserSession,
-  ) {
-    await this.courseOwnershipService.assertSectionOwnership(
-      sectionId,
-      session,
-    );
-    const courseId = await this.resolveSectionCourseId(sectionId);
-    return this.create(courseId, { ...dto, sectionId }, session);
-  }
-
-  async findBySectionForStaff(
-    sectionId: number,
-    session: UserSession,
-    params: { page?: number; limit?: number } & Omit<
-      ResourceScopeFilter,
-      'sectionId'
-    >,
-  ) {
-    await this.courseOwnershipService.assertSectionOwnership(
-      sectionId,
-      session,
-    );
-    const courseId = await this.resolveSectionCourseId(sectionId);
-    return this.findByCourseForInstructor(courseId, session, {
-      ...params,
-      sectionId,
-    });
-  }
-
-  async findBySection(
-    sectionId: number,
-    session: UserSession,
-    params: { page?: number; limit?: number } & Omit<
-      ResourceScopeFilter,
-      'sectionId'
-    >,
-  ) {
-    const courseId = await this.resolveSectionCourseId(sectionId);
-    return this.findByCourse(courseId, session, {
-      ...params,
-      sectionId,
-    });
   }
 
   async findByLessonForInstructor(
@@ -467,18 +413,14 @@ export class ResourcesService {
   async create(courseId: number, dto: CreateResourceDto, session: UserSession) {
     await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
-    const targetStudentIds = this.targetStudentIds(dto);
-    const scope = dto.lessonId
-      ? 'lesson'
-      : targetStudentIds.length
-        ? 'student'
-        : dto.sectionId
-          ? 'section'
-          : 'course';
-
-    if (scope === 'lesson' && dto.lessonId) {
-      await this.assertLessonInCourse(dto.lessonId, courseId);
+    if (!dto.lessonId) {
+      throw new BadRequestException('lessonId is required');
     }
+    await this.assertLessonInCourse(dto.lessonId, courseId);
+    const sectionId = await this.resolveLessonSectionId(dto.lessonId);
+
+    const targetStudentIds = this.targetStudentIds(dto);
+    const scope = targetStudentIds.length ? 'student' : 'lesson';
 
     if (scope === 'student') {
       const enrolled = await this.studentAccess.getEnrolledStudentIds(
@@ -493,29 +435,18 @@ export class ResourcesService {
       }
     }
 
-    const scopeConditions =
-      scope === 'section'
-        ? [eq(schema.courseResources.sectionId, dto.sectionId!)]
-        : scope === 'lesson'
-          ? [eq(schema.courseResources.lessonId, dto.lessonId!)]
-          : scope === 'student'
-            ? [eq(schema.courseResources.scope, 'student')]
-            : [];
-
     const [{ count: maxOrder }] = await this.database
       .select({ count: count(schema.courseResources.order) })
       .from(schema.courseResources)
-      .where(
-        and(eq(schema.courseResources.courseId, courseId), ...scopeConditions),
-      )
+      .where(eq(schema.courseResources.lessonId, dto.lessonId))
       .limit(1);
 
     const [resource] = await this.database
       .insert(schema.courseResources)
       .values({
         courseId,
-        sectionId: scope === 'section' ? dto.sectionId : null,
-        lessonId: scope === 'lesson' ? dto.lessonId : null,
+        sectionId,
+        lessonId: dto.lessonId,
         studentId: null,
         scope,
         type: dto.type ?? 'link',
@@ -630,40 +561,31 @@ export class ResourcesService {
       resource.courseId,
       session,
     );
-    if (dto.sectionId !== undefined) {
-      await this.assertSectionInCourse(dto.sectionId, resource.courseId);
-    }
+    let sectionId: number | undefined;
     if (dto.lessonId !== undefined) {
       await this.assertLessonInCourse(dto.lessonId, resource.courseId);
+      sectionId = await this.resolveLessonSectionId(dto.lessonId);
     }
 
-    const wantsStudentScope =
+    const targetingChanged =
       dto.studentIds !== undefined || dto.studentId !== undefined;
-    const targetStudentIds = wantsStudentScope
+    const targetStudentIds = targetingChanged
       ? this.targetStudentIds(dto)
       : [];
+    const newScope = targetingChanged
+      ? targetStudentIds.length
+        ? ('student' as const)
+        : ('lesson' as const)
+      : undefined;
 
     const [updated] = await this.database
       .update(schema.courseResources)
       .set({
-        ...(dto.sectionId !== undefined && {
-          sectionId: dto.sectionId,
-          lessonId: null,
-          studentId: null,
-          scope: 'section' as const,
-        }),
         ...(dto.lessonId !== undefined && {
           lessonId: dto.lessonId,
-          sectionId: null,
-          studentId: null,
-          scope: 'lesson' as const,
+          sectionId,
         }),
-        ...(wantsStudentScope && {
-          scope: 'student' as const,
-          sectionId: null,
-          lessonId: null,
-          studentId: null,
-        }),
+        ...(newScope && { scope: newScope }),
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.type !== undefined && { type: dto.type }),
         ...(dto.url !== undefined && { url: dto.url }),
@@ -674,16 +596,12 @@ export class ResourcesService {
       .where(eq(schema.courseResources.id, resourceId))
       .returning();
 
-    if (wantsStudentScope) {
+    if (targetingChanged) {
       await this.setResourceRecipients(
         resource.courseId,
         resourceId,
         targetStudentIds,
       );
-    } else if (dto.sectionId !== undefined || dto.lessonId !== undefined) {
-      await this.database
-        .delete(schema.resourceRecipients)
-        .where(eq(schema.resourceRecipients.resourceId, resourceId));
     }
 
     if (dto.files !== undefined) {
@@ -720,12 +638,16 @@ export class ResourcesService {
     return { success: true };
   }
 
-  async reorder(
-    courseId: number,
+  async reorderForLesson(
+    lessonId: number,
     orders: { id: number; order: number }[],
     session: UserSession,
   ) {
-    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
+    const sectionId = await this.resolveLessonSectionId(lessonId);
+    await this.courseOwnershipService.assertSectionOwnership(
+      sectionId,
+      session,
+    );
 
     const caseExpr = sql`(CASE ${sql.join(
       orders.map(
@@ -744,7 +666,7 @@ export class ResourcesService {
             schema.courseResources.id,
             orders.map((o) => o.id),
           ),
-          eq(schema.courseResources.courseId, courseId),
+          eq(schema.courseResources.lessonId, lessonId),
         ),
       );
 

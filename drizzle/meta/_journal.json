@@ -134,6 +134,13 @@
       "when": 1784308509421,
       "tag": "0018_melodic_trauma",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1784375497110,
+      "tag": "0019_glossy_zodiak",
+      "breakpoints": true
     }
   ]
 }

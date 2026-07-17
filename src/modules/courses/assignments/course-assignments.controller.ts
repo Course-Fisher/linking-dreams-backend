@@ -1,0 +1,19 @@
+import { Controller, Get, Param, ParseIntPipe } from '@nestjs/common';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+
+import { AssignmentSubmissionsService } from './assignment-submissions.service';
+
+@Controller('courses/:courseId/assignments')
+export class CourseAssignmentsController {
+  constructor(
+    private readonly submissionsService: AssignmentSubmissionsService,
+  ) {}
+
+  @Get('submissions/mine')
+  listMySubmissions(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Session() session: UserSession,
+  ) {
+    return this.submissionsService.listForUser(session.user.id, courseId);
+  }
+}

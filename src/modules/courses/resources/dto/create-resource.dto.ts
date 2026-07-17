@@ -11,14 +11,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-const RESOURCE_TYPES = [
-  'text',
-  'image',
-  'video',
-  'pdf',
-  'link',
-  'assignment',
-] as const;
+const RESOURCE_TYPES = ['text', 'image', 'video', 'pdf', 'link'] as const;
 
 export class ResourceFileDto {
   @IsString()
@@ -50,13 +43,8 @@ export class CreateResourceDto {
   @IsBoolean()
   isFree?: boolean;
 
-  @IsOptional()
   @IsInt()
-  sectionId?: number;
-
-  @IsOptional()
-  @IsInt()
-  lessonId?: number;
+  lessonId!: number;
 
   @IsOptional()
   @IsString()

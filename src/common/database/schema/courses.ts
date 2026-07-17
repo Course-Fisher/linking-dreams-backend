@@ -248,13 +248,13 @@ export const courseResources = pgTable(
     sectionId: integer('section_id').references(() => sections.id, {
       onDelete: 'cascade',
     }),
-    lessonId: integer('lesson_id').references(() => lessons.id, {
-      onDelete: 'cascade',
-    }),
+    lessonId: integer('lesson_id')
+      .notNull()
+      .references(() => lessons.id, { onDelete: 'cascade' }),
     studentId: text('student_id').references(() => user.id, {
       onDelete: 'cascade',
     }),
-    scope: resourceScopeEnum('scope').notNull().default('course'),
+    scope: resourceScopeEnum('scope').notNull().default('lesson'),
     type: resourceTypeEnum('type').notNull().default('link'),
     title: varchar({ length: 255 }).notNull(),
     url: text(),
@@ -286,13 +286,13 @@ export const announcements = pgTable(
     sectionId: integer('section_id').references(() => sections.id, {
       onDelete: 'cascade',
     }),
-    lessonId: integer('lesson_id').references(() => lessons.id, {
-      onDelete: 'cascade',
-    }),
+    lessonId: integer('lesson_id')
+      .notNull()
+      .references(() => lessons.id, { onDelete: 'cascade' }),
     studentId: text('student_id').references(() => user.id, {
       onDelete: 'cascade',
     }),
-    scope: contentScopeEnum('scope').notNull().default('course'),
+    scope: contentScopeEnum('scope').notNull().default('lesson'),
     title: varchar({ length: 255 }).notNull(),
     content: text().notNull(),
     isPublished: boolean('is_published').default(false).notNull(),
@@ -309,6 +309,60 @@ export const announcements = pgTable(
     index('idx_announcements_section').on(t.sectionId),
     index('idx_announcements_lesson').on(t.lessonId),
     index('idx_announcements_student').on(t.studentId),
+  ],
+);
+
+export const assignments = pgTable(
+  'assignments',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    lessonId: integer('lesson_id')
+      .notNull()
+      .references(() => lessons.id, { onDelete: 'cascade' }),
+    courseId: integer('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+    sectionId: integer('section_id')
+      .notNull()
+      .references(() => sections.id, { onDelete: 'cascade' }),
+    title: varchar({ length: 255 }).notNull(),
+    description: text(),
+    dueAt: timestamp('due_at'),
+    maxScore: integer('max_score'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}),
+    order: integer().notNull().default(0),
+    isFree: boolean('is_free').default(false).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    index('idx_assignments_lesson').on(t.lessonId),
+    index('idx_assignments_course').on(t.courseId),
+    index('idx_assignments_section').on(t.sectionId),
+  ],
+);
+
+export const assignmentRecipients = pgTable(
+  'assignment_recipients',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    assignmentId: integer('assignment_id')
+      .notNull()
+      .references(() => assignments.id, { onDelete: 'cascade' }),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_assignment_recipient_assignment_student').on(
+      t.assignmentId,
+      t.studentId,
+    ),
+    index('idx_assignment_recipients_student').on(t.studentId),
   ],
 );
 
@@ -472,6 +526,39 @@ export const announcementRecipientsRelations = relations(
     }),
     student: one(user, {
       fields: [announcementRecipients.studentId],
+      references: [user.id],
+    }),
+  }),
+);
+
+export const assignmentsRelations = relations(
+  assignments,
+  ({ one, many }) => ({
+    lesson: one(lessons, {
+      fields: [assignments.lessonId],
+      references: [lessons.id],
+    }),
+    course: one(courses, {
+      fields: [assignments.courseId],
+      references: [courses.id],
+    }),
+    section: one(sections, {
+      fields: [assignments.sectionId],
+      references: [sections.id],
+    }),
+    recipients: many(assignmentRecipients),
+  }),
+);
+
+export const assignmentRecipientsRelations = relations(
+  assignmentRecipients,
+  ({ one }) => ({
+    assignment: one(assignments, {
+      fields: [assignmentRecipients.assignmentId],
+      references: [assignments.id],
+    }),
+    student: one(user, {
+      fields: [assignmentRecipients.studentId],
       references: [user.id],
     }),
   }),

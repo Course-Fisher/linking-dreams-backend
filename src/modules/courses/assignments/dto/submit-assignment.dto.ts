@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsArray, IsObject, IsOptional, ValidateNested } from 'class-validator';
-import { ResourceFileDto } from './create-resource.dto';
+import { ResourceFileDto } from '@modules/courses/resources/dto/create-resource.dto';
 
 export class SubmitAssignmentDto {
   @IsOptional()
