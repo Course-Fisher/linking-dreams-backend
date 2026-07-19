@@ -11,6 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { AttendanceService } from './attendance.service';
@@ -18,10 +19,13 @@ import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
 import { MarkAttendanceDto } from './dto/mark-attendance.dto';
 
+@ApiTags('Attendance')
+@ApiBearerAuth()
 @Controller()
 export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
 
+  @ApiExcludeEndpoint()
   @Post('courses/:courseId/sessions')
   createSession(
     @Param('courseId', ParseIntPipe) courseId: number,
@@ -72,6 +76,7 @@ export class AttendanceController {
     return this.attendanceService.findSession(id, session);
   }
 
+  @ApiExcludeEndpoint()
   @Patch('sessions/:id')
   updateSession(
     @Param('id', ParseIntPipe) id: number,
@@ -81,6 +86,7 @@ export class AttendanceController {
     return this.attendanceService.updateSession(id, dto, session);
   }
 
+  @ApiExcludeEndpoint()
   @Delete('sessions/:id')
   removeSession(
     @Param('id', ParseIntPipe) id: number,
@@ -89,6 +95,7 @@ export class AttendanceController {
     return this.attendanceService.removeSession(id, session);
   }
 
+  @ApiExcludeEndpoint()
   @Get('sessions/:id/attendance')
   getRoster(
     @Param('id', ParseIntPipe) id: number,
@@ -97,6 +104,7 @@ export class AttendanceController {
     return this.attendanceService.getRoster(id, session);
   }
 
+  @ApiExcludeEndpoint()
   @Put('sessions/:id/attendance')
   markAttendance(
     @Param('id', ParseIntPipe) id: number,

@@ -1,8 +1,10 @@
 import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
 import { OptionalAuth } from '@thallesp/nestjs-better-auth';
+import { ApiTags } from '@nestjs/swagger';
 
 import { InstructorPublicProfileService } from './instructor-public-profile.service';
 
+@ApiTags('Instructors (public)')
 @OptionalAuth()
 @Controller('instructors')
 export class InstructorsPublicController {

@@ -15,6 +15,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
@@ -23,6 +24,7 @@ import { BannersQueryDto } from './dto/banners-query.dto';
 import { CreateBannerDto } from './dto/create-banner.dto';
 import { UpdateBannerDto } from './dto/update-banner.dto';
 
+@ApiTags('Banners')
 @OptionalAuth()
 @Controller('banners')
 export class BannersController {
@@ -32,6 +34,7 @@ export class BannersController {
     private readonly instructorContext: InstructorContextService,
   ) {}
 
+  @ApiExcludeEndpoint()
   @Post()
   @MemberHasPermission({ permissions: { banners: ['create'] } })
   create(@Body() createBannerDto: CreateBannerDto) {
@@ -66,6 +69,7 @@ export class BannersController {
     return this.bannersService.findOne(id);
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { banners: ['update'] } })
   update(
@@ -75,6 +79,7 @@ export class BannersController {
     return this.bannersService.update(id, updateBannerDto);
   }
 
+  @ApiExcludeEndpoint()
   @Delete(':id')
   @MemberHasPermission({ permissions: { banners: ['delete'] } })
   remove(@Param('id', ParseIntPipe) id: number) {

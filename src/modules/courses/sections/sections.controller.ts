@@ -15,6 +15,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { RequireCourseOwnership } from '@decorators/course-ownership.decorator';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
@@ -26,6 +27,8 @@ import { CreateSectionDto } from './dto/create-section.dto';
 import { UpdateSectionDto } from './dto/update-section.dto';
 import { SectionsService } from './sections.service';
 
+@ApiTags('Sections')
+@ApiBearerAuth()
 @Controller('courses/:courseId/sections')
 @UseGuards(CourseOwnershipGuard)
 export class SectionsController {
@@ -34,6 +37,7 @@ export class SectionsController {
     private readonly courseOwnership: CourseOwnershipService,
   ) {}
 
+  @ApiExcludeEndpoint()
   @Post()
   @MemberHasPermission({ permissions: { courses: ['create'] } })
   create(
@@ -60,6 +64,7 @@ export class SectionsController {
     return this.sectionsService.findAllForEnrolledStudent(courseId, session);
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
   findOne(
@@ -70,6 +75,7 @@ export class SectionsController {
     return this.sectionsService.findOneForInstructor(id, courseId, session);
   }
 
+  @ApiExcludeEndpoint()
   @Patch('reorder')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   reorder(
@@ -80,6 +86,7 @@ export class SectionsController {
     return this.sectionsService.reorder(courseId, reorderDto.orders, session);
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   update(
@@ -91,6 +98,7 @@ export class SectionsController {
     return this.sectionsService.update(id, courseId, updateSectionDto, session);
   }
 
+  @ApiExcludeEndpoint()
   @Delete(':id')
   @MemberHasPermission({ permissions: { courses: ['delete'] } })
   remove(

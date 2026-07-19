@@ -16,6 +16,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeController } from '@nestjs/swagger';
 
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { ProfilesQueryDto } from './dto/profiles-query.dto';
@@ -23,6 +24,7 @@ import { ReviewProfileDto } from './dto/review-profile.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { InstructorOnboardingService } from './instructor-onboarding.service';
 
+@ApiExcludeController()
 @Controller('instructor-profiles')
 export class InstructorProfilesController {
   constructor(

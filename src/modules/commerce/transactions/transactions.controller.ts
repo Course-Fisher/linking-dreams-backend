@@ -17,6 +17,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import { AuthorizationService } from '@shared/authorization.service';
@@ -26,6 +27,8 @@ import { TransactionsQueryDto } from './dto/transactions-query.dto';
 import { CreatePaymentProofDto } from './dto/create-payment-proof.dto';
 import { ReviewTransactionDto } from './dto/review-transaction.dto';
 
+@ApiTags('Transactions')
+@ApiBearerAuth()
 @Controller('transactions')
 export class TransactionsController {
   constructor(
@@ -45,6 +48,7 @@ export class TransactionsController {
     });
   }
 
+  @ApiExcludeEndpoint()
   @Get()
   @MemberHasPermission({ permissions: { transactions: ['read'] } })
   async findAll(
@@ -104,6 +108,7 @@ export class TransactionsController {
     return this.transactionsService.submitPaymentProof(id, session, dto, file);
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id/review')
   @MemberHasPermission({ permissions: { transactions: ['update'] } })
   async review(

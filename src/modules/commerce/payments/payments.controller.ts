@@ -6,11 +6,14 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import { PaymentsService } from './payments.service';
 import { InitiatePaymentDto } from './dto/initiate-payment.dto';
 
+@ApiTags('Payments')
+@ApiBearerAuth()
 @Controller('payments')
 export class PaymentsController {
   private readonly returnDeeplink: string;
@@ -41,6 +44,7 @@ export class PaymentsController {
     );
   }
 
+  @ApiExcludeEndpoint()
   @Get(':provider/success')
   @AllowAnonymous()
   @Throttle({ default: { limit: 20, ttl: 60000 } })
@@ -52,6 +56,7 @@ export class PaymentsController {
     return this.handleSuccess(provider, undefined, query, res);
   }
 
+  @ApiExcludeEndpoint()
   @Get(':provider/success/:platform')
   @AllowAnonymous()
   @Throttle({ default: { limit: 20, ttl: 60000 } })
@@ -78,6 +83,7 @@ export class PaymentsController {
     res.redirect(this.returnUrl(platform, status, txn));
   }
 
+  @ApiExcludeEndpoint()
   @Get(':provider/failure')
   @AllowAnonymous()
   @Throttle({ default: { limit: 20, ttl: 60000 } })
@@ -89,6 +95,7 @@ export class PaymentsController {
     return this.handleFailure(provider, undefined, query, res);
   }
 
+  @ApiExcludeEndpoint()
   @Get(':provider/failure/:platform')
   @AllowAnonymous()
   @Throttle({ default: { limit: 20, ttl: 60000 } })

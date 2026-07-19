@@ -4,6 +4,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeController } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { CoursesQueryDto } from '@modules/courses/dto/courses-query.dto';
@@ -18,6 +19,7 @@ import { RevenueQueryDto } from '@dto/revenue-query.dto';
 import { StudentsQueryDto } from '@modules/users/students/dto/students-query.dto';
 import { AdminService } from './admin.service';
 
+@ApiExcludeController()
 @Controller('dashboard')
 @MemberHasPermission({ permissions: { organization: ['read'] } })
 export class DashboardController {
@@ -48,7 +50,10 @@ export class DashboardController {
   }
 
   @Get('students')
-  getStudents(@Session() session: UserSession, @Query() query: StudentsQueryDto) {
+  getStudents(
+    @Session() session: UserSession,
+    @Query() query: StudentsQueryDto,
+  ) {
     if (this.authorizationService.isAdmin(session)) {
       return this.studentsService.findAllForAdmin(query);
     }

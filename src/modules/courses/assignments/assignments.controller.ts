@@ -13,6 +13,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { GradeAssignmentDto } from './dto/grade-assignment.dto';
@@ -21,6 +22,8 @@ import { UpdateAssignmentDto } from './dto/update-assignment.dto';
 import { AssignmentSubmissionsService } from './assignment-submissions.service';
 import { AssignmentsService } from './assignments.service';
 
+@ApiTags('Assignments')
+@ApiBearerAuth()
 @Controller('assignments')
 export class AssignmentsController {
   constructor(
@@ -49,6 +52,7 @@ export class AssignmentsController {
     return this.submissionsService.submit(id, session.user.id, dto);
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   update(
@@ -59,6 +63,7 @@ export class AssignmentsController {
     return this.assignmentsService.update(id, dto, session);
   }
 
+  @ApiExcludeEndpoint()
   @Delete(':id')
   @MemberHasPermission({ permissions: { courses: ['delete'] } })
   remove(
@@ -68,6 +73,7 @@ export class AssignmentsController {
     return this.assignmentsService.remove(id, session);
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id/submissions')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
   listSubmissions(
@@ -77,6 +83,7 @@ export class AssignmentsController {
     return this.submissionsService.listForAssignment(id, session);
   }
 
+  @ApiExcludeEndpoint()
   @Patch('submissions/:submissionId')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   gradeSubmission(

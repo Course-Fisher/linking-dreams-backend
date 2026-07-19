@@ -13,6 +13,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { RefundsService } from './refunds.service';
@@ -20,6 +21,8 @@ import { CreateRefundRequestDto } from './dto/create-refund-request.dto';
 import { RefundsQueryDto } from './dto/refunds-query.dto';
 import { ReviewRefundDto } from './dto/review-refund.dto';
 
+@ApiTags('Refunds')
+@ApiBearerAuth()
 @Controller('refunds')
 export class RefundsController {
   constructor(
@@ -32,6 +35,7 @@ export class RefundsController {
     return this.refundsService.createRequest(dto, session);
   }
 
+  @ApiExcludeEndpoint()
   @Get()
   @MemberHasPermission({ permissions: { refunds: ['read'] } })
   findAll(@Session() session: UserSession, @Query() query: RefundsQueryDto) {
@@ -41,6 +45,7 @@ export class RefundsController {
     return this.refundsService.findAllForInstructor(session, query);
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id')
   @MemberHasPermission({ permissions: { refunds: ['read'] } })
   findOne(
@@ -53,6 +58,7 @@ export class RefundsController {
     return this.refundsService.findOneForInstructor(id, session);
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id/review')
   @MemberHasPermission({ permissions: { refunds: ['update'] } })
   review(
