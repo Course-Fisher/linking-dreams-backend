@@ -87,8 +87,7 @@ export class CategoriesService {
       sortBy === 'createdAt'
         ? schema.categories.createdAt
         : schema.categories.title;
-    const orderBy: SQL =
-      sortOrder === 'desc' ? desc(column) : asc(column);
+    const orderBy: SQL = sortOrder === 'desc' ? desc(column) : asc(column);
 
     const publishedCounts = this.database
       .select({

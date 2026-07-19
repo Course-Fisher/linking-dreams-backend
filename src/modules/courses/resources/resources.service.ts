@@ -40,6 +40,21 @@ const RESOURCE_PUBLIC_COLUMNS = {
   isFree: true,
 } as const;
 
+const RESOURCE_PUBLIC_SELECT = {
+  id: schema.courseResources.id,
+  courseId: schema.courseResources.courseId,
+  sectionId: schema.courseResources.sectionId,
+  lessonId: schema.courseResources.lessonId,
+  scope: schema.courseResources.scope,
+  type: schema.courseResources.type,
+  title: schema.courseResources.title,
+  url: schema.courseResources.url,
+  description: schema.courseResources.description,
+  metadata: schema.courseResources.metadata,
+  order: schema.courseResources.order,
+  isFree: schema.courseResources.isFree,
+};
+
 @Injectable()
 export class ResourcesService {
   constructor(
@@ -132,7 +147,10 @@ export class ResourcesService {
       if (list) list.push(rec.studentId);
       else byResource.set(rec.resourceId, [rec.studentId]);
     }
-    return rows.map((r) => ({ ...r, recipientIds: byResource.get(r.id) ?? [] }));
+    return rows.map((r) => ({
+      ...r,
+      recipientIds: byResource.get(r.id) ?? [],
+    }));
   }
 
   private async isResourceRecipient(
@@ -189,20 +207,22 @@ export class ResourcesService {
 
   async findByLessonsForStudent(lessonIds: number[], studentId: string) {
     if (lessonIds.length === 0) return [];
-    const rows = await this.database.query.courseResources.findMany({
-      where: and(
-        inArray(schema.courseResources.lessonId, lessonIds),
-        or(
-          eq(schema.courseResources.scope, 'lesson'),
-          and(
-            eq(schema.courseResources.scope, 'student'),
-            this.recipientExists(studentId),
+    const rows = await this.database
+      .select(RESOURCE_PUBLIC_SELECT)
+      .from(schema.courseResources)
+      .where(
+        and(
+          inArray(schema.courseResources.lessonId, lessonIds),
+          or(
+            eq(schema.courseResources.scope, 'lesson'),
+            and(
+              eq(schema.courseResources.scope, 'student'),
+              this.recipientExists(studentId),
+            ),
           ),
         ),
-      ),
-      columns: RESOURCE_PUBLIC_COLUMNS,
-      orderBy: asc(schema.courseResources.order),
-    });
+      )
+      .orderBy(asc(schema.courseResources.order));
     return this.withDocumentsMany(rows);
   }
 
@@ -252,13 +272,13 @@ export class ResourcesService {
       ...this.scopeConditions(params, session.user.id),
     ];
 
-    const rows = await this.database.query.courseResources.findMany({
-      where: and(...conditions),
-      columns: RESOURCE_PUBLIC_COLUMNS,
-      orderBy: asc(schema.courseResources.order),
-      limit: limit + 1,
-      offset,
-    });
+    const rows = await this.database
+      .select(RESOURCE_PUBLIC_SELECT)
+      .from(schema.courseResources)
+      .where(and(...conditions))
+      .orderBy(asc(schema.courseResources.order))
+      .limit(limit + 1)
+      .offset(offset);
 
     return paginate(await this.withDocumentsMany(rows), limit, page);
   }
@@ -285,12 +305,13 @@ export class ResourcesService {
       ...this.scopeConditions(params),
     ];
 
-    const rows = await this.database.query.courseResources.findMany({
-      where: and(...conditions),
-      orderBy: asc(schema.courseResources.order),
-      limit: limit + 1,
-      offset,
-    });
+    const rows = await this.database
+      .select()
+      .from(schema.courseResources)
+      .where(and(...conditions))
+      .orderBy(asc(schema.courseResources.order))
+      .limit(limit + 1)
+      .offset(offset);
 
     return paginate(
       await this.withRecipientsMany(await this.withDocumentsMany(rows)),
@@ -309,16 +330,19 @@ export class ResourcesService {
     const { page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
 
-    const rows = await this.database.query.courseResources.findMany({
-      where: and(
-        eq(schema.courseResources.courseId, courseId),
-        eq(schema.courseResources.scope, 'student'),
-        this.recipientExists(studentId),
-      ),
-      orderBy: asc(schema.courseResources.order),
-      limit: limit + 1,
-      offset,
-    });
+    const rows = await this.database
+      .select()
+      .from(schema.courseResources)
+      .where(
+        and(
+          eq(schema.courseResources.courseId, courseId),
+          eq(schema.courseResources.scope, 'student'),
+          this.recipientExists(studentId),
+        ),
+      )
+      .orderBy(asc(schema.courseResources.order))
+      .limit(limit + 1)
+      .offset(offset);
 
     return paginate(
       await this.withRecipientsMany(await this.withDocumentsMany(rows)),
@@ -460,14 +484,12 @@ export class ResourcesService {
       .returning();
 
     if (scope === 'student') {
-      await this.database
-        .insert(schema.resourceRecipients)
-        .values(
-          targetStudentIds.map((studentId) => ({
-            resourceId: resource.id,
-            studentId,
-          })),
-        );
+      await this.database.insert(schema.resourceRecipients).values(
+        targetStudentIds.map((studentId) => ({
+          resourceId: resource.id,
+          studentId,
+        })),
+      );
     }
 
     if (dto.files?.length) {
@@ -476,7 +498,10 @@ export class ResourcesService {
       });
     }
 
-    return { ...(await this.withDocuments(resource)), recipientIds: targetStudentIds };
+    return {
+      ...(await this.withDocuments(resource)),
+      recipientIds: targetStudentIds,
+    };
   }
 
   async findOne(resourceId: number, session: UserSession) {
@@ -530,7 +555,10 @@ export class ResourcesService {
       session,
     );
     const [withRecipients] = await this.withRecipientsMany([resource]);
-    return { ...(await this.withDocuments(resource)), recipientIds: withRecipients.recipientIds };
+    return {
+      ...(await this.withDocuments(resource)),
+      recipientIds: withRecipients.recipientIds,
+    };
   }
 
   async findOneForAdmin(resourceId: number) {
@@ -543,7 +571,10 @@ export class ResourcesService {
     }
 
     const [withRecipients] = await this.withRecipientsMany([resource]);
-    return { ...(await this.withDocuments(resource)), recipientIds: withRecipients.recipientIds };
+    return {
+      ...(await this.withDocuments(resource)),
+      recipientIds: withRecipients.recipientIds,
+    };
   }
 
   async update(
@@ -569,9 +600,7 @@ export class ResourcesService {
 
     const targetingChanged =
       dto.studentIds !== undefined || dto.studentId !== undefined;
-    const targetStudentIds = targetingChanged
-      ? this.targetStudentIds(dto)
-      : [];
+    const targetStudentIds = targetingChanged ? this.targetStudentIds(dto) : [];
     const newScope = targetingChanged
       ? targetStudentIds.length
         ? ('student' as const)

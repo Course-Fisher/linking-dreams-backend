@@ -141,6 +141,21 @@ export class StudentsController {
   }
 
   @ApiExcludeEndpoint()
+  @Get(':id/assignment-submissions')
+  @MemberHasPermission({ permissions: { students: ['read'] } })
+  getAssignmentSubmissions(
+    @Session() session: UserSession,
+    @Param('id') id: string,
+    @Query('courseId', ParseIntPipe) courseId: number,
+  ) {
+    return this.studentsService.getStudentAssignmentSubmissions(
+      id,
+      courseId,
+      session,
+    );
+  }
+
+  @ApiExcludeEndpoint()
   @Get(':id/performance-report')
   @MemberHasPermission({ permissions: { students: ['read'] } })
   getPerformanceReport(
