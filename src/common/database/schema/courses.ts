@@ -332,7 +332,6 @@ export const assignments = pgTable(
     maxScore: integer('max_score'),
     metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}),
     order: integer().notNull().default(0),
-    isFree: boolean('is_free').default(false).notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')
       .defaultNow()

@@ -278,7 +278,6 @@ export class SectionsService {
             maxScore: a.maxScore,
             metadata: a.metadata,
             order: a.order,
-            isFree: a.isFree,
             files: unlocked ? a.files : [],
           })),
           announcements: announcementsByLesson.get(lesson.id) ?? [],

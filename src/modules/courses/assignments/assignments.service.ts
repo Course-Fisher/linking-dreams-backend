@@ -262,7 +262,6 @@ export class AssignmentsService {
         dueAt: dto.dueAt ? new Date(dto.dueAt) : null,
         maxScore: dto.maxScore ?? null,
         metadata: dto.metadata ?? {},
-        isFree: dto.isFree ?? false,
         order: maxOrder + 1,
       })
       .returning();
@@ -370,7 +369,6 @@ export class AssignmentsService {
         }),
         ...(dto.maxScore !== undefined && { maxScore: dto.maxScore }),
         ...(dto.metadata !== undefined && { metadata: dto.metadata }),
-        ...(dto.isFree !== undefined && { isFree: dto.isFree }),
       })
       .where(eq(schema.assignments.id, assignmentId))
       .returning();
