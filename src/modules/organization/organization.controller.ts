@@ -16,6 +16,7 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { Request } from 'express';
+import { ApiExcludeController } from '@nestjs/swagger';
 import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { AddMemberDto } from './dto/add-member.dto';
 import { InviteMemberDto } from './dto/invite-member.dto';
@@ -24,6 +25,7 @@ import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { OrganizationService } from './organization.service';
 
+@ApiExcludeController()
 @Controller('organization')
 export class OrganizationController {
   constructor(private readonly organizationService: OrganizationService) {}

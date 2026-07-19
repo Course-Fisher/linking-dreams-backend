@@ -12,11 +12,14 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { UpdateResourceDto } from './dto/update-resource.dto';
 import { ResourcesService } from './resources.service';
 
+@ApiTags('Resources')
+@ApiBearerAuth()
 @Controller('resources')
 export class ResourcesController {
   constructor(
@@ -35,6 +38,7 @@ export class ResourcesController {
     return this.resourcesService.findOne(id, session);
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   update(
@@ -45,6 +49,7 @@ export class ResourcesController {
     return this.resourcesService.update(id, dto, session);
   }
 
+  @ApiExcludeEndpoint()
   @Delete(':id')
   @MemberHasPermission({ permissions: { courses: ['delete'] } })
   remove(

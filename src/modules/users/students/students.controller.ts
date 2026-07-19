@@ -14,6 +14,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
@@ -27,6 +28,8 @@ import { UpdateStudentProfileDto } from './dto/update-student-profile.dto';
 import { PerformanceRecordsService } from './performance-records.service';
 import { StudentsService } from './students.service';
 
+@ApiTags('Students')
+@ApiBearerAuth()
 @Controller('students')
 export class StudentsController {
   constructor(
@@ -63,6 +66,7 @@ export class StudentsController {
     return this.studentsService.setMyPreferences(dto, session);
   }
 
+  @ApiExcludeEndpoint()
   @Get()
   @MemberHasPermission({ permissions: { students: ['read'] } })
   findAll(@Session() session: UserSession, @Query() query: StudentsQueryDto) {
@@ -72,12 +76,14 @@ export class StudentsController {
     return this.studentsService.findAllForInstructor(session, query);
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id')
   @MemberHasPermission({ permissions: { students: ['read'] } })
   getStudentDetail(@Session() session: UserSession, @Param('id') id: string) {
     return this.studentsService.getStudentDetail(id, session);
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id/activity')
   @MemberHasPermission({ permissions: { students: ['read'] } })
   getStudentActivity(
@@ -88,6 +94,7 @@ export class StudentsController {
     return this.studentsService.getStudentActivity(id, session, query);
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id/attendance-summary')
   @MemberHasPermission({ permissions: { students: ['read'] } })
   getAttendanceSummary(
@@ -102,6 +109,7 @@ export class StudentsController {
     );
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id/resources')
   @MemberHasPermission({ permissions: { students: ['read'] } })
   listStudentResources(
@@ -116,6 +124,7 @@ export class StudentsController {
     });
   }
 
+  @ApiExcludeEndpoint()
   @Post(':id/resources')
   @MemberHasPermission({ permissions: { courses: ['create'] } })
   createStudentResource(
@@ -131,6 +140,7 @@ export class StudentsController {
     );
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id/performance-report')
   @MemberHasPermission({ permissions: { students: ['read'] } })
   getPerformanceReport(
@@ -145,6 +155,7 @@ export class StudentsController {
     );
   }
 
+  @ApiExcludeEndpoint()
   @Post(':id/performance-records')
   @MemberHasPermission({ permissions: { students: ['read'] } })
   recordPerformance(

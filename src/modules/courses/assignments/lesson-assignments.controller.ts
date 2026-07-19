@@ -13,12 +13,14 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeController } from '@nestjs/swagger';
 
 import { ReorderDto } from '@dto/reorder.dto';
 import { AssignmentsQueryDto } from './dto/assignments-query.dto';
 import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { AssignmentsService } from './assignments.service';
 
+@ApiExcludeController()
 @Controller('lessons/:lessonId/assignments')
 export class LessonAssignmentsController {
   constructor(private readonly assignmentsService: AssignmentsService) {}

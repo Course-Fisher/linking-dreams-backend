@@ -11,6 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
@@ -20,6 +21,8 @@ import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
 import { ReviewsQueryDto } from './dto/reviews-query.dto';
 
+@ApiTags('Reviews')
+@ApiBearerAuth()
 @Controller('courses/:courseId/reviews')
 export class ReviewsController {
   constructor(

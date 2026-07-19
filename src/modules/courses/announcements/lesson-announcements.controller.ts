@@ -12,11 +12,13 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeController } from '@nestjs/swagger';
 
 import { AnnouncementsQueryDto } from './dto/announcements-query.dto';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { AnnouncementsService } from './announcements.service';
 
+@ApiExcludeController()
 @Controller('lessons/:lessonId/announcements')
 export class LessonAnnouncementsController {
   constructor(private readonly announcementsService: AnnouncementsService) {}

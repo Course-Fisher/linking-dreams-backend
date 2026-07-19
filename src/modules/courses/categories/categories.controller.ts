@@ -13,6 +13,7 @@ import {
   MemberHasPermission,
   OptionalAuth,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { CoursesQueryDto } from '../dto/courses-query.dto';
 import { CategoriesService } from './categories.service';
@@ -20,11 +21,13 @@ import { CategoriesQueryDto } from './dto/categories-query.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
+@ApiTags('Categories')
 @OptionalAuth()
 @Controller('categories')
 export class CategoriesController {
   constructor(private readonly categoriesService: CategoriesService) {}
 
+  @ApiExcludeEndpoint()
   @Post()
   @MemberHasPermission({ permissions: { categories: ['create'] } })
   async create(@Body() createCategoryDto: CreateCategoryDto) {
@@ -36,6 +39,7 @@ export class CategoriesController {
     return this.categoriesService.findAll();
   }
 
+  @ApiExcludeEndpoint()
   @Get('manage')
   @MemberHasPermission({ permissions: { categories: ['read'] } })
   async findAllForAdmin(@Query() query: CategoriesQueryDto) {
@@ -63,6 +67,7 @@ export class CategoriesController {
     return this.categoriesService.findOne(id);
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { categories: ['update'] } })
   async update(
@@ -72,6 +77,7 @@ export class CategoriesController {
     return this.categoriesService.update(id, updateCategoryDto);
   }
 
+  @ApiExcludeEndpoint()
   @Delete(':id')
   @MemberHasPermission({ permissions: { categories: ['delete'] } })
   async remove(@Param('id', ParseIntPipe) id: number) {

@@ -14,6 +14,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeController } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
@@ -22,6 +23,7 @@ import { CreateCouponDto } from './dto/create-coupon.dto';
 import { UpdateCouponDto } from './dto/update-coupon.dto';
 import { CouponsQueryDto } from './dto/coupons-query.dto';
 
+@ApiExcludeController()
 @Controller('coupons')
 export class CouponsController {
   constructor(
