@@ -29,6 +29,7 @@ import { UpdateStudentProfileDto } from './dto/update-student-profile.dto';
 import { SetStudentPreferencesDto } from './dto/set-student-preferences.dto';
 import { AttendanceService } from '@modules/learning/attendance/attendance.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
+import { AssignmentSubmissionsService } from '@modules/courses/assignments/assignment-submissions.service';
 
 const MY_PROFILE_FIELDS = {
   id: schema.user.id,
@@ -71,6 +72,7 @@ export class StudentsService {
     private readonly instructorContext: InstructorContextService,
     private readonly attendanceService: AttendanceService,
     private readonly studentCourseAccess: StudentCourseAccessService,
+    private readonly assignmentSubmissions: AssignmentSubmissionsService,
   ) {}
 
   async getMyProfile(session: UserSession) {
@@ -526,6 +528,17 @@ export class StudentsService {
             : 0,
       },
     };
+  }
+
+  async getStudentAssignmentSubmissions(
+    studentId: string,
+    courseId: number,
+    session: UserSession,
+  ) {
+    const teacherId = await this.resolveTeacherScope(session);
+    await this.ensureStudentInScope(studentId, teacherId);
+
+    return this.assignmentSubmissions.listForUser(studentId, courseId);
   }
 
   async getStudentActivity(

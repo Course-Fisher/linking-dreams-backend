@@ -531,24 +531,21 @@ export const announcementRecipientsRelations = relations(
   }),
 );
 
-export const assignmentsRelations = relations(
-  assignments,
-  ({ one, many }) => ({
-    lesson: one(lessons, {
-      fields: [assignments.lessonId],
-      references: [lessons.id],
-    }),
-    course: one(courses, {
-      fields: [assignments.courseId],
-      references: [courses.id],
-    }),
-    section: one(sections, {
-      fields: [assignments.sectionId],
-      references: [sections.id],
-    }),
-    recipients: many(assignmentRecipients),
+export const assignmentsRelations = relations(assignments, ({ one, many }) => ({
+  lesson: one(lessons, {
+    fields: [assignments.lessonId],
+    references: [lessons.id],
   }),
-);
+  course: one(courses, {
+    fields: [assignments.courseId],
+    references: [courses.id],
+  }),
+  section: one(sections, {
+    fields: [assignments.sectionId],
+    references: [sections.id],
+  }),
+  recipients: many(assignmentRecipients),
+}));
 
 export const assignmentRecipientsRelations = relations(
   assignmentRecipients,

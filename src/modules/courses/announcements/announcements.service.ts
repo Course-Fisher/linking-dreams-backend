@@ -201,34 +201,36 @@ export class AnnouncementsService {
 
   async findByLessonsForStudent(lessonIds: number[], studentId: string) {
     if (lessonIds.length === 0) return [];
-    const rows = await this.database.query.announcements.findMany({
-      where: and(
-        inArray(schema.announcements.lessonId, lessonIds),
-        eq(schema.announcements.isPublished, true),
-        sql`(${schema.announcements.expiresAt} IS NULL OR ${schema.announcements.expiresAt} > NOW())`,
-        or(
-          eq(schema.announcements.scope, 'lesson'),
-          and(
-            eq(schema.announcements.scope, 'student'),
-            this.recipientExists(studentId),
+    const rows = await this.database
+      .select({
+        id: schema.announcements.id,
+        courseId: schema.announcements.courseId,
+        sectionId: schema.announcements.sectionId,
+        lessonId: schema.announcements.lessonId,
+        scope: schema.announcements.scope,
+        title: schema.announcements.title,
+        content: schema.announcements.content,
+        url: schema.announcements.url,
+        publishedAt: schema.announcements.publishedAt,
+        expiresAt: schema.announcements.expiresAt,
+        createdAt: schema.announcements.createdAt,
+      })
+      .from(schema.announcements)
+      .where(
+        and(
+          inArray(schema.announcements.lessonId, lessonIds),
+          eq(schema.announcements.isPublished, true),
+          sql`(${schema.announcements.expiresAt} IS NULL OR ${schema.announcements.expiresAt} > NOW())`,
+          or(
+            eq(schema.announcements.scope, 'lesson'),
+            and(
+              eq(schema.announcements.scope, 'student'),
+              this.recipientExists(studentId),
+            ),
           ),
         ),
-      ),
-      columns: {
-        id: true,
-        courseId: true,
-        sectionId: true,
-        lessonId: true,
-        scope: true,
-        title: true,
-        content: true,
-        url: true,
-        publishedAt: true,
-        expiresAt: true,
-        createdAt: true,
-      },
-      orderBy: asc(schema.announcements.createdAt),
-    });
+      )
+      .orderBy(asc(schema.announcements.createdAt));
     return rows;
   }
 
@@ -239,8 +241,7 @@ export class AnnouncementsService {
   ) {
     await this.courseOwnershipService.assertCourseOwnership(courseId, session);
 
-    const { isPublished, studentIds, lessonId, studentId, ...rest } =
-      createDto;
+    const { isPublished, studentIds, lessonId, studentId, ...rest } = createDto;
     if (!lessonId) {
       throw new BadRequestException('lessonId is required');
     }
@@ -280,14 +281,12 @@ export class AnnouncementsService {
 
     if (newAnnouncement) {
       if (scope === 'student') {
-        await this.database
-          .insert(schema.announcementRecipients)
-          .values(
-            targetStudentIds.map((studentId) => ({
-              announcementId: newAnnouncement.id,
-              studentId,
-            })),
-          );
+        await this.database.insert(schema.announcementRecipients).values(
+          targetStudentIds.map((studentId) => ({
+            announcementId: newAnnouncement.id,
+            studentId,
+          })),
+        );
       }
 
       const [course, notifyStudentIds] = await Promise.all([
@@ -387,8 +386,14 @@ export class AnnouncementsService {
       session,
     );
 
-    const { isPublished, expiresAt, lessonId, studentIds, studentId, ...fields } =
-      updateDto;
+    const {
+      isPublished,
+      expiresAt,
+      lessonId,
+      studentIds,
+      studentId,
+      ...fields
+    } = updateDto;
     if (lessonId !== undefined) {
       await this.assertLessonInCourse(lessonId, current.courseId);
     }
@@ -425,7 +430,11 @@ export class AnnouncementsService {
       .returning();
 
     if (targetingChanged) {
-      await this.setRecipients(current.courseId, announcementId, targetStudentIds);
+      await this.setRecipients(
+        current.courseId,
+        announcementId,
+        targetStudentIds,
+      );
     }
 
     const [withRecipients] = await this.withRecipientsMany([updated]);
