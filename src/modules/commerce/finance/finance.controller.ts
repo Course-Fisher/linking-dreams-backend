@@ -11,12 +11,14 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeController } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { FinanceService } from './finance.service';
 
+@ApiExcludeController()
 @Controller('finance')
 export class FinanceController {
   constructor(

@@ -19,16 +19,13 @@ import { InstructorContextService } from '@shared/instructor-context.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { PaymentsService } from '../payments/payments.service';
 import { CouponsService } from '../coupons/coupons.service';
+import { ProgressService } from '@modules/learning/progress/progress.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 
 type EnrollmentSortColumn =
-  | 'enrolledAt'
-  | 'completedAt'
-  | 'pricePaid'
-  | 'status'
-  | 'crn';
+  'enrolledAt' | 'completedAt' | 'pricePaid' | 'status' | 'crn';
 
 interface EnrollmentsQueryParams {
   studentId?: string;
@@ -68,6 +65,7 @@ export class EnrollmentsService {
     private readonly couponsService: CouponsService,
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
+    private readonly progressService: ProgressService,
   ) {}
 
   private nextCrn(courseId: number) {
@@ -230,6 +228,9 @@ export class EnrollmentsService {
 
     if (pending) {
       if (await this.pendingMatchesRequest(pending, dto)) {
+        if (dto.provider === 'manual') {
+          return { transaction: pending, status: 'pending', isFree: false };
+        }
         const payment = await this.paymentsService.initiate(
           pending.id,
           dto.provider ?? 'esewa',
@@ -306,6 +307,10 @@ export class EnrollmentsService {
       teacherId: course.teacherId,
       courseTitle: course.title,
     });
+
+    if (dto.provider === 'manual') {
+      return { transaction, status: 'pending', isFree: false };
+    }
 
     const payment = await this.paymentsService.initiate(
       transaction.id,
@@ -519,7 +524,27 @@ export class EnrollmentsService {
       offset,
     });
 
-    return paginate(enrollments, limit, page);
+    const result = paginate(enrollments, limit, page);
+
+    const courseIds = [
+      ...new Set(
+        result.data
+          .filter((e) => e.status !== 'cancelled' && e.status !== 'refunded')
+          .map((e) => e.courseId),
+      ),
+    ];
+    const progressByCourse = await this.progressService.getProgressSummaryForCourses(
+      courseIds,
+      session.user.id,
+    );
+
+    return {
+      ...result,
+      data: result.data.map((enrollment) => ({
+        ...enrollment,
+        progress: progressByCourse.get(enrollment.courseId) ?? null,
+      })),
+    };
   }
 
   async findAllForInstructor(
@@ -533,7 +558,14 @@ export class EnrollmentsService {
       limit?: number;
     },
   ) {
-    const { status, courseId, sortBy, sortOrder, page = 1, limit = 10 } = params;
+    const {
+      status,
+      courseId,
+      sortBy,
+      sortOrder,
+      page = 1,
+      limit = 10,
+    } = params;
 
     const offset = (page - 1) * limit;
 

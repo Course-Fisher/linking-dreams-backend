@@ -12,11 +12,14 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { AnnouncementsService } from './announcements.service';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 
+@ApiTags('Announcements')
+@ApiBearerAuth()
 @Controller('announcements')
 export class AnnouncementsController {
   constructor(
@@ -35,6 +38,7 @@ export class AnnouncementsController {
     return this.announcementsService.findOne(id, session);
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { announcements: ['update'] } })
   update(
@@ -45,6 +49,7 @@ export class AnnouncementsController {
     return this.announcementsService.update(id, dto, session);
   }
 
+  @ApiExcludeEndpoint()
   @Delete(':id')
   @MemberHasPermission({ permissions: { announcements: ['delete'] } })
   remove(

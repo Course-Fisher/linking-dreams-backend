@@ -15,6 +15,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeController } from '@nestjs/swagger';
 
 import { RequireSectionOwnership } from '@decorators/course-ownership.decorator';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
@@ -25,6 +26,7 @@ import { CreateLessonDto } from './dto/create-lesson.dto';
 import { UpdateLessonDto } from './dto/update-lesson.dto';
 import { LessonsService } from './lessons.service';
 
+@ApiExcludeController()
 @Controller('sections/:sectionId/lessons')
 @UseGuards(CourseOwnershipGuard)
 export class LessonsController {

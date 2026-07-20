@@ -59,14 +59,12 @@ export class AssignmentSubmissionsService {
       throw new ForbiddenException('You must be enrolled in this course');
     }
 
-    let submission = await this.database.query.assignmentSubmissions.findFirst(
-      {
-        where: and(
-          eq(schema.assignmentSubmissions.assignmentId, assignmentId),
-          eq(schema.assignmentSubmissions.studentId, studentId),
-        ),
-      },
-    );
+    let submission = await this.database.query.assignmentSubmissions.findFirst({
+      where: and(
+        eq(schema.assignmentSubmissions.assignmentId, assignmentId),
+        eq(schema.assignmentSubmissions.studentId, studentId),
+      ),
+    });
 
     if (!submission) {
       [submission] = await this.database
@@ -115,9 +113,7 @@ export class AssignmentSubmissionsService {
       });
     if (!submission) throw new NotFoundException('Submission not found');
 
-    const assignment = await this.getAssignmentOrThrow(
-      submission.assignmentId,
-    );
+    const assignment = await this.getAssignmentOrThrow(submission.assignmentId);
     await this.courseOwnershipService.assertCourseOwnership(
       assignment.courseId,
       session,
@@ -175,7 +171,7 @@ export class AssignmentSubmissionsService {
     );
   }
 
-  async listForUser(studentId: string, courseId: number) {
+  async listForUser(studentId: string, courseId?: number) {
     const rows = await this.database
       .select({
         submission: schema.assignmentSubmissions,
@@ -189,7 +185,7 @@ export class AssignmentSubmissionsService {
       .where(
         and(
           eq(schema.assignmentSubmissions.studentId, studentId),
-          eq(schema.assignments.courseId, courseId),
+          courseId ? eq(schema.assignments.courseId, courseId) : undefined,
         ),
       );
 

@@ -17,6 +17,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { RequireCourseOwnership } from '@decorators/course-ownership.decorator';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
@@ -37,6 +38,7 @@ import { CoursesQueryDto } from './dto/courses-query.dto';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 
+@ApiTags('Courses')
 @OptionalAuth()
 @Controller('courses')
 @UseGuards(CourseOwnershipGuard)
@@ -94,6 +96,7 @@ export class CoursesController {
     return this.coursesService.findRecommended(session);
   }
 
+  @ApiExcludeEndpoint()
   @Post()
   @MemberHasPermission({ permissions: { courses: ['create'] } })
   create(
@@ -117,7 +120,15 @@ export class CoursesController {
     ) {
       return this.coursesService.findOneForInstructor(id, session);
     }
-    return this.coursesService.findOne(id);
+    return this.coursesService.findOne(id, session?.user.id);
+  }
+
+  @Get(':id/preview')
+  async findOnePublic(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession | null,
+  ) {
+    return this.coursesService.findOne(id, session?.user.id);
   }
 
   @Get(':id/related')
@@ -125,6 +136,7 @@ export class CoursesController {
     return this.coursesService.findRelated(id);
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   update(
@@ -135,6 +147,7 @@ export class CoursesController {
     return this.coursesService.update(id, updateCourseDto, session);
   }
 
+  @ApiExcludeEndpoint()
   @Delete(':id')
   @MemberHasPermission({ permissions: { courses: ['delete'] } })
   remove(
@@ -144,6 +157,7 @@ export class CoursesController {
     return this.coursesService.remove(id, session);
   }
 
+  @ApiExcludeEndpoint()
   @Post(':id/submit-for-review')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   @RequireCourseOwnership('id')
@@ -151,6 +165,7 @@ export class CoursesController {
     return this.courseReviewService.submitForReview(id);
   }
 
+  @ApiExcludeEndpoint()
   @Post(':id/publish')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   publish(
@@ -161,6 +176,7 @@ export class CoursesController {
     return this.courseReviewService.publish(id);
   }
 
+  @ApiExcludeEndpoint()
   @Post(':id/request-changes')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   requestChanges(
@@ -176,6 +192,7 @@ export class CoursesController {
     );
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id/review-events')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
   @RequireCourseOwnership('id')
@@ -183,6 +200,7 @@ export class CoursesController {
     return this.courseReviewService.getThread(id);
   }
 
+  @ApiExcludeEndpoint()
   @Post(':id/review-events/feedback')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   @RequireCourseOwnership('id')
@@ -199,6 +217,7 @@ export class CoursesController {
     );
   }
 
+  @ApiExcludeEndpoint()
   @Post(':id/review-events/split-offers')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   @RequireCourseOwnership('id')
@@ -216,6 +235,7 @@ export class CoursesController {
     );
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id/review-events/split-offers/:offerId')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   respondSplitOffer(
@@ -230,6 +250,7 @@ export class CoursesController {
     );
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id/enrollments')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
   findEnrollments(
@@ -250,6 +271,7 @@ export class CoursesController {
     });
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id/wishlists')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
   findWishlists(
@@ -264,6 +286,7 @@ export class CoursesController {
     return this.wishlistsService.findByCourseForInstructor(id, session, params);
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id/students')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
   findStudents(
@@ -283,6 +306,7 @@ export class CoursesController {
     return this.studentsService.findByCourseForInstructor(id, session, params);
   }
 
+  @ApiExcludeEndpoint()
   @Get(':id/attendance-summary')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
   getAttendanceSummary(

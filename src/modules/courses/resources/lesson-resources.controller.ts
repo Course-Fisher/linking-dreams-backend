@@ -13,12 +13,14 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeController } from '@nestjs/swagger';
 
 import { ReorderDto } from '@dto/reorder.dto';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { ResourcesQueryDto } from './dto/resources-query.dto';
 import { ResourcesService } from './resources.service';
 
+@ApiExcludeController()
 @Controller('lessons/:lessonId/resources')
 export class LessonResourcesController {
   constructor(private readonly resourcesService: ResourcesService) {}

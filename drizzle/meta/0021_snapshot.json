@@ -1,5 +1,5 @@
 {
-  "id": "559711f6-4e59-45b1-b3e7-6b77c3a80029",
+  "id": "afccf284-689f-4826-9ccd-cdc1eaed25b4",
   "prevId": "069161cd-9c0d-40e7-b10a-e7d57cf6ed5a",
   "version": "7",
   "dialect": "postgresql",
@@ -2752,6 +2752,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "payment_proof_url": {
+          "name": "payment_proof_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_proof_public_id": {
+          "name": "payment_proof_public_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contact_phone": {
+          "name": "contact_phone",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -3593,104 +3611,6 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.faqs": {
-      "name": "faqs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "faqs_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "question": {
-          "name": "question",
-          "type": "varchar(500)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "answer": {
-          "name": "answer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category": {
-          "name": "category",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "order": {
-          "name": "order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "is_published": {
-          "name": "is_published",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idx_faqs_published_order": {
-          "name": "idx_faqs_published_order",
-          "columns": [
-            {
-              "expression": "is_published",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "order",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -6361,24 +6281,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "contact_address": {
-          "name": "contact_address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "contact_hours": {
-          "name": "contact_hours",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "map_url": {
-          "name": "map_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "logo_url": {
           "name": "logo_url",
           "type": "text",
@@ -6387,6 +6289,12 @@
         },
         "favicon_url": {
           "name": "favicon_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_qr_image_url": {
+          "name": "payment_qr_image_url",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -6431,30 +6339,6 @@
         "privacy_url": {
           "name": "privacy_url",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "terms_content": {
-          "name": "terms_content",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "privacy_content": {
-          "name": "privacy_content",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "terms_content_updated_at": {
-          "name": "terms_content_updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "privacy_content_updated_at": {
-          "name": "privacy_content_updated_at",
-          "type": "timestamp",
           "primaryKey": false,
           "notNull": false
         },

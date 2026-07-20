@@ -15,6 +15,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { ReorderDto } from '@dto/reorder.dto';
 import { AuthorizationService } from '@shared/authorization.service';
@@ -23,6 +24,7 @@ import { CreateFaqDto } from './dto/create-faq.dto';
 import { FaqsQueryDto } from './dto/faqs-query.dto';
 import { UpdateFaqDto } from './dto/update-faq.dto';
 
+@ApiTags('FAQs')
 @OptionalAuth()
 @Controller('faqs')
 export class FaqsController {
@@ -31,6 +33,7 @@ export class FaqsController {
     private readonly authorizationService: AuthorizationService,
   ) {}
 
+  @ApiExcludeEndpoint()
   @Post()
   @MemberHasPermission({ permissions: { faqs: ['create'] } })
   create(@Body() createFaqDto: CreateFaqDto) {
@@ -55,6 +58,7 @@ export class FaqsController {
     );
   }
 
+  @ApiExcludeEndpoint()
   @Patch('reorder')
   @MemberHasPermission({ permissions: { faqs: ['update'] } })
   reorder(@Body() reorderDto: ReorderDto) {
@@ -72,6 +76,7 @@ export class FaqsController {
     return this.faqsService.findOne(id);
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { faqs: ['update'] } })
   update(

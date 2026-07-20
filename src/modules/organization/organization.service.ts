@@ -13,9 +13,23 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
-import { PLATFORM_ORG_NAME, PLATFORM_ORG_SLUG } from '@config/auth';
+import {
+  instructorOwnerRole,
+  memberRole,
+  ownerRole,
+  PLATFORM_ORG_NAME,
+  PLATFORM_ORG_SLUG,
+} from '@config/auth';
 
 const INSTRUCTOR_FULL_ACCESS_ROLE = 'instructor-owner';
+
+const STATIC_ROLES_BY_KIND: Record<
+  string,
+  Record<string, { statements: Record<string, readonly string[]> }>
+> = {
+  platform: { owner: ownerRole, member: memberRole },
+  instructor: { 'instructor-owner': instructorOwnerRole, member: memberRole },
+};
 
 const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
   platform: [
@@ -366,10 +380,23 @@ export class OrganizationService implements OnApplicationBootstrap {
     session: { activeOrganizationId?: string },
   ) {
     const organization = await this.getActiveOrganization(session);
-    return this.authService.api.listOrgRoles({
+    const dynamicRoles = (await this.authService.api.listOrgRoles({
       headers,
       query: { organizationId: organization.id },
-    });
+    })) as Array<{ role: string; [key: string]: unknown }>;
+
+    const staticRoles = Object.entries(
+      STATIC_ROLES_BY_KIND[organization.kind] ?? {},
+    ).map(([role, definition]) => ({
+      id: `built-in:${role}`,
+      organizationId: organization.id,
+      role,
+      permission: definition.statements,
+      createdAt: organization.createdAt,
+      updatedAt: null,
+    }));
+
+    return [...staticRoles, ...dynamicRoles];
   }
 
   async createRole(

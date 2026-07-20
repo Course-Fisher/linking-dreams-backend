@@ -33,6 +33,8 @@ export const appSettings = pgTable('app_settings', {
   logoUrl: text('logo_url'),
   faviconUrl: text('favicon_url'),
 
+  paymentQrImageUrl: text('payment_qr_image_url'),
+
   socialLinks: jsonb('social_links').$type<SocialLinks>(),
 
   maintenanceMode: boolean('maintenance_mode').default(false).notNull(),

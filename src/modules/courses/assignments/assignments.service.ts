@@ -36,9 +36,7 @@ export class AssignmentsService {
     return { ...assignment, files: doc?.files ?? [] };
   }
 
-  private async withDocumentsMany<T extends { id: number }>(
-    assignments: T[],
-  ) {
+  private async withDocumentsMany<T extends { id: number }>(assignments: T[]) {
     if (assignments.length === 0) return [];
     const docs = await this.documentsService.findByOwners(
       'assignment',
@@ -167,16 +165,19 @@ export class AssignmentsService {
 
   async findByLessonsForStudent(lessonIds: number[], studentId: string) {
     if (lessonIds.length === 0) return [];
-    const rows = await this.database.query.assignments.findMany({
-      where: and(
-        inArray(schema.assignments.lessonId, lessonIds),
-        or(
-          sql`NOT EXISTS (SELECT 1 FROM ${schema.assignmentRecipients} WHERE ${schema.assignmentRecipients.assignmentId} = ${schema.assignments.id})`,
-          this.recipientExists(studentId),
+    const rows = await this.database
+      .select()
+      .from(schema.assignments)
+      .where(
+        and(
+          inArray(schema.assignments.lessonId, lessonIds),
+          or(
+            sql`NOT EXISTS (SELECT 1 FROM ${schema.assignmentRecipients} WHERE ${schema.assignmentRecipients.assignmentId} = ${schema.assignments.id})`,
+            this.recipientExists(studentId),
+          ),
         ),
-      ),
-      orderBy: asc(schema.assignments.order),
-    });
+      )
+      .orderBy(asc(schema.assignments.order));
     return this.withDocumentsMany(rows);
   }
 
@@ -262,20 +263,17 @@ export class AssignmentsService {
         dueAt: dto.dueAt ? new Date(dto.dueAt) : null,
         maxScore: dto.maxScore ?? null,
         metadata: dto.metadata ?? {},
-        isFree: dto.isFree ?? false,
         order: maxOrder + 1,
       })
       .returning();
 
     if (targetStudentIds.length) {
-      await this.database
-        .insert(schema.assignmentRecipients)
-        .values(
-          targetStudentIds.map((studentId) => ({
-            assignmentId: assignment.id,
-            studentId,
-          })),
-        );
+      await this.database.insert(schema.assignmentRecipients).values(
+        targetStudentIds.map((studentId) => ({
+          assignmentId: assignment.id,
+          studentId,
+        })),
+      );
     }
 
     if (dto.files?.length) {
@@ -355,14 +353,15 @@ export class AssignmentsService {
 
     const targetingChanged =
       dto.studentIds !== undefined || dto.studentId !== undefined;
-    const targetStudentIds = targetingChanged
-      ? this.targetStudentIds(dto)
-      : [];
+    const targetStudentIds = targetingChanged ? this.targetStudentIds(dto) : [];
 
     const [updated] = await this.database
       .update(schema.assignments)
       .set({
-        ...(dto.lessonId !== undefined && { lessonId: dto.lessonId, sectionId }),
+        ...(dto.lessonId !== undefined && {
+          lessonId: dto.lessonId,
+          sectionId,
+        }),
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.description !== undefined && { description: dto.description }),
         ...(dto.dueAt !== undefined && {
@@ -370,7 +369,6 @@ export class AssignmentsService {
         }),
         ...(dto.maxScore !== undefined && { maxScore: dto.maxScore }),
         ...(dto.metadata !== undefined && { metadata: dto.metadata }),
-        ...(dto.isFree !== undefined && { isFree: dto.isFree }),
       })
       .where(eq(schema.assignments.id, assignmentId))
       .returning();
