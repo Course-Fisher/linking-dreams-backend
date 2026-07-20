@@ -10,16 +10,20 @@ import {
   Query,
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { CreateQuizDto } from './dto/create-quiz.dto';
 import { SubmitAttemptDto } from './dto/submit-attempt.dto';
 import { UpdateQuizDto } from './dto/update-quiz.dto';
 import { QuizzesService } from './quizzes.service';
 
+@ApiTags('Quizzes')
+@ApiBearerAuth()
 @Controller()
 export class QuizzesController {
   constructor(private readonly quizzesService: QuizzesService) {}
 
+  @ApiExcludeEndpoint()
   @Post('courses/:courseId/quizzes')
   create(
     @Param('courseId', ParseIntPipe) courseId: number,
@@ -49,6 +53,7 @@ export class QuizzesController {
     return this.quizzesService.findOne(id, session);
   }
 
+  @ApiExcludeEndpoint()
   @Patch('quizzes/:id')
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -58,6 +63,7 @@ export class QuizzesController {
     return this.quizzesService.update(id, dto, session);
   }
 
+  @ApiExcludeEndpoint()
   @Delete('quizzes/:id')
   remove(
     @Param('id', ParseIntPipe) id: number,

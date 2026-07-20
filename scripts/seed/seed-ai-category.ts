@@ -791,7 +791,6 @@ async function seedCourse(
       description: data.assignment.description,
       dueAt: daysFromNow(data.assignment.dueInDays),
       maxScore: data.assignment.maxScore,
-      isFree: false,
       order: 0,
     })
     .returning();

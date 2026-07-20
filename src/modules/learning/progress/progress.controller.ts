@@ -7,10 +7,13 @@ import {
   Put,
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { UpdateProgressDto } from './dto/update-progress.dto';
 import { ProgressService } from './progress.service';
 
+@ApiTags('Progress')
+@ApiBearerAuth()
 @Controller()
 export class ProgressController {
   constructor(private readonly progressService: ProgressService) {}
@@ -32,6 +35,7 @@ export class ProgressController {
     return this.progressService.getCourseProgress(courseId, session);
   }
 
+  @ApiExcludeEndpoint()
   @Get('courses/:courseId/progress/overview')
   getCourseProgressOverview(
     @Param('courseId', ParseIntPipe) courseId: number,

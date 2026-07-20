@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
@@ -8,6 +13,10 @@ import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { StudentCourseAccessService } from '@shared/student-course-access.service';
+import { ResourcesService } from '../resources/resources.service';
+import { AssignmentsService } from '../assignments/assignments.service';
+import { AnnouncementsService } from '../announcements/announcements.service';
 import { CreateLessonDto } from './dto/create-lesson.dto';
 import { UpdateLessonDto } from './dto/update-lesson.dto';
 
@@ -24,6 +33,10 @@ export class LessonsService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnershipService: CourseOwnershipService,
+    private readonly studentAccess: StudentCourseAccessService,
+    private readonly resourcesService: ResourcesService,
+    private readonly assignmentsService: AssignmentsService,
+    private readonly announcementsService: AnnouncementsService,
   ) {}
 
   async create(
@@ -147,6 +160,77 @@ export class LessonsService {
     }
 
     return lesson;
+  }
+
+  async findOneForEnrolledStudent(lessonId: number, session: UserSession) {
+    const userId = session.user.id;
+
+    const lesson = await this.database.query.lessons.findFirst({
+      where: and(
+        eq(schema.lessons.id, lessonId),
+        eq(schema.lessons.isPublished, true),
+      ),
+      with: {
+        section: {
+          columns: { courseId: true, isPublished: true },
+        },
+      },
+    });
+    if (!lesson || !lesson.section.isPublished) {
+      throw new NotFoundException('Lesson not found');
+    }
+    const courseId = lesson.section.courseId;
+
+    const enrolled = await this.studentAccess.isEnrolled(courseId, userId);
+    if (!enrolled) {
+      throw new ForbiddenException(
+        'You must be enrolled in this course to view this lesson',
+      );
+    }
+
+    const hasAccess = await this.studentAccess.hasLessonAccess(
+      lessonId,
+      courseId,
+      userId,
+    );
+    const unlocked = hasAccess || lesson.isFreePreview;
+
+    const [resources, assignments, announcements] = await Promise.all([
+      this.resourcesService.findByLessonsForStudent([lessonId], userId),
+      this.assignmentsService.findByLessonsForStudent([lessonId], userId),
+      this.announcementsService.findByLessonsForStudent([lessonId], userId),
+    ]);
+
+    const { section, ...lessonFields } = lesson;
+
+    return {
+      ...(unlocked
+        ? lessonFields
+        : { ...lessonFields, videoUrl: null, content: null }),
+      resources: resources.map((r) => ({
+        id: r.id,
+        scope: r.scope,
+        type: r.type,
+        title: r.title,
+        description: r.description,
+        metadata: r.metadata,
+        order: r.order,
+        isFree: r.isFree,
+        url: unlocked ? r.url : null,
+        files: unlocked ? r.files : [],
+      })),
+      assignments: assignments.map((a) => ({
+        id: a.id,
+        title: a.title,
+        description: a.description,
+        dueAt: a.dueAt,
+        maxScore: a.maxScore,
+        metadata: a.metadata,
+        order: a.order,
+        files: unlocked ? a.files : [],
+      })),
+      announcements,
+    };
   }
 
   async update(

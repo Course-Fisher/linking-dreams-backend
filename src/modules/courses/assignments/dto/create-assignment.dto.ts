@@ -1,7 +1,6 @@
 import { Type } from 'class-transformer';
 import {
   IsArray,
-  IsBoolean,
   IsDateString,
   IsInt,
   IsObject,
@@ -30,10 +29,6 @@ export class CreateAssignmentDto {
   @IsInt()
   @Min(0)
   maxScore?: number;
-
-  @IsOptional()
-  @IsBoolean()
-  isFree?: boolean;
 
   @IsInt()
   lessonId!: number;

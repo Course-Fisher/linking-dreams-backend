@@ -10,6 +10,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { CreateAnswerDto } from './dto/create-answer.dto';
 import { CreateQuestionDto } from './dto/create-question.dto';
@@ -18,6 +19,8 @@ import { UpdateAnswerDto } from './dto/update-answer.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
 import { QaService } from './qa.service';
 
+@ApiTags('Q&A')
+@ApiBearerAuth()
 @Controller()
 export class QaController {
   constructor(private readonly qaService: QaService) {}

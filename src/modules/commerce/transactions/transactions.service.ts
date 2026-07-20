@@ -1,14 +1,24 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import PDFDocument from 'pdfkit';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { CloudinaryService } from '@cloudinary/cloudinary.service';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { InstructorContextService } from '@shared/instructor-context.service';
+import { CreatePaymentProofDto } from './dto/create-payment-proof.dto';
+import { ReviewTransactionDto } from './dto/review-transaction.dto';
 
 interface InvoiceData {
   invoiceNumber: string;
@@ -43,6 +53,8 @@ const FULL_TRANSACTION_COLUMNS = {
   adminRemarks: schema.transactions.adminRemarks,
   reviewedById: schema.transactions.reviewedById,
   reviewedAt: schema.transactions.reviewedAt,
+  paymentProofUrl: schema.transactions.paymentProofUrl,
+  contactPhone: schema.transactions.contactPhone,
   createdAt: schema.transactions.createdAt,
   updatedAt: schema.transactions.updatedAt,
   studentName: schema.user.name,
@@ -57,10 +69,24 @@ export class TransactionsService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
+    private readonly cloudinary: CloudinaryService,
   ) {}
 
   private nextCrn(courseId: number) {
     return sql<number>`(SELECT COALESCE(MAX(${schema.enrollments.crn}), 0) + 1 FROM ${schema.enrollments} WHERE ${schema.enrollments.courseId} = ${courseId})`;
+  }
+
+  private withSignedProofUrl<
+    T extends {
+      paymentProofUrl: string | null;
+      paymentProofPublicId: string | null;
+    },
+  >(row: T): T {
+    if (!row.paymentProofPublicId) return row;
+    return {
+      ...row,
+      paymentProofUrl: this.cloudinary.signUrl(row.paymentProofPublicId),
+    };
   }
 
   private buildTransactionConditions(params: {
@@ -141,6 +167,9 @@ export class TransactionsService {
         adminRemarks: true,
         reviewedById: true,
         reviewedAt: true,
+        paymentProofUrl: true,
+        paymentProofPublicId: true,
+        contactPhone: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -154,7 +183,11 @@ export class TransactionsService {
       offset,
     });
 
-    return paginate(rows, limit, page);
+    return paginate(
+      rows.map((row) => this.withSignedProofUrl(row)),
+      limit,
+      page,
+    );
   }
 
   async findAllForInstructor(
@@ -389,6 +422,9 @@ export class TransactionsService {
         adminRemarks: true,
         reviewedById: true,
         reviewedAt: true,
+        paymentProofUrl: true,
+        paymentProofPublicId: true,
+        contactPhone: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -403,7 +439,34 @@ export class TransactionsService {
       throw new NotFoundException('Transaction not found');
     }
 
-    return transaction;
+    return this.withSignedProofUrl(transaction);
+  }
+
+  private async grantAccess(
+    transaction: {
+      id: number;
+      studentId: string;
+      courseId: number;
+      amount: string;
+    },
+    options: { adminRemarks: string | null; reviewedById?: string },
+  ) {
+    const [updated] = await this.database.transaction(async (tx) => {
+      await this.createEnrollment(transaction, tx);
+
+      return tx
+        .update(schema.transactions)
+        .set({
+          status: 'completed',
+          adminRemarks: options.adminRemarks,
+          reviewedById: options.reviewedById,
+          reviewedAt: new Date(),
+        })
+        .where(eq(schema.transactions.id, transaction.id))
+        .returning();
+    });
+
+    return updated;
   }
 
   async completeFromGateway(id: number, data: { providerTxnId?: string }) {
@@ -430,20 +493,10 @@ export class TransactionsService {
       return transaction;
     }
 
-    const [updated] = await this.database.transaction(async (tx) => {
-      await this.createEnrollment(transaction, tx);
-
-      return tx
-        .update(schema.transactions)
-        .set({
-          status: 'completed',
-          adminRemarks: data.providerTxnId
-            ? `Gateway ref: ${data.providerTxnId}`
-            : null,
-          reviewedAt: new Date(),
-        })
-        .where(eq(schema.transactions.id, id))
-        .returning();
+    const updated = await this.grantAccess(transaction, {
+      adminRemarks: data.providerTxnId
+        ? `Gateway ref: ${data.providerTxnId}`
+        : null,
     });
 
     this.eventEmitter.emit('transaction.verified', {
@@ -456,6 +509,106 @@ export class TransactionsService {
     });
 
     return updated;
+  }
+
+  async submitPaymentProof(
+    id: number,
+    session: UserSession,
+    dto: CreatePaymentProofDto,
+    file?: Express.Multer.File,
+  ) {
+    const transaction = await this.database.query.transactions.findFirst({
+      where: eq(schema.transactions.id, id),
+    });
+
+    if (!transaction) {
+      throw new NotFoundException('Transaction not found');
+    }
+    if (transaction.studentId !== session.user.id) {
+      throw new ForbiddenException('This transaction does not belong to you');
+    }
+    if (transaction.status !== 'pending') {
+      throw new ConflictException('This transaction is no longer pending');
+    }
+    if (!file) {
+      throw new BadRequestException('A payment-proof file is required');
+    }
+
+    const result = await this.cloudinary.upload(file, 'payment-proofs', {
+      type: 'authenticated',
+    });
+
+    const [updated] = await this.database
+      .update(schema.transactions)
+      .set({
+        paymentProofUrl: result.secureUrl,
+        paymentProofPublicId: result.publicId,
+        contactPhone: dto.phoneNumber,
+      })
+      .where(eq(schema.transactions.id, id))
+      .returning();
+
+    return this.withSignedProofUrl(updated);
+  }
+
+  async reviewTransaction(
+    id: number,
+    session: UserSession,
+    dto: ReviewTransactionDto,
+  ) {
+    const transaction = await this.database.query.transactions.findFirst({
+      columns: {
+        id: true,
+        studentId: true,
+        courseId: true,
+        amount: true,
+        status: true,
+      },
+      with: {
+        student: { columns: { name: true } },
+        course: { columns: { title: true, teacherId: true } },
+      },
+      where: eq(schema.transactions.id, id),
+    });
+
+    if (!transaction) {
+      throw new NotFoundException('Transaction not found');
+    }
+    if (transaction.status !== 'pending') {
+      throw new ConflictException('This transaction has already been reviewed');
+    }
+
+    const status = dto.action === 'approve' ? 'completed' : 'failed';
+
+    const updated =
+      dto.action === 'approve'
+        ? await this.grantAccess(transaction, {
+            adminRemarks: dto.reason ?? null,
+            reviewedById: session.user.id,
+          })
+        : (
+            await this.database
+              .update(schema.transactions)
+              .set({
+                status: 'failed',
+                adminRemarks: dto.reason ?? null,
+                reviewedById: session.user.id,
+                reviewedAt: new Date(),
+              })
+              .where(eq(schema.transactions.id, id))
+              .returning()
+          )[0];
+
+    this.eventEmitter.emit('transaction.verified', {
+      transactionId: id,
+      studentId: transaction.studentId,
+      studentName: transaction.student.name,
+      teacherId: transaction.course.teacherId,
+      courseTitle: transaction.course.title,
+      status,
+    });
+
+    return this.withSignedProofUrl(updated);
   }
 
   private async createEnrollment(

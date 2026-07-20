@@ -1,23 +1,34 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseIntPipe,
+  Patch,
+  Post,
   Query,
   Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   MemberHasPermission,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { TransactionsService } from './transactions.service';
 import { TransactionsQueryDto } from './dto/transactions-query.dto';
+import { CreatePaymentProofDto } from './dto/create-payment-proof.dto';
+import { ReviewTransactionDto } from './dto/review-transaction.dto';
 
+@ApiTags('Transactions')
+@ApiBearerAuth()
 @Controller('transactions')
 export class TransactionsController {
   constructor(
@@ -37,6 +48,7 @@ export class TransactionsController {
     });
   }
 
+  @ApiExcludeEndpoint()
   @Get()
   @MemberHasPermission({ permissions: { transactions: ['read'] } })
   async findAll(
@@ -83,5 +95,27 @@ export class TransactionsController {
       'Content-Length': pdf.length,
     });
     res.send(pdf);
+  }
+
+  @Post(':id/payment-proof')
+  @UseInterceptors(FileInterceptor('file'))
+  async submitPaymentProof(
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() file: Express.Multer.File,
+    @Body() dto: CreatePaymentProofDto,
+    @Session() session: UserSession,
+  ) {
+    return this.transactionsService.submitPaymentProof(id, session, dto, file);
+  }
+
+  @ApiExcludeEndpoint()
+  @Patch(':id/review')
+  @MemberHasPermission({ permissions: { transactions: ['update'] } })
+  async review(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReviewTransactionDto,
+    @Session() session: UserSession,
+  ) {
+    return this.transactionsService.reviewTransaction(id, session, dto);
   }
 }

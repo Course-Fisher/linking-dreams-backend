@@ -14,6 +14,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
@@ -23,6 +24,8 @@ import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 import { EnrollmentsQueryDto } from './dto/enrollments-query.dto';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 
+@ApiTags('Enrollments')
+@ApiBearerAuth()
 @Controller('enrollments')
 export class EnrollmentsController {
   constructor(
@@ -58,6 +61,7 @@ export class EnrollmentsController {
     return this.enrollmentsService.getMyEnrollmentForCourse(courseId, session);
   }
 
+  @ApiExcludeEndpoint()
   @Get()
   @MemberHasPermission({ permissions: { students: ['read'] } })
   async findAll(
@@ -110,6 +114,7 @@ export class EnrollmentsController {
     return this.enrollmentsService.update(id, updateEnrollmentDto, session);
   }
 
+  @ApiExcludeEndpoint()
   @Delete(':id')
   @MemberHasPermission({ permissions: { students: ['delete'] } })
   remove(@Param('id', ParseIntPipe) id: number) {

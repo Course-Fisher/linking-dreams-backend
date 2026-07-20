@@ -175,6 +175,81 @@ export class ProgressService {
     };
   }
 
+  async getProgressSummaryForCourses(
+    courseIds: number[],
+    studentId: string,
+  ): Promise<
+    Map<
+      number,
+      { totalLessons: number; completedLessons: number; progressPercent: number }
+    >
+  > {
+    const summary = new Map<
+      number,
+      { totalLessons: number; completedLessons: number; progressPercent: number }
+    >();
+    if (courseIds.length === 0) return summary;
+
+    const [totalsRows, completedRows] = await Promise.all([
+      this.database
+        .select({
+          courseId: schema.sections.courseId,
+          total: sql<number>`count(*)::int`,
+        })
+        .from(schema.lessons)
+        .innerJoin(
+          schema.sections,
+          eq(schema.lessons.sectionId, schema.sections.id),
+        )
+        .where(
+          and(
+            inArray(schema.sections.courseId, courseIds),
+            eq(schema.lessons.isPublished, true),
+          ),
+        )
+        .groupBy(schema.sections.courseId),
+      this.database
+        .select({
+          courseId: schema.sections.courseId,
+          completed: sql<number>`count(*)::int`,
+        })
+        .from(schema.lessonProgress)
+        .innerJoin(
+          schema.lessons,
+          eq(schema.lessonProgress.lessonId, schema.lessons.id),
+        )
+        .innerJoin(
+          schema.sections,
+          eq(schema.lessons.sectionId, schema.sections.id),
+        )
+        .where(
+          and(
+            eq(schema.lessonProgress.studentId, studentId),
+            eq(schema.lessonProgress.isCompleted, true),
+            inArray(schema.sections.courseId, courseIds),
+          ),
+        )
+        .groupBy(schema.sections.courseId),
+    ]);
+
+    const totalsByCourse = new Map(totalsRows.map((r) => [r.courseId, r.total]));
+    const completedByCourse = new Map(
+      completedRows.map((r) => [r.courseId, r.completed]),
+    );
+
+    for (const courseId of courseIds) {
+      const totalLessons = totalsByCourse.get(courseId) ?? 0;
+      const completedLessons = completedByCourse.get(courseId) ?? 0;
+      const progressPercent =
+        totalLessons > 0
+          ? Math.round((completedLessons / totalLessons) * 100)
+          : 0;
+      summary.set(courseId, { totalLessons, completedLessons, progressPercent });
+    }
+
+    return summary;
+  }
+
   async getCourseProgressOverview(courseId: number, session: UserSession) {
     const canManage = await this.courseOwnership.validateCourseOwnership(
       courseId,

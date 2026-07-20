@@ -18,6 +18,7 @@ import {
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { Observable } from 'rxjs';
 
 import { AuthorizationService } from '@shared/authorization.service';
@@ -28,6 +29,8 @@ import { SetNotificationPreferencesDto } from './dto/set-notification-preference
 import { UpdateNotificationDto } from './dto/update-notification.dto';
 import { NotificationsService } from './notifications.service';
 
+@ApiTags('Notifications')
+@ApiBearerAuth()
 @Controller('notifications')
 @UseGuards(AuthGuard)
 export class NotificationsController {
@@ -41,6 +44,7 @@ export class NotificationsController {
     return this.notificationsService.getSseStream(session.user.id);
   }
 
+  @ApiExcludeEndpoint()
   @Post()
   @MemberHasPermission({ permissions: { notifications: ['create'] } })
   async create(@Body() createNotificationDto: CreateNotificationDto) {
@@ -125,6 +129,7 @@ export class NotificationsController {
     return this.notificationsService.markAllAsRead(session);
   }
 
+  @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { notifications: ['update'] } })
   async update(
@@ -134,6 +139,7 @@ export class NotificationsController {
     return this.notificationsService.update(id, updateNotificationDto);
   }
 
+  @ApiExcludeEndpoint()
   @Delete(':id')
   @MemberHasPermission({ permissions: { notifications: ['delete'] } })
   async remove(@Param('id', ParseIntPipe) id: number) {

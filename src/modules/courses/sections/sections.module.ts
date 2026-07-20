@@ -1,13 +1,10 @@
 import { Module } from '@nestjs/common';
 import { SectionsService } from './sections.service';
 import { SectionsController } from './sections.controller';
-import { ResourcesModule } from '../resources/resources.module';
-import { AssignmentsModule } from '../assignments/assignments.module';
-import { AnnouncementsModule } from '../announcements/announcements.module';
+import { CourseCurriculumController } from './course-curriculum.controller';
 
 @Module({
-  imports: [ResourcesModule, AssignmentsModule, AnnouncementsModule],
-  controllers: [SectionsController],
+  controllers: [SectionsController, CourseCurriculumController],
   providers: [SectionsService],
   exports: [SectionsService],
 })

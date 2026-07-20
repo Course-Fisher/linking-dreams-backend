@@ -332,7 +332,6 @@ export const assignments = pgTable(
     maxScore: integer('max_score'),
     metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}),
     order: integer().notNull().default(0),
-    isFree: boolean('is_free').default(false).notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')
       .defaultNow()
@@ -532,24 +531,21 @@ export const announcementRecipientsRelations = relations(
   }),
 );
 
-export const assignmentsRelations = relations(
-  assignments,
-  ({ one, many }) => ({
-    lesson: one(lessons, {
-      fields: [assignments.lessonId],
-      references: [lessons.id],
-    }),
-    course: one(courses, {
-      fields: [assignments.courseId],
-      references: [courses.id],
-    }),
-    section: one(sections, {
-      fields: [assignments.sectionId],
-      references: [sections.id],
-    }),
-    recipients: many(assignmentRecipients),
+export const assignmentsRelations = relations(assignments, ({ one, many }) => ({
+  lesson: one(lessons, {
+    fields: [assignments.lessonId],
+    references: [lessons.id],
   }),
-);
+  course: one(courses, {
+    fields: [assignments.courseId],
+    references: [courses.id],
+  }),
+  section: one(sections, {
+    fields: [assignments.sectionId],
+    references: [sections.id],
+  }),
+  recipients: many(assignmentRecipients),
+}));
 
 export const assignmentRecipientsRelations = relations(
   assignmentRecipients,
