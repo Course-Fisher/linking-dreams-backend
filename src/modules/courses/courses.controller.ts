@@ -120,7 +120,15 @@ export class CoursesController {
     ) {
       return this.coursesService.findOneForInstructor(id, session);
     }
-    return this.coursesService.findOne(id);
+    return this.coursesService.findOne(id, session?.user.id);
+  }
+
+  @Get(':id/preview')
+  async findOnePublic(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession | null,
+  ) {
+    return this.coursesService.findOne(id, session?.user.id);
   }
 
   @Get(':id/related')

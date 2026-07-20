@@ -18,9 +18,6 @@ import {
   ACCESS_STATUSES,
   StudentCourseAccessService,
 } from '@shared/student-course-access.service';
-import { ResourcesService } from '../resources/resources.service';
-import { AssignmentsService } from '../assignments/assignments.service';
-import { AnnouncementsService } from '../announcements/announcements.service';
 import { CreateSectionDto } from './dto/create-section.dto';
 import { UpdateSectionDto } from './dto/update-section.dto';
 import {
@@ -63,9 +60,6 @@ export class SectionsService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnershipService: CourseOwnershipService,
     private readonly studentAccess: StudentCourseAccessService,
-    private readonly resourcesService: ResourcesService,
-    private readonly assignmentsService: AssignmentsService,
-    private readonly announcementsService: AnnouncementsService,
   ) {}
 
   async create(
@@ -122,7 +116,13 @@ export class SectionsService {
     return newSection;
   }
 
-  async findAllByCourse(courseId: number, params: SectionsQueryParams) {
+  async findAllByCourse(
+    courseId: number,
+    params: SectionsQueryParams,
+    session: UserSession,
+  ) {
+    await this.courseOwnershipService.assertCourseOwnership(courseId, session);
+
     const { search, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
@@ -219,31 +219,6 @@ export class SectionsService {
     const isUnlocked = (section: (typeof sections)[number]) =>
       section.isFree || fullAccess || unlockedSectionIds.has(section.id);
 
-    const lessonIds = sections.flatMap((s) => s.lessons.map((l) => l.id));
-
-    const [resources, assignments, announcements] = await Promise.all([
-      this.resourcesService.findByLessonsForStudent(lessonIds, userId),
-      this.assignmentsService.findByLessonsForStudent(lessonIds, userId),
-      this.announcementsService.findByLessonsForStudent(lessonIds, userId),
-    ]);
-
-    const groupByLesson = <T extends { lessonId: number | null }>(
-      rows: T[],
-    ) => {
-      const map = new Map<number, T[]>();
-      for (const row of rows) {
-        if (row.lessonId == null) continue;
-        const list = map.get(row.lessonId) ?? [];
-        list.push(row);
-        map.set(row.lessonId, list);
-      }
-      return map;
-    };
-
-    const resourcesByLesson = groupByLesson(resources);
-    const assignmentsByLesson = groupByLesson(assignments);
-    const announcementsByLesson = groupByLesson(announcements);
-
     return sections.map((section) => {
       const unlocked = isUnlocked(section);
       return {
@@ -254,34 +229,11 @@ export class SectionsService {
           (sum, lesson) => sum + (lesson.videoDuration ?? 0),
           0,
         ),
-        lessons: section.lessons.map((lesson) => ({
-          ...(unlocked || lesson.isFreePreview
+        lessons: section.lessons.map((lesson) =>
+          unlocked || lesson.isFreePreview
             ? lesson
-            : { ...lesson, videoUrl: null, content: null }),
-          resources: (resourcesByLesson.get(lesson.id) ?? []).map((r) => ({
-            id: r.id,
-            scope: r.scope,
-            type: r.type,
-            title: r.title,
-            description: r.description,
-            metadata: r.metadata,
-            order: r.order,
-            isFree: r.isFree,
-            url: unlocked ? r.url : null,
-            files: unlocked ? r.files : [],
-          })),
-          assignments: (assignmentsByLesson.get(lesson.id) ?? []).map((a) => ({
-            id: a.id,
-            title: a.title,
-            description: a.description,
-            dueAt: a.dueAt,
-            maxScore: a.maxScore,
-            metadata: a.metadata,
-            order: a.order,
-            files: unlocked ? a.files : [],
-          })),
-          announcements: announcementsByLesson.get(lesson.id) ?? [],
-        })),
+            : { ...lesson, videoUrl: null, content: null },
+        ),
       };
     });
   }

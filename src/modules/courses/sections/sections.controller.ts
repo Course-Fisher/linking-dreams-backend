@@ -17,10 +17,7 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
-import { RequireCourseOwnership } from '@decorators/course-ownership.decorator';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
-import { CourseOwnershipService } from '@shared/course-ownership.service';
-import { AuthorizationService } from '@shared/authorization.service';
 import { SearchQueryDto } from '@dto/pagination.dto';
 import { ReorderDto } from '@dto/reorder.dto';
 import { CreateSectionDto } from './dto/create-section.dto';
@@ -32,10 +29,7 @@ import { SectionsService } from './sections.service';
 @Controller('courses/:courseId/sections')
 @UseGuards(CourseOwnershipGuard)
 export class SectionsController {
-  constructor(
-    private readonly sectionsService: SectionsService,
-    private readonly courseOwnership: CourseOwnershipService,
-  ) {}
+  constructor(private readonly sectionsService: SectionsService) {}
 
   @ApiExcludeEndpoint()
   @Post()
@@ -48,20 +42,23 @@ export class SectionsController {
     return this.sectionsService.create(courseId, createSectionDto, session);
   }
 
+  @ApiExcludeEndpoint()
   @Get()
-  async findAll(
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  findAll(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Query() query: SearchQueryDto,
     @Session() session: UserSession,
   ) {
-    if (await this.courseOwnership.validateCourseOwnership(courseId, session)) {
-      return this.sectionsService.findAllByCourse(courseId, {
+    return this.sectionsService.findAllByCourse(
+      courseId,
+      {
         search: query.search,
         page: query.page ?? 1,
         limit: query.limit,
-      });
-    }
-    return this.sectionsService.findAllForEnrolledStudent(courseId, session);
+      },
+      session,
+    );
   }
 
   @ApiExcludeEndpoint()
