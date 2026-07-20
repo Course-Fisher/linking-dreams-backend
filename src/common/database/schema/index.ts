@@ -6,6 +6,7 @@ import * as platform from './platform';
 import * as courseReview from './course-review';
 import * as instructorProfile from './instructor-profile';
 import * as banner from './banner';
+import * as faq from './faq';
 import * as organization from './organization';
 import * as certificate from './certificate';
 import * as quiz from './quiz';
@@ -25,6 +26,7 @@ export * from './platform';
 export * from './course-review';
 export * from './instructor-profile';
 export * from './banner';
+export * from './faq';
 export * from './organization';
 export * from './certificate';
 export * from './quiz';
@@ -45,6 +47,7 @@ export const schema = {
   ...courseReview,
   ...instructorProfile,
   ...banner,
+  ...faq,
   ...organization,
   ...certificate,
   ...quiz,

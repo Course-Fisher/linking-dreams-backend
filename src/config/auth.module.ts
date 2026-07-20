@@ -11,7 +11,6 @@ import { bearer } from 'better-auth/plugins/bearer';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { lastLoginMethod } from 'better-auth/plugins';
 import { organization } from 'better-auth/plugins/organization';
-import { tanstackStartCookies } from 'better-auth/tanstack-start';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -191,7 +190,6 @@ function buildSocialProviders(config: ConfigService) {
                   );
                 },
               }),
-              tanstackStartCookies(),
             ],
             databaseHooks: {},
             trustedOrigins: [

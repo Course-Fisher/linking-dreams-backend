@@ -26,6 +26,10 @@ export const appSettings = pgTable('app_settings', {
   supportEmail: varchar('support_email', { length: 255 }),
   contactPhone: varchar('contact_phone', { length: 50 }),
 
+  contactAddress: text('contact_address'),
+  contactHours: varchar('contact_hours', { length: 255 }),
+  mapUrl: text('map_url'),
+
   logoUrl: text('logo_url'),
   faviconUrl: text('favicon_url'),
 
@@ -39,6 +43,10 @@ export const appSettings = pgTable('app_settings', {
 
   termsUrl: text('terms_url'),
   privacyUrl: text('privacy_url'),
+  termsContent: text('terms_content'),
+  privacyContent: text('privacy_content'),
+  termsContentUpdatedAt: timestamp('terms_content_updated_at'),
+  privacyContentUpdatedAt: timestamp('privacy_content_updated_at'),
 
   updatedAt: timestamp('updated_at')
     .defaultNow()

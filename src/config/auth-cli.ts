@@ -9,7 +9,6 @@ import { admin } from 'better-auth/plugins/admin';
 import { bearer } from 'better-auth/plugins/bearer';
 import { lastLoginMethod } from 'better-auth/plugins';
 import { organization } from 'better-auth/plugins/organization';
-import { tanstackStartCookies } from 'better-auth/tanstack-start';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 
@@ -54,7 +53,6 @@ export const auth = betterAuth({
     passkey(),
     admin(),
     bearer(),
-    tanstackStartCookies(),
     lastLoginMethod(),
     i18n({
       translations: {

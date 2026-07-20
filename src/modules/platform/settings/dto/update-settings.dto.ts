@@ -29,6 +29,19 @@ export class UpdateSettingsDto {
   @IsOptional()
   contactPhone?: string;
 
+  @IsString()
+  @IsOptional()
+  contactAddress?: string;
+
+  @IsString()
+  @MaxLength(255)
+  @IsOptional()
+  contactHours?: string;
+
+  @IsUrl()
+  @IsOptional()
+  mapUrl?: string;
+
   @IsUrl()
   @IsOptional()
   logoUrl?: string;
@@ -66,4 +79,12 @@ export class UpdateSettingsDto {
   @IsUrl()
   @IsOptional()
   privacyUrl?: string;
+
+  @IsString()
+  @IsOptional()
+  termsContent?: string;
+
+  @IsString()
+  @IsOptional()
+  privacyContent?: string;
 }
