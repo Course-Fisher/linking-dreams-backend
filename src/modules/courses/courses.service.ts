@@ -561,7 +561,7 @@ export class CoursesService {
     );
   }
 
-  async findOne(id: number) {
+  async findOne(id: number, studentId?: string) {
     const course = await this.database.query.courses.findFirst({
       where: and(
         eq(schema.courses.id, id),
@@ -717,11 +717,19 @@ export class CoursesService {
         coursesCount: instructorCoursesCount,
       },
       resourcesCount,
-      relatedCourses,
+      myEnrollment,
     ] = await Promise.all([
       this.instructorPublicProfile.getPublicProfile(teacherId),
       this.resourcesService.countForCourse(id),
-      this.findRelated(id),
+      studentId
+        ? this.database.query.enrollments.findFirst({
+            where: and(
+              eq(schema.enrollments.courseId, id),
+              eq(schema.enrollments.studentId, studentId),
+            ),
+            columns: { status: true },
+          })
+        : Promise.resolve(undefined),
     ]);
 
     const stats = {
@@ -771,7 +779,7 @@ export class CoursesService {
       articlesCount,
       hasCertificate: course.hasCertificate,
       instructors,
-      relatedCourses,
+      myEnrollmentStatus: myEnrollment?.status ?? null,
     };
   }
 
