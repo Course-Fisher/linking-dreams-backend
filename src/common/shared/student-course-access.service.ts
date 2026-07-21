@@ -53,18 +53,7 @@ export class StudentCourseAccessService {
     });
     if (section?.isFree) return true;
 
-    if (await this.hasFullCourseAccess(courseId, studentId)) return true;
-
-    const sectionEnrollment =
-      await this.database.query.sectionEnrollments.findFirst({
-        columns: { id: true },
-        where: and(
-          eq(schema.sectionEnrollments.studentId, studentId),
-          eq(schema.sectionEnrollments.sectionId, sectionId),
-          inArray(schema.sectionEnrollments.status, [...ACCESS_STATUSES]),
-        ),
-      });
-    return Boolean(sectionEnrollment);
+    return this.hasFullCourseAccess(courseId, studentId);
   }
 
   async getAccessibleSectionIds(
@@ -81,30 +70,14 @@ export class StudentCourseAccessService {
 
     if (fullAccess) return sections.map((s) => s.id);
 
-    const purchased = await this.database
-      .select({ sectionId: schema.sectionEnrollments.sectionId })
-      .from(schema.sectionEnrollments)
-      .where(
-        and(
-          eq(schema.sectionEnrollments.studentId, studentId),
-          eq(schema.sectionEnrollments.courseId, courseId),
-          inArray(schema.sectionEnrollments.status, [...ACCESS_STATUSES]),
-        ),
-      );
-
-    return [
-      ...new Set([
-        ...sections.filter((s) => s.isFree).map((s) => s.id),
-        ...purchased.map((p) => p.sectionId),
-      ]),
-    ];
+    return sections.filter((s) => s.isFree).map((s) => s.id);
   }
 
   async getSectionAudienceStudentIds(
     sectionId: number,
     courseId: number,
   ): Promise<string[]> {
-    const [section, fullAccess, sectionRows] = await Promise.all([
+    const [section, fullAccess] = await Promise.all([
       this.database.query.sections.findFirst({
         columns: { isFree: true },
         where: eq(schema.sections.id, sectionId),
@@ -119,21 +92,9 @@ export class StudentCourseAccessService {
             inArray(schema.enrollments.status, [...ACCESS_STATUSES]),
           ),
         ),
-      this.database
-        .select({ studentId: schema.sectionEnrollments.studentId })
-        .from(schema.sectionEnrollments)
-        .where(
-          and(
-            eq(schema.sectionEnrollments.sectionId, sectionId),
-            inArray(schema.sectionEnrollments.status, [...ACCESS_STATUSES]),
-          ),
-        ),
     ]);
 
-    const ids = new Set<string>([
-      ...fullAccess.map((r) => r.studentId),
-      ...sectionRows.map((r) => r.studentId),
-    ]);
+    const ids = new Set<string>(fullAccess.map((r) => r.studentId));
 
     if (section?.isFree) {
       const all = await this.database
@@ -149,6 +110,87 @@ export class StudentCourseAccessService {
     }
 
     return [...ids];
+  }
+
+  async hasModuleAccess(
+    moduleId: number,
+    courseId: number,
+    studentId: string,
+  ): Promise<boolean> {
+    if (await this.hasFullCourseAccess(courseId, studentId)) return true;
+
+    const moduleEnrollment =
+      await this.database.query.moduleEnrollments.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(schema.moduleEnrollments.studentId, studentId),
+          eq(schema.moduleEnrollments.moduleId, moduleId),
+          inArray(schema.moduleEnrollments.status, [...ACCESS_STATUSES]),
+        ),
+      });
+    return Boolean(moduleEnrollment);
+  }
+
+  async getAccessibleModuleIds(
+    courseId: number,
+    studentId: string,
+  ): Promise<number[]> {
+    const [modules, fullAccess] = await Promise.all([
+      this.database.query.courseModules.findMany({
+        columns: { id: true },
+        where: eq(schema.courseModules.courseId, courseId),
+      }),
+      this.hasFullCourseAccess(courseId, studentId),
+    ]);
+
+    if (fullAccess) return modules.map((m) => m.id);
+
+    const purchased = await this.database
+      .select({ moduleId: schema.moduleEnrollments.moduleId })
+      .from(schema.moduleEnrollments)
+      .where(
+        and(
+          eq(schema.moduleEnrollments.studentId, studentId),
+          eq(schema.moduleEnrollments.courseId, courseId),
+          inArray(schema.moduleEnrollments.status, [...ACCESS_STATUSES]),
+        ),
+      );
+
+    return [...new Set(purchased.map((p) => p.moduleId))];
+  }
+
+  async getModuleAudienceStudentIds(
+    moduleId: number,
+    courseId: number,
+  ): Promise<string[]> {
+    const [fullAccess, moduleRows] = await Promise.all([
+      this.database
+        .select({ studentId: schema.enrollments.studentId })
+        .from(schema.enrollments)
+        .where(
+          and(
+            eq(schema.enrollments.courseId, courseId),
+            eq(schema.enrollments.accessType, 'full'),
+            inArray(schema.enrollments.status, [...ACCESS_STATUSES]),
+          ),
+        ),
+      this.database
+        .select({ studentId: schema.moduleEnrollments.studentId })
+        .from(schema.moduleEnrollments)
+        .where(
+          and(
+            eq(schema.moduleEnrollments.moduleId, moduleId),
+            inArray(schema.moduleEnrollments.status, [...ACCESS_STATUSES]),
+          ),
+        ),
+    ]);
+
+    return [
+      ...new Set([
+        ...fullAccess.map((r) => r.studentId),
+        ...moduleRows.map((r) => r.studentId),
+      ]),
+    ];
   }
 
   async getEnrolledStudentIds(

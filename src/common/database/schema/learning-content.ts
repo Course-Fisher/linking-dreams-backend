@@ -20,6 +20,12 @@ export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'submission',
   'instructor_profile',
   'performance_record',
+  'module_resource',
+  'module_assignment',
+  'module_note',
+  'module_announcement',
+  'module_query_message',
+  'module_assignment_submission',
 ]);
 
 export interface DocumentFile {

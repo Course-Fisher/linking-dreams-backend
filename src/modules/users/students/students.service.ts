@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import {
   SQL,
@@ -19,6 +24,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { CloudinaryService } from '@cloudinary/cloudinary.service';
 import { paginate } from '@utils/pagination.util';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { StudentsQueryDto } from './dto/students-query.dto';
@@ -73,6 +79,7 @@ export class StudentsService {
     private readonly attendanceService: AttendanceService,
     private readonly studentCourseAccess: StudentCourseAccessService,
     private readonly assignmentSubmissions: AssignmentSubmissionsService,
+    private readonly cloudinary: CloudinaryService,
   ) {}
 
   async getMyProfile(session: UserSession) {
@@ -103,6 +110,21 @@ export class StudentsService {
       throw new NotFoundException();
     }
 
+    return updated;
+  }
+
+  async updateMyAvatar(file: Express.Multer.File, session: UserSession) {
+    if (!file) throw new BadRequestException('No file uploaded');
+
+    const result = await this.cloudinary.upload(file, 'avatars');
+
+    const [updated] = await this.database
+      .update(schema.user)
+      .set({ image: result.secureUrl })
+      .where(eq(schema.user.id, session.user.id))
+      .returning(MY_PROFILE_FIELDS);
+
+    if (!updated) throw new NotFoundException();
     return updated;
   }
 

@@ -26,7 +26,7 @@ export class CreateEnrollmentIntentDto {
   @IsOptional()
   @IsArray()
   @IsInt({ each: true })
-  sectionIds?: number[];
+  moduleIds?: number[];
 
   @IsOptional()
   @IsString()

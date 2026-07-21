@@ -116,7 +116,7 @@ export class TransactionsService {
       originalAmount?: string;
       discountAmount?: string;
       couponId?: number;
-      sectionIds?: number[];
+      moduleIds?: number[];
     },
     tx: Pick<NodePgDatabase<typeof schema>, 'insert'> = this.database,
   ) {
@@ -134,11 +134,11 @@ export class TransactionsService {
       })
       .returning();
 
-    if (data.sectionIds && data.sectionIds.length > 0) {
-      await tx.insert(schema.transactionSections).values(
-        data.sectionIds.map((sectionId) => ({
+    if (data.moduleIds && data.moduleIds.length > 0) {
+      await tx.insert(schema.transactionModules).values(
+        data.moduleIds.map((moduleId) => ({
           transactionId: transaction.id,
-          sectionId,
+          moduleId,
         })),
       );
     }
@@ -623,25 +623,25 @@ export class TransactionsService {
       'insert' | 'select' | 'update'
     > = this.database,
   ): Promise<void> {
-    const purchasedSections = await tx
+    const purchasedModules = await tx
       .select({
-        sectionId: schema.transactionSections.sectionId,
-        price: schema.sections.price,
+        moduleId: schema.transactionModules.moduleId,
+        price: schema.courseModules.price,
       })
-      .from(schema.transactionSections)
+      .from(schema.transactionModules)
       .innerJoin(
-        schema.sections,
-        eq(schema.transactionSections.sectionId, schema.sections.id),
+        schema.courseModules,
+        eq(schema.transactionModules.moduleId, schema.courseModules.id),
       )
-      .where(eq(schema.transactionSections.transactionId, transaction.id));
+      .where(eq(schema.transactionModules.transactionId, transaction.id));
 
-    if (purchasedSections.length > 0) {
-      await tx.insert(schema.sectionEnrollments).values(
-        purchasedSections.map((section) => ({
+    if (purchasedModules.length > 0) {
+      await tx.insert(schema.moduleEnrollments).values(
+        purchasedModules.map((module) => ({
           studentId: transaction.studentId,
-          sectionId: section.sectionId,
+          moduleId: module.moduleId,
           courseId: transaction.courseId,
-          pricePaid: section.price,
+          pricePaid: module.price,
         })),
       );
 
