@@ -181,12 +181,20 @@ export class ProgressService {
   ): Promise<
     Map<
       number,
-      { totalLessons: number; completedLessons: number; progressPercent: number }
+      {
+        totalLessons: number;
+        completedLessons: number;
+        progressPercent: number;
+      }
     >
   > {
     const summary = new Map<
       number,
-      { totalLessons: number; completedLessons: number; progressPercent: number }
+      {
+        totalLessons: number;
+        completedLessons: number;
+        progressPercent: number;
+      }
     >();
     if (courseIds.length === 0) return summary;
 
@@ -232,7 +240,9 @@ export class ProgressService {
         .groupBy(schema.sections.courseId),
     ]);
 
-    const totalsByCourse = new Map(totalsRows.map((r) => [r.courseId, r.total]));
+    const totalsByCourse = new Map(
+      totalsRows.map((r) => [r.courseId, r.total]),
+    );
     const completedByCourse = new Map(
       completedRows.map((r) => [r.courseId, r.completed]),
     );
@@ -244,7 +254,11 @@ export class ProgressService {
         totalLessons > 0
           ? Math.round((completedLessons / totalLessons) * 100)
           : 0;
-      summary.set(courseId, { totalLessons, completedLessons, progressPercent });
+      summary.set(courseId, {
+        totalLessons,
+        completedLessons,
+        progressPercent,
+      });
     }
 
     return summary;

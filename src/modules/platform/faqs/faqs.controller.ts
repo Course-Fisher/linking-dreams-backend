@@ -86,6 +86,7 @@ export class FaqsController {
     return this.faqsService.update(id, updateFaqDto);
   }
 
+  @ApiExcludeEndpoint()
   @Delete(':id')
   @MemberHasPermission({ permissions: { faqs: ['delete'] } })
   remove(@Param('id', ParseIntPipe) id: number) {

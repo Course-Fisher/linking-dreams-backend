@@ -533,10 +533,11 @@ export class EnrollmentsService {
           .map((e) => e.courseId),
       ),
     ];
-    const progressByCourse = await this.progressService.getProgressSummaryForCourses(
-      courseIds,
-      session.user.id,
-    );
+    const progressByCourse =
+      await this.progressService.getProgressSummaryForCourses(
+        courseIds,
+        session.user.id,
+      );
 
     return {
       ...result,
