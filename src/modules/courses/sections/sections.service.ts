@@ -14,10 +14,7 @@ import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
-import {
-  ACCESS_STATUSES,
-  StudentCourseAccessService,
-} from '@shared/student-course-access.service';
+import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CreateSectionDto } from './dto/create-section.dto';
 import { UpdateSectionDto } from './dto/update-section.dto';
 import {
@@ -195,29 +192,13 @@ export class SectionsService {
     });
     if (sections.length === 0) return [];
 
-    const sectionIds = sections.map((s) => s.id);
-
     const fullAccess = await this.studentAccess.hasFullCourseAccess(
       courseId,
       userId,
     );
-    let unlockedSectionIds = new Set<number>();
-    if (!fullAccess) {
-      const sectionEnrollments = await this.database
-        .select({ sectionId: schema.sectionEnrollments.sectionId })
-        .from(schema.sectionEnrollments)
-        .where(
-          and(
-            eq(schema.sectionEnrollments.studentId, userId),
-            inArray(schema.sectionEnrollments.sectionId, sectionIds),
-            inArray(schema.sectionEnrollments.status, [...ACCESS_STATUSES]),
-          ),
-        );
-      unlockedSectionIds = new Set(sectionEnrollments.map((e) => e.sectionId));
-    }
 
     const isUnlocked = (section: (typeof sections)[number]) =>
-      section.isFree || fullAccess || unlockedSectionIds.has(section.id);
+      section.isFree || fullAccess;
 
     return sections.map((section) => {
       const unlocked = isUnlocked(section);

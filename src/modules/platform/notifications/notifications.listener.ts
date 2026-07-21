@@ -596,4 +596,169 @@ export class NotificationsListener {
       this.logger.error('Failed to handle qa.answer.created', error);
     }
   }
+
+  @OnEvent('module.published')
+  async handleModulePublished(payload: {
+    moduleId: number;
+    courseId: number;
+    title: string;
+  }) {
+    try {
+      await this.notificationsService.notifyAdmins({
+        type: 'module_published',
+        relatedId: payload.moduleId,
+        message: `Live class "${payload.title}" is now published.`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle module.published', error);
+    }
+  }
+
+  @OnEvent('module.assignment.created')
+  async handleModuleAssignmentCreated(payload: {
+    assignmentId: number;
+    moduleId: number;
+    courseId: number;
+    title: string;
+    studentIds: string[];
+  }) {
+    try {
+      await this.notificationsService.createMany(
+        payload.studentIds.map((studentId) => ({
+          userId: studentId,
+          type: 'module_assignment' as const,
+          relatedId: payload.assignmentId,
+          message: `New assignment posted: ${payload.title}`,
+        })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle module.assignment.created', error);
+    }
+  }
+
+  @OnEvent('module.assignment.submitted')
+  async handleModuleAssignmentSubmitted(payload: {
+    submissionId: number;
+    assignmentId: number;
+    moduleId: number;
+    courseId: number;
+    studentId: string;
+    assignmentTitle: string;
+  }) {
+    try {
+      await this.notificationsService.notifyAdmins({
+        type: 'module_assignment_submitted',
+        relatedId: payload.submissionId,
+        message: `A student submitted "${payload.assignmentTitle}".`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle module.assignment.submitted', error);
+    }
+  }
+
+  @OnEvent('module.note.created')
+  async handleModuleNoteCreated(payload: {
+    noteId: number;
+    moduleId: number;
+    courseId: number;
+    title: string;
+    studentIds: string[];
+  }) {
+    try {
+      await this.notificationsService.createMany(
+        payload.studentIds.map((studentId) => ({
+          userId: studentId,
+          type: 'module_note' as const,
+          relatedId: payload.noteId,
+          message: `New note posted: ${payload.title}`,
+        })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle module.note.created', error);
+    }
+  }
+
+  @OnEvent('module.resource.created')
+  async handleModuleResourceCreated(payload: {
+    resourceId: number;
+    moduleId: number;
+    courseId: number;
+    title: string;
+    studentIds: string[];
+  }) {
+    try {
+      await this.notificationsService.createMany(
+        payload.studentIds.map((studentId) => ({
+          userId: studentId,
+          type: 'module_resource' as const,
+          relatedId: payload.resourceId,
+          message: `New resource posted: ${payload.title}`,
+        })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle module.resource.created', error);
+    }
+  }
+
+  @OnEvent('module.announcement.created')
+  async handleModuleAnnouncementCreated(payload: {
+    announcementId: number;
+    moduleId: number;
+    courseId: number;
+    title: string;
+    studentIds: string[];
+  }) {
+    try {
+      await this.notificationsService.createMany(
+        payload.studentIds.map((studentId) => ({
+          userId: studentId,
+          type: 'module_announcement' as const,
+          relatedId: payload.announcementId,
+          message: `New announcement: ${payload.title}`,
+        })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle module.announcement.created', error);
+    }
+  }
+
+  @OnEvent('module.query.created')
+  async handleModuleQueryCreated(payload: {
+    queryId: number;
+    moduleId: number;
+    courseId: number;
+    studentId: string;
+    studentName: string;
+    body: string;
+  }) {
+    try {
+      await this.notificationsService.notifyAdmins({
+        type: 'module_query',
+        relatedId: payload.queryId,
+        message: `${payload.studentName} asked a question in a live class.`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle module.query.created', error);
+    }
+  }
+
+  @OnEvent('module.query.replied')
+  async handleModuleQueryReplied(payload: {
+    queryId: number;
+    moduleId: number;
+    courseId: number;
+    studentId: string;
+    authorName: string;
+  }) {
+    try {
+      await this.notificationsService.create({
+        userId: payload.studentId,
+        type: 'module_query',
+        relatedId: payload.queryId,
+        message: `${payload.authorName} replied to your question.`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle module.query.replied', error);
+    }
+  }
 }

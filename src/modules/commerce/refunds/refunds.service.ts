@@ -248,21 +248,21 @@ export class RefundsService {
       .set({ status: 'refunded' })
       .where(eq(schema.transactions.id, transaction.id));
 
-    const purchasedSections = await tx
-      .select({ sectionId: schema.transactionSections.sectionId })
-      .from(schema.transactionSections)
-      .where(eq(schema.transactionSections.transactionId, transaction.id));
+    const purchasedModules = await tx
+      .select({ moduleId: schema.transactionModules.moduleId })
+      .from(schema.transactionModules)
+      .where(eq(schema.transactionModules.transactionId, transaction.id));
 
-    if (purchasedSections.length > 0) {
+    if (purchasedModules.length > 0) {
       await tx
-        .update(schema.sectionEnrollments)
+        .update(schema.moduleEnrollments)
         .set({ status: 'refunded' })
         .where(
           and(
-            eq(schema.sectionEnrollments.studentId, transaction.studentId),
+            eq(schema.moduleEnrollments.studentId, transaction.studentId),
             inArray(
-              schema.sectionEnrollments.sectionId,
-              purchasedSections.map((s) => s.sectionId),
+              schema.moduleEnrollments.moduleId,
+              purchasedModules.map((m) => m.moduleId),
             ),
           ),
         );

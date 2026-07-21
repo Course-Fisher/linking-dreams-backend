@@ -136,9 +136,9 @@ export class EnrollmentsService {
     const wantsFreeTier = dto.mode === 'free';
 
     if (course.isFree) {
-      if (dto.sectionIds || dto.couponCode) {
+      if (dto.moduleIds || dto.couponCode) {
         throw new BadRequestException(
-          'Section purchases and coupons only apply to paid courses',
+          'Module purchases and coupons only apply to paid courses',
         );
       }
       if (existing) {
@@ -198,9 +198,9 @@ export class EnrollmentsService {
           'You already have a pending enrollment request for this course',
         );
       }
-      if (dto.sectionIds || dto.couponCode) {
+      if (dto.moduleIds || dto.couponCode) {
         throw new BadRequestException(
-          'Section purchases and coupons require a full or partial purchase',
+          'Module purchases and coupons require a full or partial purchase',
         );
       }
 
@@ -244,10 +244,10 @@ export class EnrollmentsService {
 
     let originalAmount = course.price ?? '0';
 
-    if (dto.sectionIds && dto.sectionIds.length > 0) {
-      originalAmount = await this.resolveSectionPurchaseAmount(
+    if (dto.moduleIds && dto.moduleIds.length > 0) {
+      originalAmount = await this.resolveModulePurchaseAmount(
         dto.courseId,
-        dto.sectionIds,
+        dto.moduleIds,
         session.user.id,
       );
     }
@@ -278,7 +278,7 @@ export class EnrollmentsService {
           discountAmount,
           couponId,
           remarks: dto.remarks,
-          sectionIds: dto.sectionIds,
+          moduleIds: dto.moduleIds,
         },
         tx,
       );
@@ -326,15 +326,15 @@ export class EnrollmentsService {
     pending: { id: number; couponId: number | null },
     dto: CreateEnrollmentIntentDto,
   ): Promise<boolean> {
-    const pendingSections = await this.database
-      .select({ sectionId: schema.transactionSections.sectionId })
-      .from(schema.transactionSections)
-      .where(eq(schema.transactionSections.transactionId, pending.id));
+    const pendingModules = await this.database
+      .select({ moduleId: schema.transactionModules.moduleId })
+      .from(schema.transactionModules)
+      .where(eq(schema.transactionModules.transactionId, pending.id));
 
-    const pendingIds = pendingSections
-      .map((s) => s.sectionId)
+    const pendingIds = pendingModules
+      .map((m) => m.moduleId)
       .sort((a, b) => a - b);
-    const requestIds = [...(dto.sectionIds ?? [])].sort((a, b) => a - b);
+    const requestIds = [...(dto.moduleIds ?? [])].sort((a, b) => a - b);
     if (
       pendingIds.length !== requestIds.length ||
       pendingIds.some((id, i) => id !== requestIds[i])
@@ -360,8 +360,8 @@ export class EnrollmentsService {
         .delete(schema.couponRedemptions)
         .where(eq(schema.couponRedemptions.transactionId, transactionId));
       await tx
-        .delete(schema.transactionSections)
-        .where(eq(schema.transactionSections.transactionId, transactionId));
+        .delete(schema.transactionModules)
+        .where(eq(schema.transactionModules.transactionId, transactionId));
       await tx
         .update(schema.transactions)
         .set({ status: 'failed' })
@@ -369,48 +369,46 @@ export class EnrollmentsService {
     });
   }
 
-  private async resolveSectionPurchaseAmount(
+  private async resolveModulePurchaseAmount(
     courseId: number,
-    sectionIds: number[],
+    moduleIds: number[],
     studentId: string,
   ): Promise<string> {
-    const sections = await this.database.query.sections.findMany({
+    const modules = await this.database.query.courseModules.findMany({
       where: and(
-        inArray(schema.sections.id, sectionIds),
-        eq(schema.sections.courseId, courseId),
-        eq(schema.sections.isPublished, true),
+        inArray(schema.courseModules.id, moduleIds),
+        eq(schema.courseModules.courseId, courseId),
+        eq(schema.courseModules.isPublished, true),
       ),
     });
 
-    if (sections.length !== sectionIds.length) {
+    if (modules.length !== moduleIds.length) {
       throw new NotFoundException(
-        'One or more sections were not found in this course',
+        'One or more modules were not found in this course',
       );
     }
 
-    const unpriced = sections.find((s) => s.price === null);
+    const unpriced = modules.find((m) => m.price === null);
     if (unpriced) {
       throw new BadRequestException(
-        `Section "${unpriced.title}" is not available for individual purchase`,
+        `Module "${unpriced.title}" is not available for individual purchase`,
       );
     }
 
-    const alreadyOwned = await this.database.query.sectionEnrollments.findFirst(
-      {
-        where: and(
-          eq(schema.sectionEnrollments.studentId, studentId),
-          inArray(schema.sectionEnrollments.sectionId, sectionIds),
-          inArray(schema.sectionEnrollments.status, ['active', 'completed']),
-        ),
-      },
-    );
+    const alreadyOwned = await this.database.query.moduleEnrollments.findFirst({
+      where: and(
+        eq(schema.moduleEnrollments.studentId, studentId),
+        inArray(schema.moduleEnrollments.moduleId, moduleIds),
+        inArray(schema.moduleEnrollments.status, ['active', 'completed']),
+      ),
+    });
     if (alreadyOwned) {
       throw new ConflictException(
-        'You already have access to one or more of these sections',
+        'You already have access to one or more of these modules',
       );
     }
 
-    const total = sections.reduce((sum, s) => sum + Number(s.price), 0);
+    const total = modules.reduce((sum, m) => sum + Number(m.price), 0);
     return total.toFixed(2);
   }
 
