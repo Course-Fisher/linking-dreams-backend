@@ -46,6 +46,15 @@ import { AdminAnalyticsModule } from '@modules/platform/admin-analytics/admin-an
 import { InstructorModule } from '@modules/instructor/instructor.module';
 import { OrganizationModule } from '@modules/organization/organization.module';
 
+import { CourseModulesModule } from '@modules/live-classes/course-modules/course-modules.module';
+import { ModuleNotesModule } from '@modules/live-classes/module-notes/module-notes.module';
+import { ModuleResourcesModule } from '@modules/live-classes/module-resources/module-resources.module';
+import { ModuleAssignmentsModule } from '@modules/live-classes/module-assignments/module-assignments.module';
+import { ModuleAnnouncementsModule } from '@modules/live-classes/module-announcements/module-announcements.module';
+import { ModuleQueriesModule } from '@modules/live-classes/module-queries/module-queries.module';
+import { ModuleAttendanceModule } from '@modules/live-classes/module-attendance/module-attendance.module';
+import { ModuleProgressModule } from '@modules/live-classes/module-progress/module-progress.module';
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -102,6 +111,15 @@ import { OrganizationModule } from '@modules/organization/organization.module';
 
     InstructorModule,
     OrganizationModule,
+
+    CourseModulesModule,
+    ModuleNotesModule,
+    ModuleResourcesModule,
+    ModuleAssignmentsModule,
+    ModuleAnnouncementsModule,
+    ModuleQueriesModule,
+    ModuleAttendanceModule,
+    ModuleProgressModule,
   ],
   controllers: [],
   providers: [],

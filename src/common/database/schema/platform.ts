@@ -31,6 +31,13 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'refund_approved',
   'refund_rejected',
   'student_checked_in',
+  'module_published',
+  'module_assignment',
+  'module_assignment_submitted',
+  'module_note',
+  'module_resource',
+  'module_announcement',
+  'module_query',
 ]);
 
 export const notifications = pgTable(

@@ -13,7 +13,8 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
-import { courses, sections } from './courses';
+import { courses } from './courses';
+import { courseModules } from './course-modules';
 import { enrollmentStatusEnum, transactions } from './commerce';
 
 export const paymentProviderEnum = pgEnum('payment_provider', [
@@ -157,32 +158,30 @@ export const refundRequests = pgTable(
   ],
 );
 
-export const transactionSections = pgTable(
-  'transaction_sections',
+export const transactionModules = pgTable(
+  'transaction_modules',
   {
     id: integer().primaryKey().generatedAlwaysAsIdentity(),
     transactionId: integer('transaction_id')
       .notNull()
       .references(() => transactions.id, { onDelete: 'cascade' }),
-    sectionId: integer('section_id')
+    moduleId: integer('module_id')
       .notNull()
-      .references(() => sections.id, { onDelete: 'cascade' }),
+      .references(() => courseModules.id, { onDelete: 'cascade' }),
   },
-  (t) => [
-    uniqueIndex('uq_transaction_section').on(t.transactionId, t.sectionId),
-  ],
+  (t) => [uniqueIndex('uq_transaction_module').on(t.transactionId, t.moduleId)],
 );
 
-export const sectionEnrollments = pgTable(
-  'section_enrollments',
+export const moduleEnrollments = pgTable(
+  'module_enrollments',
   {
     id: integer().primaryKey().generatedAlwaysAsIdentity(),
     studentId: text('student_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    sectionId: integer('section_id')
+    moduleId: integer('module_id')
       .notNull()
-      .references(() => sections.id, { onDelete: 'cascade' }),
+      .references(() => courseModules.id, { onDelete: 'cascade' }),
     courseId: integer('course_id')
       .notNull()
       .references(() => courses.id, { onDelete: 'cascade' }),
@@ -194,11 +193,11 @@ export const sectionEnrollments = pgTable(
     completedAt: timestamp('completed_at'),
   },
   (t) => [
-    uniqueIndex('uq_section_enrollment_student_section').on(
+    uniqueIndex('uq_module_enrollment_student_module').on(
       t.studentId,
-      t.sectionId,
+      t.moduleId,
     ),
-    index('idx_section_enrollments_course').on(t.courseId),
+    index('idx_module_enrollments_course').on(t.courseId),
   ],
 );
 
@@ -262,33 +261,33 @@ export const refundRequestsRelations = relations(refundRequests, ({ one }) => ({
   }),
 }));
 
-export const transactionSectionsRelations = relations(
-  transactionSections,
+export const transactionModulesRelations = relations(
+  transactionModules,
   ({ one }) => ({
     transaction: one(transactions, {
-      fields: [transactionSections.transactionId],
+      fields: [transactionModules.transactionId],
       references: [transactions.id],
     }),
-    section: one(sections, {
-      fields: [transactionSections.sectionId],
-      references: [sections.id],
+    module: one(courseModules, {
+      fields: [transactionModules.moduleId],
+      references: [courseModules.id],
     }),
   }),
 );
 
-export const sectionEnrollmentsRelations = relations(
-  sectionEnrollments,
+export const moduleEnrollmentsRelations = relations(
+  moduleEnrollments,
   ({ one }) => ({
     student: one(user, {
-      fields: [sectionEnrollments.studentId],
+      fields: [moduleEnrollments.studentId],
       references: [user.id],
     }),
-    section: one(sections, {
-      fields: [sectionEnrollments.sectionId],
-      references: [sections.id],
+    module: one(courseModules, {
+      fields: [moduleEnrollments.moduleId],
+      references: [courseModules.id],
     }),
     course: one(courses, {
-      fields: [sectionEnrollments.courseId],
+      fields: [moduleEnrollments.courseId],
       references: [courses.id],
     }),
   }),

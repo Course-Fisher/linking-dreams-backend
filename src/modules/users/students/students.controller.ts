@@ -8,7 +8,10 @@ import {
   Post,
   Put,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   MemberHasPermission,
   Session,
@@ -51,6 +54,15 @@ export class StudentsController {
     @Session() session: UserSession,
   ) {
     return this.studentsService.updateMyProfile(dto, session);
+  }
+
+  @Post('me/avatar')
+  @UseInterceptors(FileInterceptor('file'))
+  updateMyAvatar(
+    @UploadedFile() file: Express.Multer.File,
+    @Session() session: UserSession,
+  ) {
+    return this.studentsService.updateMyAvatar(file, session);
   }
 
   @Get('me/preferences')
