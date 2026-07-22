@@ -24,6 +24,11 @@ import { Observable } from 'rxjs';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
+import {
+  buildFilterOptions,
+  resolveTypeFilter,
+  type FilterPersona,
+} from './notification-categories';
 import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
 import { SetNotificationPreferencesDto } from './dto/set-notification-preferences.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
@@ -56,20 +61,33 @@ export class NotificationsController {
     @Session() session: UserSession,
     @Query() query: NotificationsQueryDto,
   ) {
+    const type = resolveTypeFilter(query.type, query.category);
+
     if (this.authorizationService.isAdmin(session))
       return this.notificationsService.findAllForAdmin({
         userId: query.studentId ?? session.user.id,
-        type: query.type,
+        type,
         isRead: query.isRead,
         page: query.page ?? 1,
         limit: query.limit,
       });
     return this.notificationsService.findAllForUser(session, {
-      type: query.type,
+      type,
       isRead: query.isRead,
       page: query.page ?? 1,
       limit: query.limit,
     });
+  }
+
+  @Get('filters')
+  getFilterOptions(@Session() session: UserSession) {
+    return buildFilterOptions(this.resolvePersona(session));
+  }
+
+  private resolvePersona(session: UserSession): FilterPersona {
+    if (this.authorizationService.isAdmin(session)) return 'admin';
+    if (this.authorizationService.isInstructor(session)) return 'instructor';
+    return 'student';
   }
 
   @Get('unread')

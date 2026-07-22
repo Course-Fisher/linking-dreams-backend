@@ -17,6 +17,8 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'enrollment',
   'course_published',
   'course_unpublished',
+  'course_rejected',
+  'course_review_reply',
   'course_completed',
   'transaction_initiated',
   'transaction_completed',

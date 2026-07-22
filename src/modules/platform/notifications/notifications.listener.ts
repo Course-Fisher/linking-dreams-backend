@@ -168,6 +168,57 @@ export class NotificationsListener {
     }
   }
 
+  @OnEvent('course.rejected')
+  async handleCourseRejected(payload: {
+    courseId: number;
+    title: string;
+    teacherId: string;
+    reason: string;
+  }) {
+    try {
+      if (!payload.teacherId) return;
+
+      await this.notificationsService.create({
+        userId: payload.teacherId,
+        type: 'course_rejected',
+        relatedId: payload.courseId,
+        message: `Your course "${payload.title}" was rejected. Reply in the review thread to discuss it.`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle course.rejected', error);
+    }
+  }
+
+  @OnEvent('course.review.replied')
+  async handleCourseReviewReplied(payload: {
+    courseId: number;
+    title: string;
+    teacherId: string;
+    authorRole: 'admin' | 'instructor';
+    message: string;
+  }) {
+    try {
+      if (payload.authorRole === 'instructor') {
+        await this.notificationsService.notifyAdmins({
+          type: 'course_review_reply',
+          relatedId: payload.courseId,
+          message: `The instructor replied on the review thread for "${payload.title}".`,
+        });
+        return;
+      }
+
+      if (!payload.teacherId) return;
+      await this.notificationsService.create({
+        userId: payload.teacherId,
+        type: 'course_review_reply',
+        relatedId: payload.courseId,
+        message: `An admin replied on the review thread for "${payload.title}".`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle course.review.replied', error);
+    }
+  }
+
   @OnEvent('announcement.created')
   async handleAnnouncementCreated(payload: {
     announcementId: number;

@@ -1,25 +1,16 @@
-import { IsOptional, IsEnum, IsBoolean, IsString } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsOptional, IsIn, IsBoolean, IsString } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
 import { PaginationQueryDto } from '@dto/pagination.dto';
+import {
+  NOTIFICATION_CATEGORIES,
+  NOTIFICATION_TYPES,
+} from '../notification-categories';
+import type {
+  NotificationCategory,
+  NotificationType,
+} from '../notification-categories';
 
-export enum NotificationType {
-  ANNOUNCEMENT = 'announcement',
-  REVIEW = 'review',
-  ENROLLMENT = 'enrollment',
-  COURSE_PUBLISHED = 'course_published',
-  COURSE_UNPUBLISHED = 'course_unpublished',
-  COURSE_COMPLETED = 'course_completed',
-  TRANSACTION_INITIATED = 'transaction_initiated',
-  TRANSACTION_COMPLETED = 'transaction_completed',
-  WELCOME = 'welcome',
-  INSTRUCTOR_APPLICATION = 'instructor_application',
-  INSTRUCTOR_APPROVED = 'instructor_approved',
-  CERTIFICATE_ISSUED = 'certificate_issued',
-  QUIZ_PASSED = 'quiz_passed',
-  QA_QUESTION = 'qa_question',
-  QA_ANSWER = 'qa_answer',
-  STUDENT_CHECKED_IN = 'student_checked_in',
-}
+export type { NotificationType, NotificationCategory };
 
 export class NotificationsQueryDto extends PaginationQueryDto {
   @IsOptional()
@@ -27,8 +18,15 @@ export class NotificationsQueryDto extends PaginationQueryDto {
   studentId?: string;
 
   @IsOptional()
-  @IsEnum(NotificationType)
-  type?: NotificationType;
+  @Transform(({ value }) =>
+    value === undefined ? undefined : Array.isArray(value) ? value : [value],
+  )
+  @IsIn(NOTIFICATION_TYPES, { each: true })
+  type?: NotificationType[];
+
+  @IsOptional()
+  @IsIn(NOTIFICATION_CATEGORIES)
+  category?: NotificationCategory;
 
   @IsOptional()
   @Type(() => Boolean)
