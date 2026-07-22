@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { count, eq, ne, sql, and, type SQL } from 'drizzle-orm';
+import { count, eq, isNotNull, ne, sql, and, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -28,6 +28,9 @@ export class AdminService {
       activeEnrollments,
       completedEnrollments,
       pendingTransactions,
+      pendingVerificationTransactions,
+      pendingInstructorApplications,
+      pendingRefunds,
     ] = await Promise.all([
       this.database.select({ count: count() }).from(schema.courses),
       this.database
@@ -70,6 +73,23 @@ export class AdminService {
         .select({ count: count() })
         .from(schema.transactions)
         .where(eq(schema.transactions.status, 'pending')),
+      this.database
+        .select({ count: count() })
+        .from(schema.transactions)
+        .where(
+          and(
+            eq(schema.transactions.status, 'pending'),
+            isNotNull(schema.transactions.paymentProofUrl),
+          ),
+        ),
+      this.database
+        .select({ count: count() })
+        .from(schema.instructorProfiles)
+        .where(eq(schema.instructorProfiles.verificationStatus, 'pending')),
+      this.database
+        .select({ count: count() })
+        .from(schema.refundRequests)
+        .where(eq(schema.refundRequests.status, 'pending')),
     ]);
 
     return {
@@ -83,6 +103,11 @@ export class AdminService {
       activeEnrollments: activeEnrollments[0]?.count || 0,
       completedEnrollments: completedEnrollments[0]?.count || 0,
       pendingTransactions: pendingTransactions[0]?.count || 0,
+      pendingVerificationTransactions:
+        pendingVerificationTransactions[0]?.count || 0,
+      pendingInstructorApplications:
+        pendingInstructorApplications[0]?.count || 0,
+      pendingRefunds: pendingRefunds[0]?.count || 0,
     };
   }
 
