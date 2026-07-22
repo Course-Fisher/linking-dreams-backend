@@ -10,4 +10,8 @@ export class AuthorizationService {
   isAdmin(session: UserSession): boolean {
     return getActiveOrganizationKind(session) === 'platform';
   }
+
+  isInstructor(session: UserSession): boolean {
+    return getActiveOrganizationKind(session) === 'instructor';
+  }
 }

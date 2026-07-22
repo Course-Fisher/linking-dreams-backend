@@ -32,6 +32,7 @@ export const courseStatusEnum = pgEnum('course_status', [
   'draft',
   'pending',
   'reviewed',
+  'rejected',
 ]);
 
 export const resourceScopeEnum = pgEnum('resource_scope', [

@@ -53,10 +53,25 @@ export class CourseReviewService {
     authorRole: 'admin' | 'instructor',
     message: string,
   ) {
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { title: true, teacherId: true },
+    });
+    if (!course) throw new NotFoundException('Course not found');
+
     const [event] = await this.database
       .insert(schema.courseReviewEvents)
       .values({ courseId, authorId, authorRole, message })
       .returning();
+
+    this.eventEmitter.emit('course.review.replied', {
+      courseId,
+      title: course.title,
+      teacherId: course.teacherId,
+      authorRole,
+      message,
+    });
+
     return event;
   }
 
@@ -174,6 +189,40 @@ export class CourseReviewService {
     });
 
     return { message: 'Changes requested' };
+  }
+
+  async reject(courseId: number, authorId: string, message: string) {
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { status: true, title: true, teacherId: true },
+    });
+    if (!course) throw new NotFoundException('Course not found');
+    if (course.status !== 'pending') {
+      throw new ConflictException('Course is not awaiting review');
+    }
+
+    await this.database.transaction(async (tx) => {
+      await tx
+        .update(schema.courses)
+        .set({ status: 'rejected', updatedAt: new Date() })
+        .where(eq(schema.courses.id, courseId));
+
+      await tx.insert(schema.courseReviewEvents).values({
+        courseId,
+        authorId,
+        authorRole: 'admin',
+        message,
+      });
+    });
+
+    this.eventEmitter.emit('course.rejected', {
+      courseId,
+      title: course.title,
+      teacherId: course.teacherId,
+      reason: message,
+    });
+
+    return { message: 'Course rejected' };
   }
 
   async publish(courseId: number) {

@@ -193,6 +193,18 @@ export class CoursesController {
   }
 
   @ApiExcludeEndpoint()
+  @Post(':id/reject')
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  reject(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PostFeedbackDto,
+    @Session() session: UserSession,
+  ) {
+    this.assertAdminOnly(session, 'reject a course');
+    return this.courseReviewService.reject(id, session.user.id, dto.message);
+  }
+
+  @ApiExcludeEndpoint()
   @Get(':id/review-events')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
   @RequireCourseOwnership('id')

@@ -1,38 +1,14 @@
-import { IsNumber, IsOptional, IsString } from 'class-validator';
+import { IsNumber, IsOptional, IsString, IsIn } from 'class-validator';
+import { NOTIFICATION_TYPES } from '../notification-categories';
+import type { NotificationType } from '../notification-categories';
 
-export type NotificationType =
-  | 'announcement'
-  | 'review'
-  | 'enrollment'
-  | 'course_published'
-  | 'course_unpublished'
-  | 'course_completed'
-  | 'transaction_initiated'
-  | 'transaction_completed'
-  | 'welcome'
-  | 'instructor_application'
-  | 'instructor_approved'
-  | 'certificate_issued'
-  | 'quiz_passed'
-  | 'qa_question'
-  | 'qa_answer'
-  | 'refund_requested'
-  | 'refund_approved'
-  | 'refund_rejected'
-  | 'student_checked_in'
-  | 'module_published'
-  | 'module_assignment'
-  | 'module_assignment_submitted'
-  | 'module_note'
-  | 'module_resource'
-  | 'module_announcement'
-  | 'module_query';
+export type { NotificationType };
 
 export class CreateNotificationDto {
   @IsString()
   userId: string;
 
-  @IsString()
+  @IsIn(NOTIFICATION_TYPES)
   type: NotificationType;
 
   @IsNumber()

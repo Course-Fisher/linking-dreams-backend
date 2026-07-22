@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { interval, merge, Observable, Subject } from 'rxjs';
 import { map, filter } from 'rxjs/operators';
@@ -49,9 +49,14 @@ const PUSH_CATEGORY_BY_TYPE: Partial<
   qa_answer: 'qaUpdates',
 };
 
+function matchesAnyType(types: NotificationType[]): SQL {
+  if (types.length === 0) return sql`false`;
+  return inArray(schema.notifications.type, types);
+}
+
 interface NotificationsQueryParams {
   userId?: string;
-  type?: NotificationType;
+  type?: NotificationType[];
   isRead?: boolean;
   page?: number;
   limit?: number;
@@ -246,7 +251,7 @@ export class NotificationsService {
     const conditions: (SQL | undefined)[] = [
       eq(schema.notifications.userId, session.user.id),
     ];
-    if (type) conditions.push(eq(schema.notifications.type, type));
+    if (type) conditions.push(matchesAnyType(type));
     if (isRead !== undefined)
       conditions.push(eq(schema.notifications.isRead, isRead));
     const whereCondition = and(...conditions);
@@ -269,7 +274,7 @@ export class NotificationsService {
 
     const conditions: (SQL | undefined)[] = [];
     if (userId) conditions.push(eq(schema.notifications.userId, userId));
-    if (type) conditions.push(eq(schema.notifications.type, type));
+    if (type) conditions.push(matchesAnyType(type));
     if (isRead !== undefined)
       conditions.push(eq(schema.notifications.isRead, isRead));
     const whereCondition =

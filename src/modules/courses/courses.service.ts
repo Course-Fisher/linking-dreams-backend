@@ -39,7 +39,7 @@ import {
 interface CoursesQueryParams {
   search?: string;
   isPublished?: boolean;
-  status?: 'draft' | 'pending' | 'reviewed';
+  status?: 'draft' | 'pending' | 'reviewed' | 'rejected';
   page?: number;
   limit?: number;
   categoryId?: number;
@@ -168,7 +168,7 @@ export class CoursesService {
     level?: 'beginner' | 'intermediate' | 'advanced';
     type?: 'online' | 'offline' | 'private';
     isPublished?: boolean;
-    status?: 'draft' | 'pending' | 'reviewed';
+    status?: 'draft' | 'pending' | 'reviewed' | 'rejected';
     search?: string;
   }): SQL[] {
     const conditions: SQL[] = [];

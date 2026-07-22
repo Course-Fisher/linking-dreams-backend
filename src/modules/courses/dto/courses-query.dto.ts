@@ -20,8 +20,8 @@ export class CoursesQueryDto extends SearchQueryDto {
   isPublished?: boolean;
 
   @IsOptional()
-  @IsIn(['draft', 'pending', 'reviewed'])
-  status?: 'draft' | 'pending' | 'reviewed';
+  @IsIn(['draft', 'pending', 'reviewed', 'rejected'])
+  status?: 'draft' | 'pending' | 'reviewed' | 'rejected';
 
   @IsOptional()
   @Type(() => Number)
