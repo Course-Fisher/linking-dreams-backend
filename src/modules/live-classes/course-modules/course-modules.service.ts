@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -264,6 +264,143 @@ export class CourseModulesService {
     });
 
     return { success: true };
+  }
+
+  async getMatrix(courseId: number, session: UserSession) {
+    await this.courseOwnership.assertCourseOwnership(courseId, session);
+
+    const modules = await this.database
+      .select({
+        id: schema.courseModules.id,
+        title: schema.courseModules.title,
+        order: schema.courseModules.order,
+        price: schema.courseModules.price,
+        status: schema.courseModules.status,
+        startTime: schema.courseModules.startTime,
+      })
+      .from(schema.courseModules)
+      .where(eq(schema.courseModules.courseId, courseId))
+      .orderBy(asc(schema.courseModules.order));
+
+    if (modules.length === 0) return { modules: [], students: [] };
+
+    const moduleIds = modules.map((m) => m.id);
+
+    const [courseEnrollments, moduleEnrollments, attendance] =
+      await Promise.all([
+        this.database
+          .select({
+            studentId: schema.enrollments.studentId,
+            accessType: schema.enrollments.accessType,
+            pricePaid: schema.enrollments.pricePaid,
+            status: schema.enrollments.status,
+          })
+          .from(schema.enrollments)
+          .where(
+            and(
+              eq(schema.enrollments.courseId, courseId),
+              ne(schema.enrollments.accessType, 'free'),
+            ),
+          ),
+        this.database
+          .select({
+            studentId: schema.moduleEnrollments.studentId,
+            moduleId: schema.moduleEnrollments.moduleId,
+            pricePaid: schema.moduleEnrollments.pricePaid,
+            status: schema.moduleEnrollments.status,
+          })
+          .from(schema.moduleEnrollments)
+          .where(eq(schema.moduleEnrollments.courseId, courseId)),
+        this.database
+          .select({
+            studentId: schema.moduleAttendance.studentId,
+            moduleId: schema.moduleAttendance.moduleId,
+            status: schema.moduleAttendance.status,
+            markedAt: schema.moduleAttendance.markedAt,
+          })
+          .from(schema.moduleAttendance)
+          .where(inArray(schema.moduleAttendance.moduleId, moduleIds)),
+      ]);
+
+    const fullAccessById = new Map(
+      courseEnrollments
+        .filter((e) => e.accessType === 'full')
+        .map((e) => [e.studentId, e]),
+    );
+    const moduleEnrollmentByKey = new Map(
+      moduleEnrollments.map((e) => [`${e.studentId}:${e.moduleId}`, e]),
+    );
+    const attendanceByKey = new Map(
+      attendance.map((a) => [`${a.studentId}:${a.moduleId}`, a]),
+    );
+
+    const studentIds = [
+      ...new Set([
+        ...courseEnrollments.map((e) => e.studentId),
+        ...moduleEnrollments.map((e) => e.studentId),
+      ]),
+    ];
+    if (studentIds.length === 0) return { modules, students: [] };
+
+    const users = await this.database
+      .select({
+        studentId: schema.user.id,
+        name: schema.user.name,
+        email: schema.user.email,
+        image: schema.user.image,
+      })
+      .from(schema.user)
+      .where(inArray(schema.user.id, studentIds));
+
+    const students = users
+      .map((student) => {
+        const fullAccess = fullAccessById.get(student.studentId);
+
+        const cells = modules.map((courseModule) => {
+          const key = `${student.studentId}:${courseModule.id}`;
+          const moduleEnrollment = moduleEnrollmentByKey.get(key);
+          const record = attendanceByKey.get(key);
+
+          const access = fullAccess
+            ? ('course' as const)
+            : moduleEnrollment
+              ? ('module' as const)
+              : ('none' as const);
+
+          return {
+            moduleId: courseModule.id,
+            access,
+            pricePaid: access === 'module' ? moduleEnrollment!.pricePaid : null,
+            isRefunded:
+              access === 'module'
+                ? moduleEnrollment!.status === 'refunded'
+                : fullAccess?.status === 'refunded',
+            attendance: access === 'none' ? null : (record?.status ?? null),
+            markedAt: record?.markedAt ?? null,
+          };
+        });
+
+        const accessible = cells.filter((c) => c.access !== 'none');
+        const attended = accessible.filter((c) => c.attendance === 'present');
+
+        return {
+          ...student,
+          accessType: fullAccess ? ('full' as const) : ('partial' as const),
+          totalPaid: fullAccess
+            ? (fullAccess.pricePaid ?? '0')
+            : cells
+                .reduce((sum, c) => sum + Number(c.pricePaid ?? 0), 0)
+                .toFixed(2),
+          modulesOwned: accessible.length,
+          attendanceRate: accessible.length
+            ? Math.round((attended.length / accessible.length) * 100)
+            : 0,
+          cells,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    return { modules, students };
   }
 
   private emitPublished(

@@ -66,6 +66,16 @@ export class CourseModulesController {
   }
 
   @ApiExcludeEndpoint()
+  @Get('matrix')
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  getMatrix(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Session() session: UserSession,
+  ) {
+    return this.courseModulesService.getMatrix(courseId, session);
+  }
+
+  @ApiExcludeEndpoint()
   @Patch('price-split')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   setPriceSplit(
