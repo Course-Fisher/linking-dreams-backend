@@ -17,6 +17,10 @@ import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { FinanceService } from './finance.service';
+import {
+  DaybookQueryDto,
+  FinanceRangeQueryDto,
+} from './dto/finance-query.dto';
 
 @ApiExcludeController()
 @Controller('finance')
@@ -44,6 +48,23 @@ export class FinanceController {
     const instructorId =
       await this.instructorContext.resolveInstructorId(session);
     return this.financeService.getSettlementHistory(instructorId, query);
+  }
+
+  @Get('daybook')
+  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  getDaybook(@Session() session: UserSession, @Query() query: DaybookQueryDto) {
+    this.assertAdmin(session);
+    return this.financeService.getDaybook(query);
+  }
+
+  @Get('ledger')
+  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  getLedger(
+    @Session() session: UserSession,
+    @Query() query: FinanceRangeQueryDto,
+  ) {
+    this.assertAdmin(session);
+    return this.financeService.getLedger(query);
   }
 
   @Get('instructors')
