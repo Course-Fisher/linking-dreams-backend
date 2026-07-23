@@ -4,10 +4,15 @@ import { EnrollmentsController } from './enrollments.controller';
 import { TransactionsModule } from '../transactions/transactions.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { CouponsModule } from '../coupons/coupons.module';
-import { ProgressModule } from '@modules/learning/progress/progress.module';
+import { ModuleProgressModule } from '@modules/live-classes/module-progress/module-progress.module';
 
 @Module({
-  imports: [TransactionsModule, PaymentsModule, CouponsModule, ProgressModule],
+  imports: [
+    TransactionsModule,
+    PaymentsModule,
+    CouponsModule,
+    ModuleProgressModule,
+  ],
   providers: [EnrollmentsService],
   controllers: [EnrollmentsController],
   exports: [EnrollmentsService],

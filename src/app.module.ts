@@ -38,6 +38,7 @@ import { InstructorProfilesModule } from '@modules/users/instructor-profiles/ins
 import { InstructorAnalyticsModule } from '@modules/users/instructor-analytics/instructor-analytics.module';
 
 import { BannersModule } from '@modules/platform/banners/banners.module';
+import { AdvertisementsModule } from '@modules/platform/advertisements/advertisements.module';
 import { FaqsModule } from '@modules/platform/faqs/faqs.module';
 import { NotificationsModule } from '@modules/platform/notifications/notifications.module';
 import { SettingsModule } from '@modules/platform/settings/settings.module';
@@ -104,6 +105,7 @@ import { ModuleProgressModule } from '@modules/live-classes/module-progress/modu
     InstructorAnalyticsModule,
 
     BannersModule,
+    AdvertisementsModule,
     FaqsModule,
     NotificationsModule,
     SettingsModule,

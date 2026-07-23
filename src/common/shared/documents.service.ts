@@ -11,6 +11,7 @@ type DocumentOwnerType =
 
 export interface DocumentFileInput {
   url: string;
+  name?: string | null;
   cloudinaryPublicId?: string | null;
 }
 
@@ -24,6 +25,7 @@ export class DocumentsService {
   private toDocumentFiles(files: DocumentFileInput[]): DocumentFile[] {
     return files.map((f) => ({
       id: randomUUID(),
+      name: f.name ?? null,
       url: f.url,
       cloudinaryPublicId: f.cloudinaryPublicId ?? null,
     }));

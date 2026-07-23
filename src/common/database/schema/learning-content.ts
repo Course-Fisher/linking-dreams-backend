@@ -30,6 +30,7 @@ export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
 
 export interface DocumentFile {
   id: string;
+  name?: string | null;
   url: string;
   cloudinaryPublicId: string | null;
 }

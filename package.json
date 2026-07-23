@@ -28,6 +28,7 @@
     "auth:generate": "npx @better-auth/cli@latest generate --config src/config/auth-cli.ts",
     "db:seed": "tsx scripts/seed/seed.ts",
     "db:seed:ai": "tsx scripts/seed/seed-ai-category.ts",
+    "db:seed:advertisements": "tsx scripts/seed/seed-advertisements.ts",
     "db:backfill:email-verified": "tsx scripts/backfill-email-verified.ts"
   },
   "dependencies": {

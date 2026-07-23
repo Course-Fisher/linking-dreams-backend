@@ -12,6 +12,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { DocumentsService } from '@shared/documents.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CourseModulesService } from '../course-modules/course-modules.service';
 import { CreateModuleAssignmentDto } from './dto/create-module-assignment.dto';
@@ -24,6 +25,7 @@ export class ModuleAssignmentsService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnership: CourseOwnershipService,
     private readonly studentAccess: StudentCourseAccessService,
+    private readonly documentsService: DocumentsService,
     private readonly courseModulesService: CourseModulesService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
@@ -102,6 +104,29 @@ export class ModuleAssignmentsService {
     return assignment;
   }
 
+  private async withFiles<T extends { id: number }>(assignment: T) {
+    const doc = await this.documentsService.findByOwner(
+      'module_assignment',
+      assignment.id,
+    );
+    return { ...assignment, files: doc?.files ?? [] };
+  }
+
+  private async withFilesMany<T extends { id: number }>(assignments: T[]) {
+    if (assignments.length === 0) return [];
+    const docs = await this.documentsService.findByOwners(
+      'module_assignment',
+      assignments.map((a) => a.id),
+    );
+    const filesByOwner = new Map(
+      docs.map((d) => [d.ownerId, d.files] as const),
+    );
+    return assignments.map((a) => ({
+      ...a,
+      files: filesByOwner.get(a.id) ?? [],
+    }));
+  }
+
   async create(
     moduleId: number,
     dto: CreateModuleAssignmentDto,
@@ -111,7 +136,7 @@ export class ModuleAssignmentsService {
       await this.courseModulesService.resolveModuleCourseId(moduleId);
     await this.courseOwnership.assertCourseOwnership(courseId, session);
 
-    const { studentIds = [], dueAt, ...rest } = dto;
+    const { studentIds = [], dueAt, files, ...rest } = dto;
     if (studentIds.length) {
       const enrolled = await this.studentAccess.getEnrolledStudentIds(
         courseId,
@@ -151,6 +176,14 @@ export class ModuleAssignmentsService {
       );
     }
 
+    if (files?.length) {
+      await this.documentsService.upsertForOwner(
+        'module_assignment',
+        assignment.id,
+        { files },
+      );
+    }
+
     this.eventEmitter.emit('module.assignment.created', {
       assignmentId: assignment.id,
       moduleId,
@@ -164,7 +197,10 @@ export class ModuleAssignmentsService {
           ),
     });
 
-    return { ...assignment, recipientIds: studentIds };
+    return {
+      ...(await this.withFiles(assignment)),
+      recipientIds: studentIds,
+    };
   }
 
   async findAllForInstructor(moduleId: number, session: UserSession) {
@@ -176,7 +212,7 @@ export class ModuleAssignmentsService {
       where: eq(schema.moduleAssignments.moduleId, moduleId),
       orderBy: asc(schema.moduleAssignments.order),
     });
-    return this.withRecipientsMany(rows);
+    return this.withRecipientsMany(await this.withFilesMany(rows));
   }
 
   async findAllForStudent(moduleId: number, session: UserSession) {
@@ -191,7 +227,7 @@ export class ModuleAssignmentsService {
       throw new ForbiddenException('You do not have access to this module');
     }
 
-    return this.database
+    const rows = await this.database
       .select()
       .from(schema.moduleAssignments)
       .where(
@@ -201,6 +237,8 @@ export class ModuleAssignmentsService {
         ),
       )
       .orderBy(asc(schema.moduleAssignments.order));
+
+    return this.withFilesMany(rows);
   }
 
   async findOne(assignmentId: number, session: UserSession) {
@@ -213,7 +251,10 @@ export class ModuleAssignmentsService {
       )
     ) {
       const [withRecipients] = await this.withRecipientsMany([assignment]);
-      return withRecipients;
+      return {
+        ...(await this.withFiles(assignment)),
+        recipientIds: withRecipients.recipientIds,
+      };
     }
 
     const hasAccess = (await this.isAssignmentRecipient(
@@ -231,7 +272,7 @@ export class ModuleAssignmentsService {
         'You must have access to this module to view this assignment',
       );
     }
-    return assignment;
+    return this.withFiles(assignment);
   }
 
   async update(
@@ -242,7 +283,7 @@ export class ModuleAssignmentsService {
     const current = await this.getAssignmentOrThrow(assignmentId);
     await this.courseOwnership.assertCourseOwnership(current.courseId, session);
 
-    const { studentIds, dueAt, ...rest } = dto;
+    const { studentIds, dueAt, files, ...rest } = dto;
     const targetingChanged = studentIds !== undefined;
 
     const [updated] = await this.database
@@ -261,9 +302,19 @@ export class ModuleAssignmentsService {
         studentIds ?? [],
       );
     }
+    if (files !== undefined) {
+      await this.documentsService.upsertForOwner(
+        'module_assignment',
+        assignmentId,
+        { files },
+      );
+    }
 
     const [withRecipients] = await this.withRecipientsMany([updated]);
-    return withRecipients;
+    return {
+      ...(await this.withFiles(updated)),
+      recipientIds: withRecipients.recipientIds,
+    };
   }
 
   async remove(assignmentId: number, session: UserSession) {
@@ -273,6 +324,10 @@ export class ModuleAssignmentsService {
     await this.database
       .delete(schema.moduleAssignments)
       .where(eq(schema.moduleAssignments.id, assignmentId));
+    await this.documentsService.deleteForOwner(
+      'module_assignment',
+      assignmentId,
+    );
 
     return { success: true };
   }

@@ -19,6 +19,10 @@ export class ResourceFileDto {
 
   @IsOptional()
   @IsString()
+  name?: string;
+
+  @IsOptional()
+  @IsString()
   cloudinaryPublicId?: string;
 }
 
