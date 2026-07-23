@@ -19,7 +19,7 @@ import { InstructorContextService } from '@shared/instructor-context.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { PaymentsService } from '../payments/payments.service';
 import { CouponsService } from '../coupons/coupons.service';
-import { ProgressService } from '@modules/learning/progress/progress.service';
+import { ModuleProgressService } from '@modules/live-classes/module-progress/module-progress.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
@@ -65,7 +65,7 @@ export class EnrollmentsService {
     private readonly couponsService: CouponsService,
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
-    private readonly progressService: ProgressService,
+    private readonly moduleProgressService: ModuleProgressService,
   ) {}
 
   private nextCrn(courseId: number) {
@@ -122,6 +122,8 @@ export class EnrollmentsService {
           id: true,
           title: true,
           price: true,
+          discountedPrice: true,
+          discountEndsAt: true,
           isFree: true,
           isPublished: true,
           teacherId: true,
@@ -243,27 +245,39 @@ export class EnrollmentsService {
     }
 
     let originalAmount = course.price ?? '0';
+    let baseAmount = originalAmount;
 
     if (dto.moduleIds && dto.moduleIds.length > 0) {
-      originalAmount = await this.resolveModulePurchaseAmount(
+      originalAmount = baseAmount = await this.resolveModulePurchaseAmount(
         dto.courseId,
         dto.moduleIds,
         session.user.id,
       );
+    } else if (
+      course.discountedPrice != null &&
+      Number(course.discountedPrice) > 0 &&
+      Number(course.discountedPrice) < Number(originalAmount) &&
+      (!course.discountEndsAt || course.discountEndsAt > new Date())
+    ) {
+      baseAmount = course.discountedPrice;
     }
 
-    let discountAmount = '0';
+    let discountAmount = (
+      Number(originalAmount) - Number(baseAmount)
+    ).toFixed(2);
     let couponId: number | undefined;
 
     if (dto.couponCode) {
       const result = await this.couponsService.validateAndCompute(
         dto.couponCode,
         dto.courseId,
-        originalAmount,
+        baseAmount,
         session.user.id,
       );
       couponId = result.couponId;
-      discountAmount = result.discountAmount;
+      discountAmount = (
+        Number(discountAmount) + Number(result.discountAmount)
+      ).toFixed(2);
     }
 
     const amount = (Number(originalAmount) - Number(discountAmount)).toFixed(2);
@@ -532,7 +546,7 @@ export class EnrollmentsService {
       ),
     ];
     const progressByCourse =
-      await this.progressService.getProgressSummaryForCourses(
+      await this.moduleProgressService.getProgressSummaryForCourses(
         courseIds,
         session.user.id,
       );

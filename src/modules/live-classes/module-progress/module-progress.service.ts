@@ -1,12 +1,16 @@
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
-import { StudentCourseAccessService } from '@shared/student-course-access.service';
+import {
+  ACCESS_STATUSES,
+  StudentCourseAccessService,
+} from '@shared/student-course-access.service';
 import { CourseModulesService } from '../course-modules/course-modules.service';
 import { UpdateModuleProgressDto } from './dto/update-module-progress.dto';
 
@@ -15,6 +19,7 @@ export class ModuleProgressService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
+    private readonly eventEmitter: EventEmitter2,
     private readonly courseOwnership: CourseOwnershipService,
     private readonly studentAccess: StudentCourseAccessService,
     private readonly courseModulesService: CourseModulesService,
@@ -69,7 +74,282 @@ export class ModuleProgressService {
       })
       .returning();
 
-    return progress;
+    let courseCompleted = false;
+    if (completing) {
+      const fullEnrollment = await this.database.query.enrollments.findFirst({
+        columns: { id: true, status: true },
+        where: and(
+          eq(schema.enrollments.studentId, session.user.id),
+          eq(schema.enrollments.courseId, courseId),
+          eq(schema.enrollments.accessType, 'full'),
+          inArray(schema.enrollments.status, [...ACCESS_STATUSES]),
+        ),
+      });
+      if (fullEnrollment) {
+        courseCompleted =
+          fullEnrollment.status === 'completed'
+            ? true
+            : await this.maybeCompleteCourse(
+                courseId,
+                fullEnrollment.id,
+                session.user.id,
+              );
+      }
+    }
+
+    return { progress, courseCompleted };
+  }
+
+  async getCourseProgress(courseId: number, session: UserSession) {
+    const modules = await this.publishedModuleIds(courseId);
+    const moduleIds = modules.map((m) => m.id);
+
+    const progressRows = moduleIds.length
+      ? await this.database
+          .select({
+            moduleId: schema.moduleProgress.moduleId,
+            isCompleted: schema.moduleProgress.isCompleted,
+            watchedSeconds: schema.moduleProgress.watchedSeconds,
+            lastWatchedAt: schema.moduleProgress.lastWatchedAt,
+          })
+          .from(schema.moduleProgress)
+          .where(
+            and(
+              eq(schema.moduleProgress.studentId, session.user.id),
+              inArray(schema.moduleProgress.moduleId, moduleIds),
+            ),
+          )
+      : [];
+
+    const completedCount = progressRows.filter((p) => p.isCompleted).length;
+    const totalModules = moduleIds.length;
+    const progressPercent =
+      totalModules > 0 ? Math.round((completedCount / totalModules) * 100) : 0;
+
+    return {
+      courseId,
+      totalModules,
+      completedModules: completedCount,
+      progressPercent,
+      modules: progressRows,
+    };
+  }
+
+  async getProgressSummaryForCourses(
+    courseIds: number[],
+    studentId: string,
+  ): Promise<
+    Map<
+      number,
+      {
+        totalModules: number;
+        completedModules: number;
+        progressPercent: number;
+      }
+    >
+  > {
+    const summary = new Map<
+      number,
+      {
+        totalModules: number;
+        completedModules: number;
+        progressPercent: number;
+      }
+    >();
+    if (courseIds.length === 0) return summary;
+
+    const [totalsRows, completedRows] = await Promise.all([
+      this.database
+        .select({
+          courseId: schema.courseModules.courseId,
+          total: sql<number>`count(*)::int`,
+        })
+        .from(schema.courseModules)
+        .where(
+          and(
+            inArray(schema.courseModules.courseId, courseIds),
+            eq(schema.courseModules.isPublished, true),
+          ),
+        )
+        .groupBy(schema.courseModules.courseId),
+      this.database
+        .select({
+          courseId: schema.courseModules.courseId,
+          completed: sql<number>`count(*)::int`,
+        })
+        .from(schema.moduleProgress)
+        .innerJoin(
+          schema.courseModules,
+          eq(schema.moduleProgress.moduleId, schema.courseModules.id),
+        )
+        .where(
+          and(
+            eq(schema.moduleProgress.studentId, studentId),
+            eq(schema.moduleProgress.isCompleted, true),
+            inArray(schema.courseModules.courseId, courseIds),
+          ),
+        )
+        .groupBy(schema.courseModules.courseId),
+    ]);
+
+    const totalsByCourse = new Map(
+      totalsRows.map((r) => [r.courseId, r.total]),
+    );
+    const completedByCourse = new Map(
+      completedRows.map((r) => [r.courseId, r.completed]),
+    );
+
+    for (const courseId of courseIds) {
+      const totalModules = totalsByCourse.get(courseId) ?? 0;
+      const completedModules = completedByCourse.get(courseId) ?? 0;
+      const progressPercent =
+        totalModules > 0
+          ? Math.round((completedModules / totalModules) * 100)
+          : 0;
+      summary.set(courseId, {
+        totalModules,
+        completedModules,
+        progressPercent,
+      });
+    }
+
+    return summary;
+  }
+
+  async getCourseProgressOverview(courseId: number, session: UserSession) {
+    const canManage = await this.courseOwnership.validateCourseOwnership(
+      courseId,
+      session,
+    );
+    if (!canManage) {
+      throw new ForbiddenException('You do not manage this course');
+    }
+
+    const modules = await this.publishedModuleIds(courseId);
+    const totalModules = modules.length;
+    const moduleIds = modules.map((m) => m.id);
+
+    const enrollments = await this.database.query.enrollments.findMany({
+      where: and(
+        eq(schema.enrollments.courseId, courseId),
+        ne(schema.enrollments.accessType, 'free'),
+        ne(schema.enrollments.status, 'cancelled'),
+      ),
+      columns: {
+        id: true,
+        studentId: true,
+        status: true,
+        enrolledAt: true,
+        completedAt: true,
+      },
+      with: {
+        student: {
+          columns: { id: true, name: true, email: true, image: true },
+        },
+      },
+    });
+
+    const counts = moduleIds.length
+      ? await this.database
+          .select({
+            studentId: schema.moduleProgress.studentId,
+            completedModules: sql<number>`count(*)::int`,
+            lastActivityAt: sql<Date | null>`max(${schema.moduleProgress.lastWatchedAt})`,
+          })
+          .from(schema.moduleProgress)
+          .where(
+            and(
+              eq(schema.moduleProgress.isCompleted, true),
+              inArray(schema.moduleProgress.moduleId, moduleIds),
+            ),
+          )
+          .groupBy(schema.moduleProgress.studentId)
+      : [];
+
+    const byStudent = new Map(counts.map((c) => [c.studentId, c]));
+
+    const students = enrollments.map((enrollment) => {
+      const stats = byStudent.get(enrollment.studentId);
+      const completedModules = stats?.completedModules ?? 0;
+      const progressPercent =
+        totalModules > 0
+          ? Math.round((completedModules / totalModules) * 100)
+          : 0;
+
+      return {
+        enrollmentId: enrollment.id,
+        student: enrollment.student,
+        status: enrollment.status,
+        enrolledAt: enrollment.enrolledAt,
+        completedAt: enrollment.completedAt,
+        totalModules,
+        completedModules,
+        progressPercent,
+        lastActivityAt: stats?.lastActivityAt ?? null,
+      };
+    });
+
+    return {
+      courseId,
+      totalModules,
+      totalStudents: students.length,
+      students,
+    };
+  }
+
+  private async maybeCompleteCourse(
+    courseId: number,
+    enrollmentId: number,
+    studentId: string,
+  ): Promise<boolean> {
+    const modules = await this.publishedModuleIds(courseId);
+    if (modules.length === 0) return false;
+    const moduleIds = modules.map((m) => m.id);
+
+    const completed = await this.database
+      .select({ moduleId: schema.moduleProgress.moduleId })
+      .from(schema.moduleProgress)
+      .where(
+        and(
+          eq(schema.moduleProgress.studentId, studentId),
+          eq(schema.moduleProgress.isCompleted, true),
+          inArray(schema.moduleProgress.moduleId, moduleIds),
+        ),
+      );
+
+    if (completed.length < moduleIds.length) return false;
+
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { teacherId: true, title: true },
+    });
+
+    await this.database
+      .update(schema.enrollments)
+      .set({ status: 'completed', completedAt: new Date() })
+      .where(eq(schema.enrollments.id, enrollmentId));
+
+    this.eventEmitter.emit('course.completed', {
+      enrollmentId,
+      studentId,
+      teacherId: course?.teacherId ?? null,
+      courseTitle: course?.title ?? 'your course',
+      courseId,
+    });
+
+    return true;
+  }
+
+  private async publishedModuleIds(courseId: number) {
+    return this.database
+      .select({ id: schema.courseModules.id })
+      .from(schema.courseModules)
+      .where(
+        and(
+          eq(schema.courseModules.courseId, courseId),
+          eq(schema.courseModules.isPublished, true),
+        ),
+      );
   }
 
   async getMine(moduleId: number, session: UserSession) {
@@ -100,7 +380,9 @@ export class ModuleProgressService {
       moduleId,
       courseId,
     );
-    if (audienceIds.length === 0) return [];
+    if (audienceIds.length === 0) {
+      return { moduleId, totalStudents: 0, completedCount: 0, students: [] };
+    }
 
     const rows = await this.database
       .select({
@@ -122,14 +404,27 @@ export class ModuleProgressService {
       )
       .where(inArray(schema.user.id, audienceIds));
 
-    return rows.map((r) => ({
-      studentId: r.studentId,
-      name: r.name,
-      email: r.email,
-      isCompleted: r.isCompleted ?? false,
-      watchedSeconds: r.watchedSeconds ?? 0,
-      lastWatchedAt: r.lastWatchedAt,
-      completedAt: r.completedAt,
-    }));
+    const students = rows.map((r) => {
+      const isCompleted = r.isCompleted ?? false;
+      return {
+        studentId: r.studentId,
+        student: { id: r.studentId, name: r.name, email: r.email },
+        status: isCompleted
+          ? 'completed'
+          : (r.watchedSeconds ?? 0) > 0
+            ? 'in_progress'
+            : 'not_started',
+        progressPercent: isCompleted ? 100 : 0,
+        completedAt: r.completedAt,
+        lastActivityAt: r.lastWatchedAt,
+      };
+    });
+
+    return {
+      moduleId,
+      totalStudents: students.length,
+      completedCount: students.filter((s) => s.status === 'completed').length,
+      students,
+    };
   }
 }

@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -120,6 +121,7 @@ export const moduleResources = pgTable(
     title: varchar({ length: 255 }).notNull(),
     description: text(),
     url: text(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}),
     order: integer().notNull().default(0),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')

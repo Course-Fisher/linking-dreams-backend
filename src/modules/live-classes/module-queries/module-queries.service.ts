@@ -159,13 +159,13 @@ export class ModuleQueriesService {
     });
   }
 
-  async resolve(queryId: number, session: UserSession) {
+  async resolve(queryId: number, isResolved: boolean, session: UserSession) {
     const query = await this.getQueryOrThrow(queryId);
     await this.courseOwnership.assertCourseOwnership(query.courseId, session);
 
     const [updated] = await this.database
       .update(schema.moduleQueries)
-      .set({ isResolved: true })
+      .set({ isResolved })
       .where(eq(schema.moduleQueries.id, queryId))
       .returning();
     return updated;

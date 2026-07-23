@@ -17,6 +17,7 @@ import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { ModuleQueriesService } from './module-queries.service';
 import { CreateModuleQueryDto } from './dto/create-module-query.dto';
 import { CreateQueryMessageDto } from './dto/create-query-message.dto';
+import { ResolveModuleQueryDto } from './dto/resolve-module-query.dto';
 
 @ApiTags('Module Queries')
 @ApiBearerAuth()
@@ -73,8 +74,9 @@ export class ModuleQueriesController {
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   resolve(
     @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ResolveModuleQueryDto,
     @Session() session: UserSession,
   ) {
-    return this.moduleQueriesService.resolve(id, session);
+    return this.moduleQueriesService.resolve(id, dto.isResolved, session);
   }
 }
