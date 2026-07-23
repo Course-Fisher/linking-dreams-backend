@@ -17,10 +17,7 @@ import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { FinanceService } from './finance.service';
-import {
-  DaybookQueryDto,
-  FinanceRangeQueryDto,
-} from './dto/finance-query.dto';
+import { DaybookQueryDto, FinanceRangeQueryDto } from './dto/finance-query.dto';
 
 @ApiExcludeController()
 @Controller('finance')

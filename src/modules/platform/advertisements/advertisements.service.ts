@@ -45,8 +45,15 @@ export class AdvertisementsService {
   async findAllForUser(
     query: AdvertisementsQueryDto,
   ): Promise<Page<PublicAdvertisement>> {
-    const { limit = 10, page = 1, search, type, placement, screen, courseId } =
-      query;
+    const {
+      limit = 10,
+      page = 1,
+      search,
+      type,
+      placement,
+      screen,
+      courseId,
+    } = query;
 
     const offset = (page - 1) * limit;
 

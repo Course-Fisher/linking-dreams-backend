@@ -14,7 +14,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { courses } from './courses';
-import { courseModules } from './course-modules';
+import { courseModules, moduleBundles } from './course-modules';
 import { enrollmentStatusEnum, transactions } from './commerce';
 
 export const paymentProviderEnum = pgEnum('payment_provider', [
@@ -172,6 +172,20 @@ export const transactionModules = pgTable(
   (t) => [uniqueIndex('uq_transaction_module').on(t.transactionId, t.moduleId)],
 );
 
+export const transactionBundles = pgTable(
+  'transaction_bundles',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    transactionId: integer('transaction_id')
+      .notNull()
+      .references(() => transactions.id, { onDelete: 'cascade' }),
+    bundleId: integer('bundle_id')
+      .notNull()
+      .references(() => moduleBundles.id, { onDelete: 'cascade' }),
+  },
+  (t) => [uniqueIndex('uq_transaction_bundle').on(t.transactionId, t.bundleId)],
+);
+
 export const moduleEnrollments = pgTable(
   'module_enrollments',
   {
@@ -271,6 +285,20 @@ export const transactionModulesRelations = relations(
     module: one(courseModules, {
       fields: [transactionModules.moduleId],
       references: [courseModules.id],
+    }),
+  }),
+);
+
+export const transactionBundlesRelations = relations(
+  transactionBundles,
+  ({ one }) => ({
+    transaction: one(transactions, {
+      fields: [transactionBundles.transactionId],
+      references: [transactions.id],
+    }),
+    bundle: one(moduleBundles, {
+      fields: [transactionBundles.bundleId],
+      references: [moduleBundles.id],
     }),
   }),
 );

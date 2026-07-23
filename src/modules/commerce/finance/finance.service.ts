@@ -325,23 +325,26 @@ export class FinanceService {
       ]),
     );
 
-    const accounts = (earnedRows.rows as unknown as LedgerEarnedRow[]).map((row) => {
-      const settled = settledById.get(row.instructor_id);
-      const opening =
-        Number(row.opening_earned ?? 0) - Number(settled?.opening_settled ?? 0);
-      const credits = Number(row.period_earned ?? 0);
-      const debits = Number(settled?.period_settled ?? 0);
+    const accounts = (earnedRows.rows as unknown as LedgerEarnedRow[]).map(
+      (row) => {
+        const settled = settledById.get(row.instructor_id);
+        const opening =
+          Number(row.opening_earned ?? 0) -
+          Number(settled?.opening_settled ?? 0);
+        const credits = Number(row.period_earned ?? 0);
+        const debits = Number(settled?.period_settled ?? 0);
 
-      return {
-        instructorId: row.instructor_id,
-        name: row.name,
-        email: row.email,
-        openingBalance: opening.toFixed(2),
-        credits: credits.toFixed(2),
-        debits: debits.toFixed(2),
-        closingBalance: (opening + credits - debits).toFixed(2),
-      };
-    });
+        return {
+          instructorId: row.instructor_id,
+          name: row.name,
+          email: row.email,
+          openingBalance: opening.toFixed(2),
+          credits: credits.toFixed(2),
+          debits: debits.toFixed(2),
+          closingBalance: (opening + credits - debits).toFixed(2),
+        };
+      },
+    );
 
     return paginate(accounts, limit, page);
   }

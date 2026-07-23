@@ -29,6 +29,11 @@ export class CreateEnrollmentIntentDto {
   moduleIds?: number[];
 
   @IsOptional()
+  @IsArray()
+  @IsInt({ each: true })
+  bundleIds?: number[];
+
+  @IsOptional()
   @IsString()
   couponCode?: string;
 

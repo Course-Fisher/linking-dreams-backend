@@ -30,6 +30,26 @@ export const moduleContentScopeEnum = pgEnum('module_content_scope', [
   'student',
 ]);
 
+export const moduleBundles = pgTable(
+  'module_bundles',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    courseId: integer('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+    title: varchar({ length: 255 }),
+    price: numeric({ precision: 10, scale: 2 }).notNull(),
+    order: integer('order').notNull().default(0),
+
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [index('idx_module_bundles_course').on(t.courseId)],
+);
+
 export const courseModules = pgTable(
   'course_modules',
   {
@@ -37,6 +57,9 @@ export const courseModules = pgTable(
     courseId: integer('course_id')
       .notNull()
       .references(() => courses.id, { onDelete: 'cascade' }),
+    bundleId: integer('bundle_id').references(() => moduleBundles.id, {
+      onDelete: 'set null',
+    }),
     title: varchar({ length: 255 }).notNull(),
     description: text(),
     order: integer('order').notNull().default(0),
@@ -56,7 +79,10 @@ export const courseModules = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (t) => [index('idx_course_modules_course').on(t.courseId)],
+  (t) => [
+    index('idx_course_modules_course').on(t.courseId),
+    index('idx_course_modules_bundle').on(t.bundleId),
+  ],
 );
 
 export const moduleNotes = pgTable(
@@ -385,6 +411,10 @@ export const courseModulesRelations = relations(
       fields: [courseModules.courseId],
       references: [courses.id],
     }),
+    bundle: one(moduleBundles, {
+      fields: [courseModules.bundleId],
+      references: [moduleBundles.id],
+    }),
     notes: many(moduleNotes),
     resources: many(moduleResources),
     assignments: many(moduleAssignments),
@@ -392,6 +422,17 @@ export const courseModulesRelations = relations(
     queries: many(moduleQueries),
     attendance: many(moduleAttendance),
     progress: many(moduleProgress),
+  }),
+);
+
+export const moduleBundlesRelations = relations(
+  moduleBundles,
+  ({ one, many }) => ({
+    course: one(courses, {
+      fields: [moduleBundles.courseId],
+      references: [courses.id],
+    }),
+    modules: many(courseModules),
   }),
 );
 
