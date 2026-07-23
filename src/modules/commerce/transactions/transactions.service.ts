@@ -117,6 +117,7 @@ export class TransactionsService {
       discountAmount?: string;
       couponId?: number;
       moduleIds?: number[];
+      bundleIds?: number[];
     },
     tx: Pick<NodePgDatabase<typeof schema>, 'insert'> = this.database,
   ) {
@@ -139,6 +140,15 @@ export class TransactionsService {
         data.moduleIds.map((moduleId) => ({
           transactionId: transaction.id,
           moduleId,
+        })),
+      );
+    }
+
+    if (data.bundleIds && data.bundleIds.length > 0) {
+      await tx.insert(schema.transactionBundles).values(
+        data.bundleIds.map((bundleId) => ({
+          transactionId: transaction.id,
+          bundleId,
         })),
       );
     }

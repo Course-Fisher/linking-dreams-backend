@@ -18,6 +18,7 @@ import { StudentCourseAccessService } from '@shared/student-course-access.servic
 import { CreateCourseModuleDto } from './dto/create-course-module.dto';
 import { UpdateCourseModuleDto } from './dto/update-course-module.dto';
 import { PriceSplitDto } from './dto/price-split.dto';
+import { SetModuleBundlesDto } from './dto/set-module-bundles.dto';
 
 @Injectable()
 export class CourseModulesService {
@@ -264,6 +265,105 @@ export class CourseModulesService {
     });
 
     return { success: true };
+  }
+
+  async setBundles(
+    courseId: number,
+    dto: SetModuleBundlesDto,
+    session: UserSession,
+  ) {
+    await this.courseOwnership.assertCourseOwnership(courseId, session);
+
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { price: true },
+    });
+    if (!course) throw new NotFoundException('Course not found');
+
+    const modules = await this.database.query.courseModules.findMany({
+      where: eq(schema.courseModules.courseId, courseId),
+      columns: { id: true },
+    });
+
+    if (dto.bundles.length > 0) {
+      const moduleIds = new Set(modules.map((m) => m.id));
+      const groupedIds = dto.bundles.flatMap((b) => b.moduleIds);
+
+      if (new Set(groupedIds).size !== groupedIds.length) {
+        throw new BadRequestException(
+          'A module cannot appear in more than one bundle',
+        );
+      }
+      if (
+        groupedIds.length !== moduleIds.size ||
+        groupedIds.some((id) => !moduleIds.has(id))
+      ) {
+        throw new BadRequestException(
+          'Bundles must cover every module of the course exactly once',
+        );
+      }
+
+      const coursePrice = Math.round(Number(course.price ?? 0) * 100);
+      const bundledTotal = Math.round(
+        dto.bundles.reduce((sum, b) => sum + b.price, 0) * 100,
+      );
+      if (bundledTotal !== coursePrice) {
+        throw new BadRequestException(
+          `Bundle prices must sum to the course price (${course.price ?? 0}), got ${(bundledTotal / 100).toFixed(2)}`,
+        );
+      }
+    }
+
+    await this.database.transaction(async (tx) => {
+      await tx
+        .update(schema.courseModules)
+        .set({ bundleId: null })
+        .where(eq(schema.courseModules.courseId, courseId));
+      await tx
+        .delete(schema.moduleBundles)
+        .where(eq(schema.moduleBundles.courseId, courseId));
+
+      for (const [order, group] of dto.bundles.entries()) {
+        const [bundle] = await tx
+          .insert(schema.moduleBundles)
+          .values({
+            courseId,
+            title: group.title,
+            price: String(group.price),
+            order,
+          })
+          .returning({ id: schema.moduleBundles.id });
+
+        await tx
+          .update(schema.courseModules)
+          .set({ bundleId: bundle.id })
+          .where(inArray(schema.courseModules.id, group.moduleIds));
+      }
+    });
+
+    return { success: true };
+  }
+
+  async getBundles(courseId: number, session: UserSession) {
+    await this.courseOwnership.assertCourseOwnership(courseId, session);
+
+    const [bundles, modules] = await Promise.all([
+      this.database.query.moduleBundles.findMany({
+        where: eq(schema.moduleBundles.courseId, courseId),
+        orderBy: asc(schema.moduleBundles.order),
+      }),
+      this.database.query.courseModules.findMany({
+        where: eq(schema.courseModules.courseId, courseId),
+        columns: { id: true, bundleId: true },
+      }),
+    ]);
+
+    return bundles.map((bundle) => ({
+      ...bundle,
+      moduleIds: modules
+        .filter((m) => m.bundleId === bundle.id)
+        .map((m) => m.id),
+    }));
   }
 
   async getMatrix(courseId: number, session: UserSession) {

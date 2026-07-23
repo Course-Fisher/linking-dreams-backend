@@ -27,6 +27,7 @@ import { CourseModulesService } from './course-modules.service';
 import { CreateCourseModuleDto } from './dto/create-course-module.dto';
 import { UpdateCourseModuleDto } from './dto/update-course-module.dto';
 import { PriceSplitDto } from './dto/price-split.dto';
+import { SetModuleBundlesDto } from './dto/set-module-bundles.dto';
 
 @ApiTags('Course Modules')
 @ApiBearerAuth()
@@ -87,6 +88,30 @@ export class CourseModulesController {
       throw new ForbiddenException('Only platform admins can set price splits');
     }
     return this.courseModulesService.setPriceSplit(courseId, dto, session);
+  }
+
+  @ApiExcludeEndpoint()
+  @Get('bundles')
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  getBundles(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Session() session: UserSession,
+  ) {
+    return this.courseModulesService.getBundles(courseId, session);
+  }
+
+  @ApiExcludeEndpoint()
+  @Patch('bundles')
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  setBundles(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Body() dto: SetModuleBundlesDto,
+    @Session() session: UserSession,
+  ) {
+    if (!this.authorizationService.isAdmin(session)) {
+      throw new ForbiddenException('Only platform admins can set price splits');
+    }
+    return this.courseModulesService.setBundles(courseId, dto, session);
   }
 
   @ApiExcludeEndpoint()

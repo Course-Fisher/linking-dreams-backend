@@ -19,8 +19,10 @@ import * as settings from './settings';
 import * as notificationPreference from './notification-preference';
 import * as learningContent from './learning-content';
 import * as courseModules from './course-modules';
+import * as activityLog from './activity-log';
 
 export * from './auth';
+export * from './activity-log';
 export * from './courses';
 export * from './commerce';
 export * from './learning';
@@ -64,6 +66,7 @@ export const schema = {
   ...notificationPreference,
   ...learningContent,
   ...courseModules,
+  ...activityLog,
 };
 
 export type Schema = typeof schema;

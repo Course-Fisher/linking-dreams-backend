@@ -138,7 +138,7 @@ export class EnrollmentsService {
     const wantsFreeTier = dto.mode === 'free';
 
     if (course.isFree) {
-      if (dto.moduleIds || dto.couponCode) {
+      if (dto.moduleIds || dto.bundleIds || dto.couponCode) {
         throw new BadRequestException(
           'Module purchases and coupons only apply to paid courses',
         );
@@ -200,7 +200,7 @@ export class EnrollmentsService {
           'You already have a pending enrollment request for this course',
         );
       }
-      if (dto.moduleIds || dto.couponCode) {
+      if (dto.moduleIds || dto.bundleIds || dto.couponCode) {
         throw new BadRequestException(
           'Module purchases and coupons require a full or partial purchase',
         );
@@ -244,8 +244,15 @@ export class EnrollmentsService {
       await this.cancelPendingTransaction(pending.id);
     }
 
+    if (dto.moduleIds?.length && dto.bundleIds?.length) {
+      throw new BadRequestException(
+        'Choose either individual modules or price-split bundles, not both',
+      );
+    }
+
     let originalAmount = course.price ?? '0';
     let baseAmount = originalAmount;
+    let purchasedModuleIds = dto.moduleIds;
 
     if (dto.moduleIds && dto.moduleIds.length > 0) {
       originalAmount = baseAmount = await this.resolveModulePurchaseAmount(
@@ -253,6 +260,14 @@ export class EnrollmentsService {
         dto.moduleIds,
         session.user.id,
       );
+    } else if (dto.bundleIds && dto.bundleIds.length > 0) {
+      const resolved = await this.resolveBundlePurchaseAmount(
+        dto.courseId,
+        dto.bundleIds,
+        session.user.id,
+      );
+      originalAmount = baseAmount = resolved.amount;
+      purchasedModuleIds = resolved.moduleIds;
     } else if (
       course.discountedPrice != null &&
       Number(course.discountedPrice) > 0 &&
@@ -262,9 +277,9 @@ export class EnrollmentsService {
       baseAmount = course.discountedPrice;
     }
 
-    let discountAmount = (
-      Number(originalAmount) - Number(baseAmount)
-    ).toFixed(2);
+    let discountAmount = (Number(originalAmount) - Number(baseAmount)).toFixed(
+      2,
+    );
     let couponId: number | undefined;
 
     if (dto.couponCode) {
@@ -292,7 +307,8 @@ export class EnrollmentsService {
           discountAmount,
           couponId,
           remarks: dto.remarks,
-          moduleIds: dto.moduleIds,
+          moduleIds: purchasedModuleIds,
+          bundleIds: dto.bundleIds,
         },
         tx,
       );
@@ -348,7 +364,16 @@ export class EnrollmentsService {
     const pendingIds = pendingModules
       .map((m) => m.moduleId)
       .sort((a, b) => a - b);
-    const requestIds = [...(dto.moduleIds ?? [])].sort((a, b) => a - b);
+
+    let requestModuleIds = dto.moduleIds ?? [];
+    if (dto.bundleIds && dto.bundleIds.length > 0) {
+      const bundleModules = await this.database
+        .select({ moduleId: schema.courseModules.id })
+        .from(schema.courseModules)
+        .where(inArray(schema.courseModules.bundleId, dto.bundleIds));
+      requestModuleIds = bundleModules.map((m) => m.moduleId);
+    }
+    const requestIds = [...requestModuleIds].sort((a, b) => a - b);
     if (
       pendingIds.length !== requestIds.length ||
       pendingIds.some((id, i) => id !== requestIds[i])
@@ -376,6 +401,9 @@ export class EnrollmentsService {
       await tx
         .delete(schema.transactionModules)
         .where(eq(schema.transactionModules.transactionId, transactionId));
+      await tx
+        .delete(schema.transactionBundles)
+        .where(eq(schema.transactionBundles.transactionId, transactionId));
       await tx
         .update(schema.transactions)
         .set({ status: 'failed' })
@@ -409,6 +437,13 @@ export class EnrollmentsService {
       );
     }
 
+    const bundled = modules.find((m) => m.bundleId !== null);
+    if (bundled) {
+      throw new BadRequestException(
+        `Module "${bundled.title}" is only available as part of its price-split bundle`,
+      );
+    }
+
     const alreadyOwned = await this.database.query.moduleEnrollments.findFirst({
       where: and(
         eq(schema.moduleEnrollments.studentId, studentId),
@@ -424,6 +459,44 @@ export class EnrollmentsService {
 
     const total = modules.reduce((sum, m) => sum + Number(m.price), 0);
     return total.toFixed(2);
+  }
+
+  private async resolveBundlePurchaseAmount(
+    courseId: number,
+    bundleIds: number[],
+    studentId: string,
+  ): Promise<{ amount: string; moduleIds: number[] }> {
+    const bundles = await this.database.query.moduleBundles.findMany({
+      where: and(
+        inArray(schema.moduleBundles.id, bundleIds),
+        eq(schema.moduleBundles.courseId, courseId),
+      ),
+      with: { modules: { columns: { id: true } } },
+    });
+
+    if (bundles.length !== bundleIds.length) {
+      throw new NotFoundException(
+        'One or more price-split bundles were not found in this course',
+      );
+    }
+
+    const moduleIds = bundles.flatMap((b) => b.modules.map((m) => m.id));
+
+    const alreadyOwned = await this.database.query.moduleEnrollments.findFirst({
+      where: and(
+        eq(schema.moduleEnrollments.studentId, studentId),
+        inArray(schema.moduleEnrollments.moduleId, moduleIds),
+        inArray(schema.moduleEnrollments.status, ['active', 'completed']),
+      ),
+    });
+    if (alreadyOwned) {
+      throw new ConflictException(
+        'You already have access to one or more modules in these bundles',
+      );
+    }
+
+    const amount = bundles.reduce((sum, b) => sum + Number(b.price), 0);
+    return { amount: amount.toFixed(2), moduleIds };
   }
 
   private async attachTransactions<
