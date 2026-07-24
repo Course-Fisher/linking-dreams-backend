@@ -239,7 +239,9 @@ export class InstructorOnboardingService {
     return {
       id: updated.id,
       verificationStatus: updated.verificationStatus,
-      rejectionReason: await this.reviewThread.latestRejectionReason(updated.id),
+      rejectionReason: await this.reviewThread.latestRejectionReason(
+        updated.id,
+      ),
       verifiedAt: updated.verifiedAt,
       updatedAt: updated.updatedAt,
       message:
@@ -264,7 +266,9 @@ export class InstructorOnboardingService {
     const { userId: _, organizationId: __, ...rest } = profile;
     return {
       ...rest,
-      rejectionReason: await this.reviewThread.latestRejectionReason(profile.id),
+      rejectionReason: await this.reviewThread.latestRejectionReason(
+        profile.id,
+      ),
       documentGroups,
     };
   }
@@ -402,7 +406,9 @@ export class InstructorOnboardingService {
     const { userId: _, organizationId: __, ...rest } = profile;
     return {
       ...rest,
-      rejectionReason: await this.reviewThread.latestRejectionReason(profile.id),
+      rejectionReason: await this.reviewThread.latestRejectionReason(
+        profile.id,
+      ),
       documentGroups,
     };
   }
@@ -466,7 +472,9 @@ export class InstructorOnboardingService {
     return {
       id: updated.id,
       verificationStatus: updated.verificationStatus,
-      rejectionReason: await this.reviewThread.latestRejectionReason(updated.id),
+      rejectionReason: await this.reviewThread.latestRejectionReason(
+        updated.id,
+      ),
       verifiedAt: updated.verifiedAt,
       updatedAt: updated.updatedAt,
     };

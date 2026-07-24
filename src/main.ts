@@ -9,6 +9,7 @@ import { AppModule } from './app.module';
 import helmet from 'helmet';
 
 import { AllExceptionsFilter } from '@filters/http-exception.filter';
+import { I18nService } from '@modules/platform/i18n/i18n.service';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -51,7 +52,7 @@ async function bootstrap() {
       transform: true,
     }),
   );
-  app.useGlobalFilters(new AllExceptionsFilter());
+  app.useGlobalFilters(new AllExceptionsFilter(app.get(I18nService)));
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Linking Dreams, Student API')

@@ -7,15 +7,20 @@ import {
   Logger,
 } from '@nestjs/common';
 import { APIError } from 'better-auth';
-import { Response } from 'express';
+import type { Request, Response } from 'express';
+import { I18nService } from '@modules/platform/i18n/i18n.service';
+import { localeFromRequest } from '@modules/platform/i18n/locale-from-request';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
+  constructor(private readonly i18nService?: I18nService) {}
+
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
+    const request = ctx.getRequest<Request>();
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
@@ -51,9 +56,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     response.status(status).json({
       statusCode: status,
-      message,
+      message: this.localize(message, request),
       timestamp: new Date().toISOString(),
     });
+  }
+
+  private localize(
+    message: string | string[],
+    request: Request | undefined,
+  ): string | string[] {
+    if (!this.i18nService) return message;
+    const locale = localeFromRequest(request);
+    const translate = (value: string) =>
+      this.i18nService?.translateCached(locale, value) ?? value;
+    return Array.isArray(message) ? message.map(translate) : translate(message);
   }
 
   private describe(exception: unknown): string {
