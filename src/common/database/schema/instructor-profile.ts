@@ -20,9 +20,19 @@ export const instructorProfiles = pgTable('instructor_profiles', {
   socialLinks: text('social_links'),
   phoneNumber: text('phone_number'),
   profileImage: text('profile_image'),
+
+  legalName: text('legal_name'),
+  dateOfBirth: text('date_of_birth'),
+  addressLine: text('address_line'),
+  city: text(),
+  state: text(),
+  postalCode: text('postal_code'),
+  country: text(),
+  kycStatus: text('kyc_status').default('unsubmitted').notNull(),
+  kycVerifiedAt: timestamp('kyc_verified_at'),
+
   verificationStatus: text('verification_status').default('pending').notNull(),
   onboardingStep: integer('onboarding_step').default(0).notNull(),
-  rejectionReason: text('rejection_reason'),
   verifiedAt: timestamp('verified_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at')

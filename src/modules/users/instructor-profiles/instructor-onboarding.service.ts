@@ -13,11 +13,24 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import { InstructorReviewService } from '../instructor-review/instructor-review.service';
+import { findKycIdType } from './kyc-fields';
 import { CloudinaryService } from '@cloudinary/cloudinary.service';
 import { InstructorDocumentsService } from '../../users/instructor-documents/instructor-documents.service';
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { ReviewProfileDto } from './dto/review-profile.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+
+const KYC_BASE_REQUIRED = [
+  { field: 'legalName', label: 'legal name' },
+  { field: 'dateOfBirth', label: 'date of birth' },
+  { field: 'addressLine', label: 'address' },
+  { field: 'city', label: 'city' },
+  { field: 'country', label: 'country' },
+] as const satisfies ReadonlyArray<{
+  field: keyof typeof schema.instructorProfiles.$inferSelect;
+  label: string;
+}>;
 
 const REQUIRED_FOR_SUBMISSION = [
   { field: 'profileImage', label: 'profile photo' },
@@ -30,6 +43,45 @@ const REQUIRED_FOR_SUBMISSION = [
   label: string;
 }>;
 
+function collectMissingKyc(
+  profile: typeof schema.instructorProfiles.$inferSelect,
+  identityDocument: typeof schema.instructorDocuments.$inferSelect | undefined,
+): string[] {
+  const missing: string[] = KYC_BASE_REQUIRED.filter(
+    ({ field }) => !profile[field],
+  ).map(({ label }) => String(label));
+
+  if (!identityDocument) {
+    missing.push('a government ID document');
+    return missing;
+  }
+
+  const metadata = identityDocument.metadata ?? {};
+  const idType = findKycIdType(
+    typeof metadata.idType === 'string' ? metadata.idType : undefined,
+  );
+
+  if (!idType) {
+    missing.push('ID document type');
+    return missing;
+  }
+  if (!metadata.idNumber) missing.push('ID number');
+
+  const files = identityDocument.files ?? [];
+  if (files.length === 0) missing.push('front of your ID');
+  if (idType.requiresBackImage && files.length < 2) {
+    missing.push('back of your ID');
+  }
+
+  for (const field of idType.fields) {
+    if (field.required && !metadata[field.key]) {
+      missing.push(field.label.toLowerCase());
+    }
+  }
+
+  return missing;
+}
+
 @Injectable()
 export class InstructorOnboardingService {
   constructor(
@@ -38,6 +90,7 @@ export class InstructorOnboardingService {
     private readonly eventEmitter: EventEmitter2,
     private readonly cloudinary: CloudinaryService,
     private readonly documentsService: InstructorDocumentsService,
+    private readonly reviewThread: InstructorReviewService,
   ) {}
 
   private async uploadDocuments(
@@ -129,9 +182,20 @@ export class InstructorOnboardingService {
       );
     }
 
-    const missing = REQUIRED_FOR_SUBMISSION.filter(
-      ({ field }) => !profile[field],
-    ).map(({ label }) => label);
+    const identityDocument =
+      await this.database.query.instructorDocuments.findFirst({
+        where: and(
+          eq(schema.instructorDocuments.profileId, profile.id),
+          eq(schema.instructorDocuments.documentType, 'personal'),
+        ),
+      });
+
+    const missing = [
+      ...REQUIRED_FOR_SUBMISSION.filter(({ field }) => !profile[field]).map(
+        ({ label }) => label,
+      ),
+      ...collectMissingKyc(profile, identityDocument),
+    ];
     if (missing.length > 0) {
       throw new BadRequestException(
         `Complete your profile before submitting, missing: ${missing.join(', ')}`,
@@ -152,12 +216,19 @@ export class InstructorOnboardingService {
       .update(schema.instructorProfiles)
       .set({
         verificationStatus: 'pending',
-        rejectionReason: null,
         verifiedAt: null,
+        kycStatus: 'pending',
         updatedAt: new Date(),
       })
       .where(eq(schema.instructorProfiles.userId, userId))
       .returning();
+
+    await this.reviewThread.append({
+      profileId: updated.id,
+      authorId: userId,
+      authorRole: 'instructor',
+      kind: 'submitted',
+    });
 
     this.eventEmitter.emit('instructor.profile.submitted', {
       userId,
@@ -168,7 +239,7 @@ export class InstructorOnboardingService {
     return {
       id: updated.id,
       verificationStatus: updated.verificationStatus,
-      rejectionReason: updated.rejectionReason,
+      rejectionReason: await this.reviewThread.latestRejectionReason(updated.id),
       verifiedAt: updated.verifiedAt,
       updatedAt: updated.updatedAt,
       message:
@@ -191,7 +262,11 @@ export class InstructorOnboardingService {
     );
 
     const { userId: _, organizationId: __, ...rest } = profile;
-    return { ...rest, documentGroups };
+    return {
+      ...rest,
+      rejectionReason: await this.reviewThread.latestRejectionReason(profile.id),
+      documentGroups,
+    };
   }
 
   async updateProfile(
@@ -327,11 +402,12 @@ export class InstructorOnboardingService {
     const { userId: _, organizationId: __, ...rest } = profile;
     return {
       ...rest,
+      rejectionReason: await this.reviewThread.latestRejectionReason(profile.id),
       documentGroups,
     };
   }
 
-  async reviewProfile(id: number, dto: ReviewProfileDto) {
+  async reviewProfile(id: number, dto: ReviewProfileDto, adminId?: string) {
     const profile = await this.database.query.instructorProfiles.findFirst({
       where: eq(schema.instructorProfiles.id, id),
       with: {
@@ -356,12 +432,19 @@ export class InstructorOnboardingService {
       .update(schema.instructorProfiles)
       .set({
         verificationStatus: isApproved ? 'approved' : 'rejected',
-        rejectionReason: isApproved ? null : (dto.reason ?? null),
         verifiedAt: isApproved ? new Date() : null,
         updatedAt: new Date(),
       })
       .where(eq(schema.instructorProfiles.id, id))
       .returning();
+
+    await this.reviewThread.append({
+      profileId: id,
+      authorId: adminId ?? null,
+      authorRole: 'admin',
+      kind: isApproved ? 'approved' : 'rejected',
+      message: isApproved ? null : (dto.reason ?? null),
+    });
 
     if (isApproved) {
       this.eventEmitter.emit('instructor.profile.approved', {
@@ -383,7 +466,7 @@ export class InstructorOnboardingService {
     return {
       id: updated.id,
       verificationStatus: updated.verificationStatus,
-      rejectionReason: updated.rejectionReason,
+      rejectionReason: await this.reviewThread.latestRejectionReason(updated.id),
       verifiedAt: updated.verifiedAt,
       updatedAt: updated.updatedAt,
     };

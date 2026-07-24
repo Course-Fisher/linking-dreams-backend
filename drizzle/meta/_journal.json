@@ -211,6 +211,20 @@
       "when": 1784704508172,
       "tag": "0029_good_chamber",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1784715459458,
+      "tag": "0030_brief_loki",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1784715470152,
+      "tag": "0031_remarkable_glorian",
+      "breakpoints": true
     }
   ]
 }

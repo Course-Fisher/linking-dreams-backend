@@ -47,6 +47,7 @@ import { AdminAnalyticsModule } from '@modules/platform/admin-analytics/admin-an
 import { InstructorModule } from '@modules/instructor/instructor.module';
 import { OrganizationModule } from '@modules/organization/organization.module';
 import { ActivityModule } from '@modules/activity/activity.module';
+import { InstructorReviewModule } from '@modules/users/instructor-review/instructor-review.module';
 
 import { CourseModulesModule } from '@modules/live-classes/course-modules/course-modules.module';
 import { ModuleNotesModule } from '@modules/live-classes/module-notes/module-notes.module';
@@ -115,6 +116,7 @@ import { ModuleProgressModule } from '@modules/live-classes/module-progress/modu
     InstructorModule,
     OrganizationModule,
     ActivityModule,
+    InstructorReviewModule,
 
     CourseModulesModule,
     ModuleNotesModule,
