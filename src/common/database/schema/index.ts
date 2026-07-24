@@ -21,10 +21,12 @@ import * as learningContent from './learning-content';
 import * as courseModules from './course-modules';
 import * as activityLog from './activity-log';
 import * as instructorReview from './instructor-review';
+import * as translation from './translation';
 
 export * from './auth';
 export * from './activity-log';
 export * from './instructor-review';
+export * from './translation';
 export * from './courses';
 export * from './commerce';
 export * from './learning';
@@ -70,6 +72,7 @@ export const schema = {
   ...courseModules,
   ...activityLog,
   ...instructorReview,
+  ...translation,
 };
 
 export type Schema = typeof schema;
