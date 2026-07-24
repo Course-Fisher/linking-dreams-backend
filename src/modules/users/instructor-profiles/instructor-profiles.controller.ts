@@ -78,7 +78,8 @@ export class InstructorProfilesController {
   reviewProfile(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ReviewProfileDto,
+    @Session() session: UserSession,
   ) {
-    return this.onboardingService.reviewProfile(id, dto);
+    return this.onboardingService.reviewProfile(id, dto, session.user.id);
   }
 }

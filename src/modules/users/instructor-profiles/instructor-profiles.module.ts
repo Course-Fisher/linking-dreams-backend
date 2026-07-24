@@ -5,8 +5,10 @@ import { InstructorProfilesController } from './instructor-profiles.controller';
 import { InstructorPublicProfileService } from './instructor-public-profile.service';
 import { InstructorsPublicController } from './instructors-public.controller';
 
+import { InstructorReviewModule } from '../instructor-review/instructor-review.module';
+
 @Module({
-  imports: [InstructorDocumentsModule],
+  imports: [InstructorReviewModule, InstructorDocumentsModule],
   controllers: [InstructorsPublicController, InstructorProfilesController],
   providers: [InstructorOnboardingService, InstructorPublicProfileService],
   exports: [InstructorOnboardingService, InstructorPublicProfileService],
