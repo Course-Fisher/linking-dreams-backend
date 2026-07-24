@@ -1,6 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, count, eq, ne, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  count,
+  countDistinct,
+  eq,
+  ne,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -30,11 +38,12 @@ export class InstructorDashboardService {
     const [
       totalCourses,
       totalEnrollments,
+      totalStudents,
       totalRevenue,
       publishedCourses,
       activeEnrollments,
       completedEnrollments,
-      pendingTransactions,
+      averageRating,
     ] = await Promise.all([
       this.database
         .select({ count: count() })
@@ -42,6 +51,19 @@ export class InstructorDashboardService {
         .where(eq(schema.courses.teacherId, userId)),
       this.database
         .select({ count: count() })
+        .from(schema.enrollments)
+        .innerJoin(
+          schema.courses,
+          eq(schema.enrollments.courseId, schema.courses.id),
+        )
+        .where(
+          and(
+            eq(schema.courses.teacherId, userId),
+            ne(schema.enrollments.accessType, 'free'),
+          ),
+        ),
+      this.database
+        .select({ count: countDistinct(schema.enrollments.studentId) })
         .from(schema.enrollments)
         .innerJoin(
           schema.courses,
@@ -106,43 +128,28 @@ export class InstructorDashboardService {
           ),
         ),
       this.database
-        .select({ count: count() })
-        .from(schema.transactions)
+        .select({
+          average: sql<string>`COALESCE(AVG(${schema.reviews.rating}), '0')`,
+        })
+        .from(schema.reviews)
         .innerJoin(
           schema.courses,
-          eq(schema.transactions.courseId, schema.courses.id),
+          eq(schema.reviews.courseId, schema.courses.id),
         )
-        .where(
-          and(
-            eq(schema.courses.teacherId, userId),
-            eq(schema.transactions.status, 'pending'),
-          ),
-        ),
+        .where(eq(schema.courses.teacherId, userId)),
     ]);
 
-    const monthlyRevenue = await this.database.execute(sql`
-      SELECT
-        TO_CHAR(enrolled_at, 'Mon') as month,
-        SUM(price_paid::numeric) as revenue
-      FROM enrollments e
-      JOIN courses c ON e.course_id = c.id
-      WHERE c.teacher_id = ${userId}
-      AND enrolled_at > NOW() - INTERVAL '6 months'
-      GROUP BY TO_CHAR(enrolled_at, 'Mon'), DATE_TRUNC('month', enrolled_at)
-      ORDER BY DATE_TRUNC('month', enrolled_at) ASC
-    `);
-
     return {
-      stats: {
-        totalCourses: totalCourses[0]?.count || 0,
-        publishedCourses: publishedCourses[0]?.count || 0,
-        totalEnrollments: totalEnrollments[0]?.count || 0,
-        activeEnrollments: activeEnrollments[0]?.count || 0,
-        completedEnrollments: completedEnrollments[0]?.count || 0,
-        totalRevenue: parseFloat(totalRevenue[0]?.total || '0'),
-        pendingTransactions: pendingTransactions[0]?.count || 0,
-      },
-      revenueChart: monthlyRevenue.rows,
+      totalCourses: totalCourses[0]?.count || 0,
+      publishedCourses: publishedCourses[0]?.count || 0,
+      draftCourses:
+        (totalCourses[0]?.count || 0) - (publishedCourses[0]?.count || 0),
+      totalStudents: totalStudents[0]?.count || 0,
+      totalEnrollments: totalEnrollments[0]?.count || 0,
+      activeEnrollments: activeEnrollments[0]?.count || 0,
+      completedEnrollments: completedEnrollments[0]?.count || 0,
+      totalRevenue: totalRevenue[0]?.total || '0',
+      averageRating: averageRating[0]?.average || '0',
     };
   }
 

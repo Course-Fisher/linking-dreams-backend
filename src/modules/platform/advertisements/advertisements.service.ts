@@ -130,10 +130,6 @@ export class AdvertisementsService {
     return advertisement;
   }
 
-  async findOneForInstructor(id: number) {
-    return this.findOneForAdmin(id);
-  }
-
   async findOneForAdmin(id: number) {
     const advertisement = await this.database.query.advertisements.findFirst({
       where: eq(schema.advertisements.id, id),

@@ -53,7 +53,6 @@ export const instructorOwnerRole = ac.newRole({
   reviews: ['read', 'update', 'delete'],
   announcements: ['create', 'read', 'update', 'delete'],
   banners: ['read'],
-  advertisements: ['read'],
   faqs: ['read'],
   organization: ['read', 'manage'],
   notifications: ['create', 'update', 'delete'],

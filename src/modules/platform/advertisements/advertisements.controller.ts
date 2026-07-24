@@ -18,7 +18,6 @@ import {
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
-import { InstructorContextService } from '@shared/instructor-context.service';
 import { AdvertisementsService } from './advertisements.service';
 import { AdvertisementsQueryDto } from './dto/advertisements-query.dto';
 import { CreateAdvertisementDto } from './dto/create-advertisement.dto';
@@ -31,7 +30,6 @@ export class AdvertisementsController {
   constructor(
     private readonly advertisementsService: AdvertisementsService,
     private readonly authorizationService: AuthorizationService,
-    private readonly instructorContext: InstructorContextService,
   ) {}
 
   @ApiExcludeEndpoint()
@@ -59,12 +57,6 @@ export class AdvertisementsController {
   ) {
     if (session && this.authorizationService.isAdmin(session)) {
       return this.advertisementsService.findOneForAdmin(id);
-    }
-    if (
-      session &&
-      (await this.instructorContext.tryResolveInstructorId(session))
-    ) {
-      return this.advertisementsService.findOneForInstructor(id);
     }
     return this.advertisementsService.findOne(id);
   }
