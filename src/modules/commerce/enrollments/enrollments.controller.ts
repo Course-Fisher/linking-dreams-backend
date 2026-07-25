@@ -73,6 +73,8 @@ export class EnrollmentsController {
         studentId: query.studentId,
         status: query.status,
         courseId: query.courseId,
+        categoryId: query.categoryId,
+        instructorId: query.instructorId,
         sortBy: query.sortBy,
         sortOrder: query.sortOrder,
         page: query.page ?? 1,
@@ -87,6 +89,19 @@ export class EnrollmentsController {
       page: query.page ?? 1,
       limit: query.limit,
     });
+  }
+
+  @ApiExcludeEndpoint()
+  @Get(':id/timeline')
+  @MemberHasPermission({ permissions: { students: ['read'] } })
+  async getTimeline(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    if (!this.authorizationService.isAdmin(session)) {
+      return { modules: [] };
+    }
+    return this.enrollmentsService.getEnrollmentTimeline(id);
   }
 
   @Get(':id')

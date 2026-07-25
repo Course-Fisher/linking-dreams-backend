@@ -22,6 +22,7 @@ import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { Observable } from 'rxjs';
 
 import { AuthorizationService } from '@shared/authorization.service';
+import { BroadcastNotificationDto } from './dto/broadcast-notification.dto';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
 import {
@@ -56,6 +57,13 @@ export class NotificationsController {
     return this.notificationsService.create(createNotificationDto);
   }
 
+  @ApiExcludeEndpoint()
+  @Post('broadcast')
+  @MemberHasPermission({ permissions: { notifications: ['create'] } })
+  async broadcast(@Body() dto: BroadcastNotificationDto) {
+    return this.notificationsService.sendBroadcast(dto);
+  }
+
   @Get()
   async findAll(
     @Session() session: UserSession,
@@ -70,6 +78,8 @@ export class NotificationsController {
         isRead: query.isRead,
         page: query.page ?? 1,
         limit: query.limit,
+        sortBy: query.sortBy,
+        sortOrder: query.sortOrder,
       });
     return this.notificationsService.findAllForUser(session, {
       type,

@@ -55,11 +55,7 @@ export class TransactionsController {
     @Session() session: UserSession,
     @Query() query: TransactionsQueryDto,
   ) {
-    const params = {
-      status: query.status,
-      page: query.page ?? 1,
-      limit: query.limit,
-    };
+    const params = { ...query, page: query.page ?? 1 };
     if (this.authorizationService.isAdmin(session)) {
       return this.transactionsService.findAllForAdmin(params);
     }

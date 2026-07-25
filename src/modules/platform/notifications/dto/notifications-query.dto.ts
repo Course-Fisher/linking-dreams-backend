@@ -1,4 +1,9 @@
-import { IsOptional, IsIn, IsBoolean, IsString } from 'class-validator';
+import {
+  IsOptional,
+  IsIn,
+  IsBoolean,
+  IsString,
+} from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import {
@@ -32,4 +37,12 @@ export class NotificationsQueryDto extends PaginationQueryDto {
   @Type(() => Boolean)
   @IsBoolean()
   isRead?: boolean;
+
+  @IsOptional()
+  @IsIn(['createdAt', 'type', 'isRead'])
+  sortBy?: 'createdAt' | 'type' | 'isRead';
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortOrder?: 'asc' | 'desc';
 }

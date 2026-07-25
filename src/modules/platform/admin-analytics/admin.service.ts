@@ -31,6 +31,7 @@ export class AdminService {
       pendingVerificationTransactions,
       pendingInstructorApplications,
       pendingRefunds,
+      pendingCourseReviews,
     ] = await Promise.all([
       this.database.select({ count: count() }).from(schema.courses),
       this.database
@@ -90,6 +91,10 @@ export class AdminService {
         .select({ count: count() })
         .from(schema.refundRequests)
         .where(eq(schema.refundRequests.status, 'pending')),
+      this.database
+        .select({ count: count() })
+        .from(schema.courses)
+        .where(eq(schema.courses.status, 'pending')),
     ]);
 
     return {
@@ -108,6 +113,7 @@ export class AdminService {
       pendingInstructorApplications:
         pendingInstructorApplications[0]?.count || 0,
       pendingRefunds: pendingRefunds[0]?.count || 0,
+      pendingCourseReviews: pendingCourseReviews[0]?.count || 0,
     };
   }
 

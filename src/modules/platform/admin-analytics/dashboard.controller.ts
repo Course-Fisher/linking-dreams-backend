@@ -76,14 +76,11 @@ export class DashboardController {
     @Session() session: UserSession,
     @Query() query: TransactionsQueryDto,
   ) {
+    const params = { ...query, page: query.page ?? 1 };
     if (this.authorizationService.isAdmin(session)) {
-      return this.transactionsService.findAllForAdmin({
-        status: query.status,
-        page: query.page ?? 1,
-        limit: query.limit,
-      });
+      return this.transactionsService.findAllForAdmin(params);
     }
-    return this.transactionsService.findAllForInstructor(session, query);
+    return this.transactionsService.findAllForInstructor(session, params);
   }
 
   @Get('revenue')

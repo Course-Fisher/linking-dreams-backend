@@ -28,9 +28,12 @@ type EnrollmentSortColumn =
   'enrolledAt' | 'completedAt' | 'pricePaid' | 'status' | 'crn';
 
 interface EnrollmentsQueryParams {
+  id?: number;
   studentId?: string;
   status?: 'active' | 'completed' | 'cancelled' | 'refunded';
   courseId?: number;
+  categoryId?: number;
+  instructorId?: string;
   sortBy?: EnrollmentSortColumn;
   sortOrder?: 'asc' | 'desc';
   page?: number;
@@ -73,12 +76,17 @@ export class EnrollmentsService {
   }
 
   private buildEnrollmentConditions(params: {
+    id?: number;
     studentId?: number | string;
     status?: 'active' | 'completed' | 'cancelled' | 'refunded';
     courseId?: number;
+    categoryId?: number;
+    instructorId?: string;
   }): SQL | undefined {
     const conditions: SQL[] = [];
 
+    if (params.id !== undefined)
+      conditions.push(eq(schema.enrollments.id, params.id));
     if (params.studentId !== undefined)
       conditions.push(
         eq(schema.enrollments.studentId, params.studentId.toString()),
@@ -87,6 +95,26 @@ export class EnrollmentsService {
       conditions.push(eq(schema.enrollments.status, params.status));
     if (params.courseId !== undefined)
       conditions.push(eq(schema.enrollments.courseId, params.courseId));
+    if (params.categoryId !== undefined)
+      conditions.push(
+        inArray(
+          schema.enrollments.courseId,
+          this.database
+            .select({ id: schema.courses.id })
+            .from(schema.courses)
+            .where(eq(schema.courses.categoryId, params.categoryId)),
+        ),
+      );
+    if (params.instructorId !== undefined)
+      conditions.push(
+        inArray(
+          schema.enrollments.courseId,
+          this.database
+            .select({ id: schema.courses.id })
+            .from(schema.courses)
+            .where(eq(schema.courses.teacherId, params.instructorId)),
+        ),
+      );
 
     return conditions.length > 0 ? and(...conditions) : undefined;
   }
@@ -537,9 +565,12 @@ export class EnrollmentsService {
 
   async findAllForAdmin(params: EnrollmentsQueryParams) {
     const {
+      id,
       studentId,
       status,
       courseId,
+      categoryId,
+      instructorId,
       sortBy,
       sortOrder,
       page = 1,
@@ -548,15 +579,19 @@ export class EnrollmentsService {
 
     const offset = (page - 1) * limit;
     const where = this.buildEnrollmentConditions({
+      id,
       studentId,
       status,
       courseId,
+      categoryId,
+      instructorId,
     });
 
     const enrollments = await this.database.query.enrollments.findMany({
       columns: {
         id: true,
         status: true,
+        accessType: true,
         pricePaid: true,
         enrolledAt: true,
         completedAt: true,
@@ -575,7 +610,233 @@ export class EnrollmentsService {
     });
 
     const page_ = paginate(enrollments, limit, page);
-    return { ...page_, data: await this.attachTransactions(page_.data) };
+    const withTransactions = await this.attachTransactions(page_.data);
+    return { ...page_, data: await this.attachModuleStats(withTransactions) };
+  }
+
+  private async attachModuleStats<
+    T extends {
+      studentId: string;
+      courseId: number;
+      accessType: 'free' | 'partial' | 'full';
+      pricePaid: string | null;
+    },
+  >(rows: T[]) {
+    type WithStats = T & {
+      totalPaid: string;
+      attendance: { present: number; total: number };
+      modulesCompleted: { completed: number; total: number };
+    };
+
+    const relevant = rows.filter((r) => r.accessType !== 'free');
+    if (relevant.length === 0) {
+      return rows.map(
+        (row): WithStats => ({
+          ...row,
+          totalPaid: row.pricePaid ?? '0',
+          attendance: { present: 0, total: 0 },
+          modulesCompleted: { completed: 0, total: 0 },
+        }),
+      );
+    }
+
+    const courseIds = [...new Set(relevant.map((r) => r.courseId))];
+
+    const modules = await this.database
+      .select({
+        id: schema.courseModules.id,
+        courseId: schema.courseModules.courseId,
+      })
+      .from(schema.courseModules)
+      .where(inArray(schema.courseModules.courseId, courseIds));
+
+    const moduleIds = modules.map((m) => m.id);
+    const modulesByCourse = new Map<number, number[]>();
+    for (const m of modules) {
+      const list = modulesByCourse.get(m.courseId) ?? [];
+      list.push(m.id);
+      modulesByCourse.set(m.courseId, list);
+    }
+
+    const [moduleEnrollments, attendance, progress] = await Promise.all([
+      this.database
+        .select({
+          studentId: schema.moduleEnrollments.studentId,
+          moduleId: schema.moduleEnrollments.moduleId,
+          courseId: schema.moduleEnrollments.courseId,
+          pricePaid: schema.moduleEnrollments.pricePaid,
+        })
+        .from(schema.moduleEnrollments)
+        .where(inArray(schema.moduleEnrollments.courseId, courseIds)),
+      this.database
+        .select({
+          studentId: schema.moduleAttendance.studentId,
+          moduleId: schema.moduleAttendance.moduleId,
+          status: schema.moduleAttendance.status,
+        })
+        .from(schema.moduleAttendance)
+        .where(inArray(schema.moduleAttendance.moduleId, moduleIds)),
+      this.database
+        .select({
+          studentId: schema.moduleProgress.studentId,
+          moduleId: schema.moduleProgress.moduleId,
+          isCompleted: schema.moduleProgress.isCompleted,
+        })
+        .from(schema.moduleProgress)
+        .where(inArray(schema.moduleProgress.moduleId, moduleIds)),
+    ]);
+
+    const moduleEnrollmentByKey = new Map(
+      moduleEnrollments.map((e) => [`${e.studentId}:${e.moduleId}`, e]),
+    );
+    const attendanceByKey = new Map(
+      attendance.map((a) => [`${a.studentId}:${a.moduleId}`, a]),
+    );
+    const progressByKey = new Map(
+      progress.map((p) => [`${p.studentId}:${p.moduleId}`, p]),
+    );
+
+    return rows.map((row): WithStats => {
+      if (row.accessType === 'free') {
+        return {
+          ...row,
+          totalPaid: row.pricePaid ?? '0',
+          attendance: { present: 0, total: 0 },
+          modulesCompleted: { completed: 0, total: 0 },
+        };
+      }
+
+      const courseModuleIds = modulesByCourse.get(row.courseId) ?? [];
+      const accessibleIds =
+        row.accessType === 'full'
+          ? courseModuleIds
+          : courseModuleIds.filter((id) =>
+              moduleEnrollmentByKey.has(`${row.studentId}:${id}`),
+            );
+
+      const present = accessibleIds.filter(
+        (id) =>
+          attendanceByKey.get(`${row.studentId}:${id}`)?.status === 'present',
+      ).length;
+      const completed = accessibleIds.filter(
+        (id) => progressByKey.get(`${row.studentId}:${id}`)?.isCompleted,
+      ).length;
+
+      const totalPaid =
+        row.accessType === 'full'
+          ? (row.pricePaid ?? '0')
+          : courseModuleIds
+              .reduce(
+                (sum, id) =>
+                  sum +
+                  Number(
+                    moduleEnrollmentByKey.get(`${row.studentId}:${id}`)
+                      ?.pricePaid ?? 0,
+                  ),
+                0,
+              )
+              .toFixed(2);
+
+      return {
+        ...row,
+        totalPaid,
+        attendance: { present, total: accessibleIds.length },
+        modulesCompleted: { completed, total: accessibleIds.length },
+      };
+    });
+  }
+
+  async getEnrollmentTimeline(id: number) {
+    const enrollment = await this.database.query.enrollments.findFirst({
+      columns: {
+        id: true,
+        studentId: true,
+        courseId: true,
+        accessType: true,
+      },
+      where: eq(schema.enrollments.id, id),
+    });
+    if (!enrollment) throw new NotFoundException();
+
+    const modules = await this.database
+      .select({
+        id: schema.courseModules.id,
+        title: schema.courseModules.title,
+        startTime: schema.courseModules.startTime,
+        order: schema.courseModules.order,
+      })
+      .from(schema.courseModules)
+      .where(eq(schema.courseModules.courseId, enrollment.courseId))
+      .orderBy(asc(schema.courseModules.order));
+
+    if (modules.length === 0 || enrollment.accessType === 'free') {
+      return { modules: [] };
+    }
+
+    const moduleIds = modules.map((m) => m.id);
+
+    const [moduleEnrollments, attendance, progress] = await Promise.all([
+      this.database
+        .select({ moduleId: schema.moduleEnrollments.moduleId })
+        .from(schema.moduleEnrollments)
+        .where(
+          and(
+            eq(schema.moduleEnrollments.studentId, enrollment.studentId),
+            inArray(schema.moduleEnrollments.moduleId, moduleIds),
+          ),
+        ),
+      this.database
+        .select({
+          moduleId: schema.moduleAttendance.moduleId,
+          status: schema.moduleAttendance.status,
+          markedAt: schema.moduleAttendance.markedAt,
+        })
+        .from(schema.moduleAttendance)
+        .where(
+          and(
+            eq(schema.moduleAttendance.studentId, enrollment.studentId),
+            inArray(schema.moduleAttendance.moduleId, moduleIds),
+          ),
+        ),
+      this.database
+        .select({
+          moduleId: schema.moduleProgress.moduleId,
+          isCompleted: schema.moduleProgress.isCompleted,
+          completedAt: schema.moduleProgress.completedAt,
+        })
+        .from(schema.moduleProgress)
+        .where(
+          and(
+            eq(schema.moduleProgress.studentId, enrollment.studentId),
+            inArray(schema.moduleProgress.moduleId, moduleIds),
+          ),
+        ),
+    ]);
+
+    const enrolledModuleIds = new Set(moduleEnrollments.map((e) => e.moduleId));
+    const attendanceByModule = new Map(attendance.map((a) => [a.moduleId, a]));
+    const progressByModule = new Map(progress.map((p) => [p.moduleId, p]));
+
+    const accessible = modules.filter(
+      (m) =>
+        enrollment.accessType === 'full' || enrolledModuleIds.has(m.id),
+    );
+
+    return {
+      modules: accessible.map((m) => {
+        const record = attendanceByModule.get(m.id);
+        const prog = progressByModule.get(m.id);
+        return {
+          id: m.id,
+          title: m.title,
+          date: m.startTime,
+          attendance: record?.status ?? null,
+          markedAt: record?.markedAt ?? null,
+          isCompleted: prog?.isCompleted ?? false,
+          completedAt: prog?.completedAt ?? null,
+        };
+      }),
+    };
   }
 
   async findAll(
@@ -636,6 +897,7 @@ export class EnrollmentsService {
   async findAllForInstructor(
     session: UserSession,
     params: {
+      id?: number;
       status?: 'active' | 'completed' | 'cancelled' | 'refunded';
       courseId?: number;
       sortBy?: EnrollmentSortColumn;
@@ -645,6 +907,7 @@ export class EnrollmentsService {
     },
   ) {
     const {
+      id,
       status,
       courseId,
       sortBy,
@@ -662,6 +925,7 @@ export class EnrollmentsService {
       eq(schema.courses.teacherId, instructorId),
     ];
 
+    if (id !== undefined) conditions.push(eq(schema.enrollments.id, id));
     if (courseId) conditions.push(eq(schema.enrollments.courseId, courseId));
     if (status) conditions.push(eq(schema.enrollments.status, status));
 

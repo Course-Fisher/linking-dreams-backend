@@ -75,93 +75,33 @@ export class CourseReviewService {
     return event;
   }
 
-  async getOffer(offerId: number) {
-    const offer = await this.database.query.courseReviewEvents.findFirst({
-      where: eq(schema.courseReviewEvents.id, offerId),
+  async setSplit(courseId: number, authorId: string, percentage: number) {
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { title: true, teacherId: true },
     });
-    if (!offer || offer.percentage === null) {
-      throw new NotFoundException('Split offer not found');
-    }
-    return offer;
-  }
+    if (!course) throw new NotFoundException('Course not found');
 
-  async proposeOrCounter(
-    courseId: number,
-    authorId: string,
-    authorRole: 'admin' | 'instructor',
-    percentage: number,
-    respondedById?: string,
-  ) {
-    return this.database.transaction(async (tx) => {
-      const [latest] = await tx
-        .select()
-        .from(schema.courseReviewEvents)
-        .where(eq(schema.courseReviewEvents.courseId, courseId))
-        .orderBy(desc(schema.courseReviewEvents.createdAt))
-        .limit(1);
+    const formatted = percentage.toFixed(2);
 
-      if (latest?.status === 'pending') {
-        if (latest.authorRole === authorRole) {
-          throw new ConflictException('You already have a pending offer');
-        }
-
-        await tx
-          .update(schema.courseReviewEvents)
-          .set({
-            status: 'countered',
-            respondedById,
-            respondedAt: new Date(),
-          })
-          .where(eq(schema.courseReviewEvents.id, latest.id));
-      }
-
-      const [offer] = await tx
-        .insert(schema.courseReviewEvents)
-        .values({
-          courseId,
-          authorId,
-          authorRole,
-          percentage: percentage.toFixed(2),
-          status: 'pending',
-        })
+    const [updated] = await this.database.transaction(async (tx) => {
+      const rows = await tx
+        .update(schema.courses)
+        .set({ splitPercentage: formatted, updatedAt: new Date() })
+        .where(eq(schema.courses.id, courseId))
         .returning();
 
-      return offer;
+      await tx.insert(schema.courseReviewEvents).values({
+        courseId,
+        authorId,
+        authorRole: 'admin',
+        message: `Revenue split set to ${formatted}%`,
+      });
+
+      return rows;
     });
-  }
 
-  async respond(
-    offerId: number,
-    action: 'accept' | 'reject',
-    respondedById: string,
-  ) {
-    const offer = await this.getOffer(offerId);
-    if (offer.status !== 'pending') {
-      throw new ConflictException('This offer has already been responded to');
-    }
-
-    const isAccepted = action === 'accept';
-
-    return this.database.transaction(async (tx) => {
-      const [updated] = await tx
-        .update(schema.courseReviewEvents)
-        .set({
-          status: isAccepted ? 'accepted' : 'rejected',
-          respondedById,
-          respondedAt: new Date(),
-        })
-        .where(eq(schema.courseReviewEvents.id, offerId))
-        .returning();
-
-      if (isAccepted) {
-        await tx
-          .update(schema.courses)
-          .set({ splitPercentage: offer.percentage, updatedAt: new Date() })
-          .where(eq(schema.courses.id, offer.courseId));
-      }
-
-      return updated;
-    });
+    return updated;
   }
 
   async requestChanges(courseId: number, authorId: string, message: string) {

@@ -32,8 +32,7 @@ import { WishlistsService } from '@modules/courses/wishlists/wishlists.service';
 import { CoursesService } from './courses.service';
 import { CourseReviewService } from './course-review/course-review.service';
 import { PostFeedbackDto } from './course-review/dto/post-feedback.dto';
-import { ProposeSplitDto } from './course-review/dto/propose-split.dto';
-import { RespondSplitDto } from './course-review/dto/respond-split.dto';
+import { SetSplitDto } from './course-review/dto/set-split.dto';
 import { CoursesQueryDto } from './dto/courses-query.dto';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
@@ -230,35 +229,18 @@ export class CoursesController {
   }
 
   @ApiExcludeEndpoint()
-  @Post(':id/review-events/split-offers')
+  @Patch(':id/split')
   @MemberHasPermission({ permissions: { courses: ['update'] } })
-  @RequireCourseOwnership('id')
-  proposeSplitOffer(
+  setSplit(
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: ProposeSplitDto,
+    @Body() dto: SetSplitDto,
     @Session() session: UserSession,
   ) {
-    return this.courseReviewService.proposeOrCounter(
+    this.assertAdminOnly(session, "set a course's revenue split");
+    return this.courseReviewService.setSplit(
       id,
       session.user.id,
-      this.authorizationService.isAdmin(session) ? 'admin' : 'instructor',
       dto.percentage,
-      session.user.id,
-    );
-  }
-
-  @ApiExcludeEndpoint()
-  @Patch(':id/review-events/split-offers/:offerId')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
-  respondSplitOffer(
-    @Param('offerId', ParseIntPipe) offerId: number,
-    @Body() dto: RespondSplitDto,
-    @Session() session: UserSession,
-  ) {
-    return this.courseReviewService.respond(
-      offerId,
-      dto.action,
-      session.user.id,
     );
   }
 

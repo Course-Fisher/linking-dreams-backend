@@ -78,10 +78,14 @@ export class RefundsService {
   }
 
   async findAllForAdmin(params: RefundsQueryDto) {
-    const { status, page = 1, limit = 10 } = params;
+    const { id, status, page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
 
-    const where = status ? eq(schema.refundRequests.status, status) : undefined;
+    const conditions = [
+      id !== undefined ? eq(schema.refundRequests.id, id) : undefined,
+      status ? eq(schema.refundRequests.status, status) : undefined,
+    ].filter((c) => c !== undefined);
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
 
     const rows = await this.database.query.refundRequests.findMany({
       where,
@@ -101,7 +105,7 @@ export class RefundsService {
   }
 
   async findAllForInstructor(session: UserSession, params: RefundsQueryDto) {
-    const { status, page = 1, limit = 10 } = params;
+    const { id, status, page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
     const instructorId =
       await this.instructorContext.resolveInstructorId(session);
@@ -144,6 +148,7 @@ export class RefundsService {
       .where(
         and(
           eq(schema.courses.teacherId, instructorId),
+          id !== undefined ? eq(schema.refundRequests.id, id) : undefined,
           status ? eq(schema.refundRequests.status, status) : undefined,
         ),
       )
