@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
@@ -21,11 +22,13 @@ export class CreateLessonDto {
   @IsString()
   description!: string;
 
+  @IsOptional()
   @IsIn(['video', 'article'])
-  type!: 'video' | 'article';
+  type?: 'video' | 'article';
 
   @IsOptional()
-  @IsUrl()
+  @IsUrl({}, { message: 'videoUrl must be a valid URL' })
+  @Transform(({ value }) => (value === '' ? undefined : value))
   videoUrl?: string | null;
 
   @IsOptional()

@@ -1,5 +1,5 @@
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { and, count, desc, eq, gte, lte, ne, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, lte, ne, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -15,6 +15,8 @@ export interface ActivityQuery {
   from?: string;
   to?: string;
   excludeSelf?: boolean;
+  sortBy?: 'createdAt' | 'action' | 'resource';
+  sortOrder?: 'asc' | 'desc';
 }
 
 @Injectable()
@@ -48,12 +50,21 @@ export class ActivityService {
 
     const where = and(...filters);
 
+    const sortColumn =
+      query.sortBy === 'action'
+        ? activityLogs.action
+        : query.sortBy === 'resource'
+          ? activityLogs.resource
+          : activityLogs.createdAt;
+    const orderBy =
+      query.sortOrder === 'asc' ? asc(sortColumn) : desc(sortColumn);
+
     const [rows, [total]] = await Promise.all([
       this.database
         .select()
         .from(activityLogs)
         .where(where)
-        .orderBy(desc(activityLogs.createdAt))
+        .orderBy(orderBy)
         .limit(limit)
         .offset((page - 1) * limit),
       this.database.select({ value: count() }).from(activityLogs).where(where),

@@ -7,7 +7,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  inArray,
+  notExists,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import PDFDocument from 'pdfkit';
 
@@ -34,14 +44,33 @@ interface InvoiceData {
 }
 
 type TransactionStatus = 'pending' | 'completed' | 'failed' | 'refunded';
+type TransactionPurchaseType = 'full' | 'partial';
+type TransactionSortBy = 'createdAt' | 'amount' | 'status';
 
 interface TransactionsQueryParams {
+  id?: number;
   status?: TransactionStatus;
   studentId?: string;
   courseId?: number;
+  categoryId?: number;
+  instructorId?: string;
+  purchaseType?: TransactionPurchaseType;
+  sortBy?: TransactionSortBy;
+  sortOrder?: 'asc' | 'desc';
   page?: number;
   limit?: number;
 }
+
+const TRANSACTION_SORT_COLUMNS = {
+  createdAt: schema.transactions.createdAt,
+  amount: schema.transactions.amount,
+  status: schema.transactions.status,
+} as const;
+
+const PURCHASE_TYPE_SQL = sql<TransactionPurchaseType>`case when exists (
+  select 1 from transaction_modules tm
+  where tm.transaction_id = ${schema.transactions.id}
+) then 'partial' else 'full' end`;
 
 const FULL_TRANSACTION_COLUMNS = {
   id: schema.transactions.id,
@@ -60,6 +89,7 @@ const FULL_TRANSACTION_COLUMNS = {
   studentName: schema.user.name,
   studentEmail: schema.user.email,
   courseTitle: schema.courses.title,
+  purchaseType: PURCHASE_TYPE_SQL,
 } as const;
 
 @Injectable()
@@ -90,20 +120,67 @@ export class TransactionsService {
   }
 
   private buildTransactionConditions(params: {
+    id?: number;
     status?: TransactionStatus;
     studentId?: string;
     courseId?: number;
+    categoryId?: number;
+    instructorId?: string;
+    purchaseType?: TransactionPurchaseType;
   }): SQL | undefined {
     const conditions: SQL[] = [];
 
+    if (params.id !== undefined)
+      conditions.push(eq(schema.transactions.id, params.id));
     if (params.status)
       conditions.push(eq(schema.transactions.status, params.status));
     if (params.studentId)
       conditions.push(eq(schema.transactions.studentId, params.studentId));
     if (params.courseId)
       conditions.push(eq(schema.transactions.courseId, params.courseId));
+    if (params.categoryId !== undefined)
+      conditions.push(
+        inArray(
+          schema.transactions.courseId,
+          this.database
+            .select({ id: schema.courses.id })
+            .from(schema.courses)
+            .where(eq(schema.courses.categoryId, params.categoryId)),
+        ),
+      );
+    if (params.instructorId)
+      conditions.push(
+        inArray(
+          schema.transactions.courseId,
+          this.database
+            .select({ id: schema.courses.id })
+            .from(schema.courses)
+            .where(eq(schema.courses.teacherId, params.instructorId)),
+        ),
+      );
+    if (params.purchaseType) {
+      const moduleRows = this.database
+        .select({ id: schema.transactionModules.id })
+        .from(schema.transactionModules)
+        .where(eq(schema.transactionModules.transactionId, schema.transactions.id));
+      conditions.push(
+        params.purchaseType === 'partial'
+          ? exists(moduleRows)
+          : notExists(moduleRows),
+      );
+    }
 
     return conditions.length > 0 ? and(...conditions) : undefined;
+  }
+
+  private resolveTransactionOrderBy(
+    sortBy?: TransactionSortBy,
+    sortOrder?: 'asc' | 'desc',
+  ): SQL {
+    const column =
+      (sortBy && TRANSACTION_SORT_COLUMNS[sortBy]) ??
+      schema.transactions.createdAt;
+    return sortOrder === 'asc' ? asc(column) : desc(column);
   }
 
   async create(
@@ -157,13 +234,29 @@ export class TransactionsService {
   }
 
   async findAllForAdmin(params: TransactionsQueryParams) {
-    const { status, studentId, courseId, page = 1, limit = 10 } = params;
-
-    const offset = (page - 1) * limit;
-    const where = this.buildTransactionConditions({
+    const {
+      id,
       status,
       studentId,
       courseId,
+      categoryId,
+      instructorId,
+      purchaseType,
+      sortBy,
+      sortOrder,
+      page = 1,
+      limit = 10,
+    } = params;
+
+    const offset = (page - 1) * limit;
+    const where = this.buildTransactionConditions({
+      id,
+      status,
+      studentId,
+      courseId,
+      categoryId,
+      instructorId,
+      purchaseType,
     });
 
     const rows = await this.database.query.transactions.findMany({
@@ -187,8 +280,9 @@ export class TransactionsService {
         student: { columns: { name: true, email: true } },
         course: { columns: { title: true } },
       },
+      extras: { purchaseType: PURCHASE_TYPE_SQL.as('purchase_type') },
       where,
-      orderBy: desc(schema.transactions.createdAt),
+      orderBy: this.resolveTransactionOrderBy(sortBy, sortOrder),
       limit: limit + 1,
       offset,
     });
@@ -204,13 +298,27 @@ export class TransactionsService {
     session: UserSession,
     params: TransactionsQueryParams,
   ) {
-    const { status, studentId, courseId, page = 1, limit = 10 } = params;
-
-    const offset = (page - 1) * limit;
-    const where = this.buildTransactionConditions({
+    const {
+      id,
       status,
       studentId,
       courseId,
+      categoryId,
+      purchaseType,
+      sortBy,
+      sortOrder,
+      page = 1,
+      limit = 10,
+    } = params;
+
+    const offset = (page - 1) * limit;
+    const where = this.buildTransactionConditions({
+      id,
+      status,
+      studentId,
+      courseId,
+      categoryId,
+      purchaseType,
     });
     const instructorId =
       await this.instructorContext.resolveInstructorId(session);
@@ -224,7 +332,7 @@ export class TransactionsService {
         eq(schema.transactions.courseId, schema.courses.id),
       )
       .where(and(where, eq(schema.courses.teacherId, instructorId)))
-      .orderBy(desc(schema.transactions.createdAt))
+      .orderBy(this.resolveTransactionOrderBy(sortBy, sortOrder))
       .limit(limit + 1)
       .offset(offset);
 

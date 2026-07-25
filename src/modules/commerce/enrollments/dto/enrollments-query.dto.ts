@@ -24,6 +24,11 @@ export enum SortOrder {
 
 export class EnrollmentsQueryDto extends PaginationQueryDto {
   @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  id?: number;
+
+  @IsOptional()
   @IsString()
   studentId?: string;
 
@@ -35,6 +40,15 @@ export class EnrollmentsQueryDto extends PaginationQueryDto {
   @Type(() => Number)
   @IsInt()
   courseId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  categoryId?: number;
+
+  @IsOptional()
+  @IsString()
+  instructorId?: string;
 
   @IsOptional()
   @IsEnum(EnrollmentSortBy)

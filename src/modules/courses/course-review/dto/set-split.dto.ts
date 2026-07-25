@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsNumber, Max, Min } from 'class-validator';
 
-export class ProposeSplitDto {
+export class SetSplitDto {
   @Type(() => Number)
   @IsNumber()
   @Min(0)

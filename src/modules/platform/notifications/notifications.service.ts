@@ -1,11 +1,21 @@
 import {
+  BadRequestException,
   Inject,
   Injectable,
   MessageEvent,
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  notInArray,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { interval, merge, Observable, Subject } from 'rxjs';
 import { map, filter } from 'rxjs/operators';
@@ -15,6 +25,7 @@ import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { AuthorizationService } from '@shared/authorization.service';
 import { OrganizationService } from '@modules/organization/organization.service';
+import { BroadcastNotificationDto } from './dto/broadcast-notification.dto';
 import {
   CreateNotificationDto,
   NotificationType,
@@ -60,6 +71,21 @@ interface NotificationsQueryParams {
   isRead?: boolean;
   page?: number;
   limit?: number;
+  sortBy?: 'createdAt' | 'type' | 'isRead';
+  sortOrder?: 'asc' | 'desc';
+}
+
+function resolveNotificationOrderBy(
+  sortBy?: 'createdAt' | 'type' | 'isRead',
+  sortOrder?: 'asc' | 'desc',
+) {
+  const column =
+    sortBy === 'type'
+      ? schema.notifications.type
+      : sortBy === 'isRead'
+        ? schema.notifications.isRead
+        : schema.notifications.createdAt;
+  return sortOrder === 'asc' ? asc(column) : desc(column);
 }
 
 const NOTIFICATION_USER_COLUMNS = {
@@ -232,6 +258,82 @@ export class NotificationsService {
     return created;
   }
 
+  private async resolveAudience(
+    dto: BroadcastNotificationDto,
+  ): Promise<string[]> {
+    switch (dto.audience) {
+      case 'students':
+        return [...new Set(dto.studentIds ?? [])];
+
+      case 'course': {
+        if (dto.courseId === undefined) return [];
+        const rows = await this.database
+          .selectDistinct({ studentId: schema.enrollments.studentId })
+          .from(schema.enrollments)
+          .where(eq(schema.enrollments.courseId, dto.courseId));
+        return rows.map((r) => r.studentId);
+      }
+
+      case 'category': {
+        if (dto.categoryId === undefined) return [];
+        const courses = await this.database
+          .select({ id: schema.courses.id })
+          .from(schema.courses)
+          .where(eq(schema.courses.categoryId, dto.categoryId));
+        if (courses.length === 0) return [];
+        const rows = await this.database
+          .selectDistinct({ studentId: schema.enrollments.studentId })
+          .from(schema.enrollments)
+          .where(
+            inArray(
+              schema.enrollments.courseId,
+              courses.map((c) => c.id),
+            ),
+          );
+        return rows.map((r) => r.studentId);
+      }
+
+      case 'unenrolled': {
+        const enrolled = await this.database
+          .selectDistinct({ studentId: schema.enrollments.studentId })
+          .from(schema.enrollments);
+        const enrolledIds = enrolled.map((r) => r.studentId);
+
+        const rows = await this.database
+          .select({ id: schema.user.id })
+          .from(schema.user)
+          .where(
+            and(
+              eq(schema.user.role, 'user'),
+              enrolledIds.length > 0
+                ? notInArray(schema.user.id, enrolledIds)
+                : undefined,
+            ),
+          );
+        return rows.map((r) => r.id);
+      }
+    }
+  }
+
+  async sendBroadcast(dto: BroadcastNotificationDto) {
+    const userIds = await this.resolveAudience(dto);
+    if (userIds.length === 0) {
+      throw new BadRequestException(
+        'No students match this audience, nothing was sent.',
+      );
+    }
+
+    const created = await this.createMany(
+      userIds.map((userId) => ({
+        userId,
+        type: dto.type,
+        message: dto.message,
+      })),
+    );
+
+    return { count: created.length };
+  }
+
   async notifyAdmins(
     notification: Pick<CreateNotificationDto, 'type' | 'message' | 'relatedId'>,
   ) {
@@ -268,7 +370,8 @@ export class NotificationsService {
   }
 
   async findAllForAdmin(params: NotificationsQueryParams) {
-    const { userId, type, isRead, page = 1, limit = 10 } = params;
+    const { userId, type, isRead, page = 1, limit = 10, sortBy, sortOrder } =
+      params;
 
     const offset = (page - 1) * limit;
 
@@ -284,7 +387,7 @@ export class NotificationsService {
       columns: NOTIFICATION_STAFF_COLUMNS,
       with: { user: { columns: NOTIFICATION_RECIPIENT_COLUMNS } },
       where: whereCondition,
-      orderBy: desc(schema.notifications.createdAt),
+      orderBy: resolveNotificationOrderBy(sortBy, sortOrder),
       limit: limit + 1,
       offset,
     });

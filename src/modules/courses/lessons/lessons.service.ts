@@ -83,7 +83,7 @@ export class LessonsService {
         sectionId,
         title,
         slug: finalSlug,
-        type,
+        type: type ?? 'video',
         description,
         videoUrl: videoUrl ?? null,
         videoDuration: videoDuration ?? null,
