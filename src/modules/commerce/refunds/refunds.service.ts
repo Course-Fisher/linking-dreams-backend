@@ -15,6 +15,7 @@ import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
+import { LedgerService } from '@modules/commerce/ledger/ledger.service';
 import { CreateRefundRequestDto } from './dto/create-refund-request.dto';
 import { ReviewRefundDto } from './dto/review-refund.dto';
 import { RefundsQueryDto } from './dto/refunds-query.dto';
@@ -27,6 +28,7 @@ export class RefundsService {
     private readonly authorizationService: AuthorizationService,
     private readonly instructorContext: InstructorContextService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly ledger: LedgerService,
   ) {}
 
   async createRequest(dto: CreateRefundRequestDto, session: UserSession) {
@@ -165,7 +167,7 @@ export class RefundsService {
       with: {
         student: { columns: { name: true } },
         transaction: {
-          columns: { id: true, studentId: true, courseId: true },
+          columns: { id: true, studentId: true, courseId: true, amount: true },
           with: { course: { columns: { title: true, teacherId: true } } },
         },
       },
@@ -215,9 +217,25 @@ export class RefundsService {
       );
     }
 
+    const reviewedAt = new Date();
+
     const [updated] = await this.database.transaction(async (tx) => {
       if (dto.status === 'approved') {
         await this.revokeAccess(tx, refundRequest.transaction);
+
+        await this.ledger.recordRefund(
+          {
+            instructorId: refundRequest.transaction.course.teacherId,
+            grossAmount: refundRequest.transaction.amount,
+            courseId: refundRequest.transaction.courseId,
+            studentId: refundRequest.transaction.studentId,
+            transactionId: refundRequest.transaction.id,
+            sourceId: id,
+            occurredAt: reviewedAt,
+            note: dto.adminRemarks ?? undefined,
+          },
+          tx,
+        );
       }
 
       return tx
@@ -226,7 +244,7 @@ export class RefundsService {
           status: dto.status,
           adminRemarks: dto.adminRemarks ?? null,
           reviewedById: session.user.id,
-          reviewedAt: new Date(),
+          reviewedAt,
         })
         .where(eq(schema.refundRequests.id, id))
         .returning();

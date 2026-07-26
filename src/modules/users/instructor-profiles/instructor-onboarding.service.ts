@@ -13,6 +13,10 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import {
+  isAcceptedDocument,
+  MAX_DOCUMENT_SIZE_BYTES,
+} from '@shared/upload-file-types';
 import { InstructorReviewService } from '../instructor-review/instructor-review.service';
 import { findKycIdType } from './kyc-fields';
 import { CloudinaryService } from '@cloudinary/cloudinary.service';
@@ -100,6 +104,16 @@ export class InstructorOnboardingService {
   ) {
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
+      if (!isAcceptedDocument(file)) {
+        throw new BadRequestException(
+          'Unsupported file type, upload an image, PDF, Word, Excel, or CSV file',
+        );
+      }
+      if (file.size > MAX_DOCUMENT_SIZE_BYTES) {
+        throw new BadRequestException(
+          `Each file must be smaller than ${MAX_DOCUMENT_SIZE_BYTES / (1024 * 1024)}MB`,
+        );
+      }
       const result = await this.cloudinary.upload(
         file,
         'instructor-documents',
@@ -111,6 +125,10 @@ export class InstructorOnboardingService {
         name: labels[i] || file.originalname,
         url: result.secureUrl,
         cloudinaryPublicId: result.publicId,
+        resourceType: result.resourceType,
+        fileName: file.originalname,
+        mimeType: file.mimetype,
+        size: file.size,
       });
     }
   }

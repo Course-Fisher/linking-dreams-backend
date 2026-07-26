@@ -52,6 +52,7 @@ export const notifications = pgTable(
     type: notificationTypeEnum('type').notNull(),
     relatedId: integer('related_id'),
     message: text().notNull(),
+    imageUrl: text('image_url'),
     isRead: boolean('is_read').default(false).notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },

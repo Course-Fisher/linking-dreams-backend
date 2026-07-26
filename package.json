@@ -27,7 +27,8 @@
     "db:seed:i18n": "tsx scripts/seed/seed-translations.ts",
     "db:seed:ai": "tsx scripts/seed/seed-ai-category.ts",
     "db:seed:advertisements": "tsx scripts/seed/seed-advertisements.ts",
-    "db:backfill:email-verified": "tsx scripts/backfill-email-verified.ts"
+    "db:backfill:email-verified": "tsx scripts/backfill-email-verified.ts",
+    "db:backfill:ledger": "tsx scripts/backfill-ledger.ts"
   },
   "dependencies": {
     "@better-auth/expo": "^1.6.23",

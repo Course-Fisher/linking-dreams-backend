@@ -93,6 +93,7 @@ const NOTIFICATION_USER_COLUMNS = {
   type: true,
   relatedId: true,
   message: true,
+  imageUrl: true,
   isRead: true,
   createdAt: true,
 } as const;
@@ -106,6 +107,7 @@ const NOTIFICATION_RECIPIENT_COLUMNS = {
   id: true,
   name: true,
   email: true,
+  image: true,
 } as const;
 
 @Injectable()
@@ -146,6 +148,7 @@ export class NotificationsService {
       type: n.type,
       relatedId: n.relatedId,
       message: n.message,
+      imageUrl: n.imageUrl,
       isRead: n.isRead,
       createdAt: n.createdAt,
     };
@@ -328,6 +331,7 @@ export class NotificationsService {
         userId,
         type: dto.type,
         message: dto.message,
+        imageUrl: dto.imageUrl,
       })),
     );
 

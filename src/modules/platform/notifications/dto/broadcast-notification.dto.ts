@@ -26,6 +26,10 @@ export class BroadcastNotificationDto {
   @MinLength(1)
   message: string;
 
+  @IsOptional()
+  @IsString()
+  imageUrl?: string;
+
   @IsIn(NOTIFICATION_AUDIENCES)
   audience: NotificationAudience;
 
