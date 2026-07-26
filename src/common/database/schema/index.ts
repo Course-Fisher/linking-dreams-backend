@@ -15,6 +15,7 @@ import * as qa from './qa';
 import * as attendance from './attendance';
 import * as payment from './payment';
 import * as settlement from './settlement';
+import * as ledger from './ledger';
 import * as settings from './settings';
 import * as notificationPreference from './notification-preference';
 import * as learningContent from './learning-content';
@@ -43,6 +44,7 @@ export * from './qa';
 export * from './attendance';
 export * from './payment';
 export * from './settlement';
+export * from './ledger';
 export * from './settings';
 export * from './notification-preference';
 export * from './learning-content';
@@ -66,6 +68,7 @@ export const schema = {
   ...attendance,
   ...payment,
   ...settlement,
+  ...ledger,
   ...settings,
   ...notificationPreference,
   ...learningContent,

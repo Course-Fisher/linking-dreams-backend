@@ -33,6 +33,9 @@ export interface DocumentFile {
   name?: string | null;
   url: string;
   cloudinaryPublicId: string | null;
+  resourceType?: 'image' | 'video' | 'raw' | null;
+  mimeType?: string | null;
+  size?: number | null;
 }
 
 export const documents = pgTable(

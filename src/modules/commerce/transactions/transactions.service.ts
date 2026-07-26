@@ -27,8 +27,39 @@ import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { InstructorContextService } from '@shared/instructor-context.service';
+import {
+  LedgerExecutor,
+  LedgerService,
+} from '@modules/commerce/ledger/ledger.service';
 import { CreatePaymentProofDto } from './dto/create-payment-proof.dto';
 import { ReviewTransactionDto } from './dto/review-transaction.dto';
+
+function allocateProRata(
+  total: string | number,
+  weights: (string | number | null)[],
+): string[] {
+  const totalValue = Number(total ?? 0);
+  const values = weights.map((weight) => Number(weight ?? 0));
+  const weightSum = values.reduce((sum, value) => sum + value, 0);
+
+  const shares = values.map((value) =>
+    weightSum > 0
+      ? (totalValue * value) / weightSum
+      : totalValue / (values.length || 1),
+  );
+
+  const rounded = shares.map((share) => Number(share.toFixed(2)));
+  const drift = Number(
+    (totalValue - rounded.reduce((sum, value) => sum + value, 0)).toFixed(2),
+  );
+  if (rounded.length > 0) {
+    rounded[rounded.length - 1] = Number(
+      (rounded[rounded.length - 1] + drift).toFixed(2),
+    );
+  }
+
+  return rounded.map((value) => value.toFixed(2));
+}
 
 interface InvoiceData {
   invoiceNumber: string;
@@ -100,6 +131,7 @@ export class TransactionsService {
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
     private readonly cloudinary: CloudinaryService,
+    private readonly ledger: LedgerService,
   ) {}
 
   private nextCrn(courseId: number) {
@@ -162,7 +194,9 @@ export class TransactionsService {
       const moduleRows = this.database
         .select({ id: schema.transactionModules.id })
         .from(schema.transactionModules)
-        .where(eq(schema.transactionModules.transactionId, schema.transactions.id));
+        .where(
+          eq(schema.transactionModules.transactionId, schema.transactions.id),
+        );
       conditions.push(
         params.purchaseType === 'partial'
           ? exists(moduleRows)
@@ -736,11 +770,17 @@ export class TransactionsService {
       courseId: number;
       amount: string;
     },
-    tx: Pick<
-      NodePgDatabase<typeof schema>,
-      'insert' | 'select' | 'update'
-    > = this.database,
+    tx: LedgerExecutor = this.database,
   ): Promise<void> {
+    const [course] = await tx
+      .select({
+        teacherId: schema.courses.teacherId,
+        splitPercentage: schema.courses.splitPercentage,
+      })
+      .from(schema.courses)
+      .where(eq(schema.courses.id, transaction.courseId))
+      .limit(1);
+
     const purchasedModules = await tx
       .select({
         moduleId: schema.transactionModules.moduleId,
@@ -754,14 +794,49 @@ export class TransactionsService {
       .where(eq(schema.transactionModules.transactionId, transaction.id));
 
     if (purchasedModules.length > 0) {
-      await tx.insert(schema.moduleEnrollments).values(
-        purchasedModules.map((module) => ({
-          studentId: transaction.studentId,
-          moduleId: module.moduleId,
-          courseId: transaction.courseId,
-          pricePaid: module.price,
-        })),
-      );
+      const created = await tx
+        .insert(schema.moduleEnrollments)
+        .values(
+          purchasedModules.map((module) => ({
+            studentId: transaction.studentId,
+            moduleId: module.moduleId,
+            courseId: transaction.courseId,
+            pricePaid: module.price,
+          })),
+        )
+        .returning({
+          id: schema.moduleEnrollments.id,
+          moduleId: schema.moduleEnrollments.moduleId,
+        });
+
+      if (course) {
+        const allocations = allocateProRata(
+          transaction.amount,
+          purchasedModules.map((module) => module.price),
+        );
+
+        for (const [index, module] of purchasedModules.entries()) {
+          const enrollment = created.find(
+            (r) => r.moduleId === module.moduleId,
+          );
+          if (!enrollment) continue;
+
+          await this.ledger.recordSale(
+            {
+              instructorId: course.teacherId,
+              grossAmount: allocations[index],
+              splitPercentage: course.splitPercentage,
+              courseId: transaction.courseId,
+              moduleId: module.moduleId,
+              studentId: transaction.studentId,
+              transactionId: transaction.id,
+              sourceType: 'module_enrollment',
+              sourceId: enrollment.id,
+            },
+            tx,
+          );
+        }
+      }
 
       await tx
         .insert(schema.enrollments)
@@ -790,7 +865,7 @@ export class TransactionsService {
       return;
     }
 
-    await tx
+    const [enrollment] = await tx
       .insert(schema.enrollments)
       .values({
         studentId: transaction.studentId,
@@ -807,6 +882,23 @@ export class TransactionsService {
           pricePaid: transaction.amount,
           status: 'active',
         },
-      });
+      })
+      .returning({ id: schema.enrollments.id });
+
+    if (course && enrollment) {
+      await this.ledger.recordSale(
+        {
+          instructorId: course.teacherId,
+          grossAmount: transaction.amount,
+          splitPercentage: course.splitPercentage,
+          courseId: transaction.courseId,
+          studentId: transaction.studentId,
+          transactionId: transaction.id,
+          sourceType: 'transaction',
+          sourceId: transaction.id,
+        },
+        tx,
+      );
+    }
   }
 }

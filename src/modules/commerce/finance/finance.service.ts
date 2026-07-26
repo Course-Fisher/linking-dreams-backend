@@ -1,43 +1,56 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { PaginationQueryDto } from '@dto/pagination.dto';
+import { LedgerService } from '../ledger/ledger.service';
 import type {
+  CreateAdjustmentDto,
   DaybookQueryDto,
   FinanceRangeQueryDto,
 } from './dto/finance-query.dto';
 
-const SETTLED_ENROLLMENT_STATUSES = ['active', 'completed'] as const;
+const EXPORT_LIMIT = 5000;
 
-interface DaybookRow {
-  id: string;
-  type: 'sale' | 'refund' | 'payout';
-  occurred_at: Date | null;
-  instructor_id: string;
-  instructor_name: string;
-  course_title: string | null;
-  student_name: string | null;
-  gross_amount: string | null;
-  instructor_amount: string | null;
-  direction: 'credit' | 'debit';
-}
-
-interface LedgerEarnedRow {
+interface BalanceRow {
   instructor_id: string;
   name: string;
   email: string;
-  opening_earned: string | null;
-  period_earned: string | null;
+  earned: string | null;
+  refunded: string | null;
+  settled: string | null;
+  adjustments: string | null;
 }
 
-interface LedgerSettledRow {
+interface DaybookRow {
+  id: number;
+  type: 'sale' | 'refund' | 'payout' | 'adjustment';
+  direction: 'credit' | 'debit';
+  occurred_at: Date;
   instructor_id: string;
-  opening_settled: string | null;
-  period_settled: string | null;
+  instructor_name: string;
+  course_title: string | null;
+  module_title: string | null;
+  student_name: string | null;
+  gross_amount: string;
+  split_percentage: string;
+  amount: string;
+  note: string | null;
+  settlement_id: number | null;
+  transaction_id: number | null;
+  running_balance: string | null;
+}
+
+interface LedgerAccountRow {
+  instructor_id: string;
+  name: string;
+  email: string;
+  opening_balance: string | null;
+  credits: string | null;
+  debits: string | null;
 }
 
 function parseRangeStart(value?: string) {
@@ -53,100 +66,117 @@ function parseRangeEnd(value?: string) {
   return date;
 }
 
+function money(value: string | number | null | undefined) {
+  return Number(value ?? 0).toFixed(2);
+}
+
 @Injectable()
 export class FinanceService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
+    private readonly ledger: LedgerService,
   ) {}
 
   async getInstructorBalances(query: PaginationQueryDto) {
     const { page = 1, limit = 10 } = query;
     const offset = (page - 1) * limit;
 
-    const rows = await this.database
-      .select({
-        instructorId: schema.courses.teacherId,
-        name: schema.user.name,
-        email: schema.user.email,
-        totalEarned: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric * COALESCE(${schema.courses.splitPercentage}::numeric, 0) / 100), '0')`,
-      })
-      .from(schema.courses)
-      .innerJoin(schema.user, eq(schema.courses.teacherId, schema.user.id))
-      .leftJoin(
-        schema.enrollments,
-        and(
-          eq(schema.enrollments.courseId, schema.courses.id),
-          inArray(schema.enrollments.status, SETTLED_ENROLLMENT_STATUSES),
-          eq(schema.enrollments.accessType, 'full'),
-        ),
+    const result = await this.database.execute(sql`
+      WITH instructors AS (
+        SELECT DISTINCT c.teacher_id AS instructor_id FROM courses c
+        UNION
+        SELECT DISTINCT l.instructor_id FROM ledger_entries l
       )
-      .groupBy(schema.courses.teacherId, schema.user.name, schema.user.email)
-      .orderBy(desc(sql`SUM(${schema.enrollments.pricePaid}::numeric)`))
-      .limit(limit + 1)
-      .offset(offset);
+      SELECT
+        i.instructor_id,
+        u.name,
+        u.email,
+        COALESCE(SUM(CASE WHEN l.type = 'sale' THEN l.amount END), 0) AS earned,
+        COALESCE(SUM(CASE WHEN l.type = 'refund' THEN l.amount END), 0) AS refunded,
+        COALESCE(SUM(CASE WHEN l.type = 'payout' THEN l.amount END), 0) AS settled,
+        COALESCE(SUM(CASE WHEN l.type = 'adjustment'
+          THEN CASE WHEN l.direction = 'credit' THEN l.amount ELSE -l.amount END END), 0) AS adjustments
+      FROM instructors i
+      INNER JOIN "user" u ON u.id = i.instructor_id
+      LEFT JOIN ledger_entries l ON l.instructor_id = i.instructor_id
+      GROUP BY i.instructor_id, u.name, u.email
+      ORDER BY
+        (COALESCE(SUM(CASE WHEN l.type = 'sale' THEN l.amount END), 0)
+         - COALESCE(SUM(CASE WHEN l.type = 'refund' THEN l.amount END), 0)
+         - COALESCE(SUM(CASE WHEN l.type = 'payout' THEN l.amount END), 0)) DESC,
+        u.name ASC
+      LIMIT ${limit + 1} OFFSET ${offset}
+    `);
 
-    const settledByInstructor = await this.getSettledTotals();
+    const balances = (result.rows as unknown as BalanceRow[]).map((row) => {
+      const earned = Number(row.earned ?? 0);
+      const refunded = Number(row.refunded ?? 0);
+      const settled = Number(row.settled ?? 0);
+      const adjustments = Number(row.adjustments ?? 0);
+      const net = earned - refunded + adjustments;
 
-    const balances = rows.map((row) => {
-      const earned = Number(row.totalEarned);
-      const settled = Number(settledByInstructor.get(row.instructorId) ?? '0');
       return {
-        instructorId: row.instructorId,
+        instructorId: row.instructor_id,
         name: row.name,
         email: row.email,
-        totalEarned: earned.toFixed(2),
-        totalSettled: settled.toFixed(2),
-        balanceDue: (earned - settled).toFixed(2),
+        totalEarned: money(earned),
+        totalRefunded: money(refunded),
+        totalAdjustments: money(adjustments),
+        netEarned: money(net),
+        totalSettled: money(settled),
+        balanceDue: money(net - settled),
       };
     });
 
     return paginate(balances, limit, page);
   }
 
-  private async getSettledTotals() {
-    const rows = await this.database
-      .select({
-        instructorId: schema.settlements.instructorId,
-        total: sql<string>`COALESCE(SUM(${schema.settlements.amount}::numeric), '0')`,
-      })
-      .from(schema.settlements)
-      .groupBy(schema.settlements.instructorId);
-
-    return new Map(rows.map((row) => [row.instructorId, row.total]));
+  getInstructorBalance(instructorId: string) {
+    return this.ledger.getBalance(instructorId);
   }
 
-  async getInstructorBalance(instructorId: string) {
-    const [earnedRow] = await this.database
+  async getPayoutPreview(instructorId: string) {
+    const rows = await this.database
       .select({
-        totalEarned: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric * COALESCE(${schema.courses.splitPercentage}::numeric, 0) / 100), '0')`,
+        type: schema.ledgerEntries.type,
+        direction: schema.ledgerEntries.direction,
+        amount: schema.ledgerEntries.amount,
       })
-      .from(schema.courses)
-      .leftJoin(
-        schema.enrollments,
+      .from(schema.ledgerEntries)
+      .where(
         and(
-          eq(schema.enrollments.courseId, schema.courses.id),
-          inArray(schema.enrollments.status, SETTLED_ENROLLMENT_STATUSES),
-          eq(schema.enrollments.accessType, 'full'),
+          eq(schema.ledgerEntries.instructorId, instructorId),
+          isNull(schema.ledgerEntries.settlementId),
+          ne(schema.ledgerEntries.type, 'payout'),
         ),
-      )
-      .where(eq(schema.courses.teacherId, instructorId));
+      );
 
-    const [settledRow] = await this.database
-      .select({
-        total: sql<string>`COALESCE(SUM(${schema.settlements.amount}::numeric), '0')`,
-      })
-      .from(schema.settlements)
-      .where(eq(schema.settlements.instructorId, instructorId));
+    const sumWhere = (predicate: (row: (typeof rows)[number]) => boolean) =>
+      rows
+        .filter(predicate)
+        .reduce((total, row) => total + Number(row.amount), 0);
 
-    const earned = Number(earnedRow?.totalEarned ?? '0');
-    const settled = Number(settledRow?.total ?? '0');
+    const sales = sumWhere((row) => row.type === 'sale');
+    const clawback = sumWhere((row) => row.type === 'refund');
+    const creditAdjustments = sumWhere(
+      (row) => row.type === 'adjustment' && row.direction === 'credit',
+    );
+    const debitAdjustments = sumWhere(
+      (row) => row.type === 'adjustment' && row.direction === 'debit',
+    );
+
+    const payable = sales + creditAdjustments - clawback - debitAdjustments;
 
     return {
       instructorId,
-      totalEarned: earned.toFixed(2),
-      totalSettled: settled.toFixed(2),
-      balanceDue: (earned - settled).toFixed(2),
+      entryCount: rows.length,
+      saleCount: rows.filter((row) => row.type === 'sale').length,
+      sales: money(sales),
+      clawback: money(clawback),
+      adjustments: money(creditAdjustments - debitAdjustments),
+      payable: money(payable),
+      canRelease: payable > 0,
     };
   }
 
@@ -159,112 +189,185 @@ export class FinanceService {
       orderBy: [desc(schema.settlements.createdAt)],
       limit: limit + 1,
       offset,
-      with: {
-        releasedBy: { columns: { name: true } },
-        enrollments: { columns: { id: true } },
-      },
+      with: { releasedBy: { columns: { name: true } } },
     });
 
-    const settlements = rows.map((row) => ({
-      id: row.id,
-      instructorId: row.instructorId,
-      amount: row.amount,
-      releasedBy: row.releasedBy,
-      createdAt: row.createdAt,
-      enrollmentCount: row.enrollments.length,
-    }));
+    const breakdowns = await this.database
+      .select({
+        settlementId: schema.ledgerEntries.settlementId,
+        type: schema.ledgerEntries.type,
+        count: sql<number>`COUNT(*)::int`,
+        total: sql<string>`COALESCE(SUM(${schema.ledgerEntries.amount}), 0)`,
+      })
+      .from(schema.ledgerEntries)
+      .where(eq(schema.ledgerEntries.instructorId, instructorId))
+      .groupBy(schema.ledgerEntries.settlementId, schema.ledgerEntries.type);
+
+    const bySettlement = new Map<
+      number,
+      { saleCount: number; sales: string; clawback: string }
+    >();
+    for (const row of breakdowns) {
+      if (row.settlementId === null || row.type === 'payout') continue;
+      const current = bySettlement.get(row.settlementId) ?? {
+        saleCount: 0,
+        sales: '0.00',
+        clawback: '0.00',
+      };
+      if (row.type === 'sale') {
+        current.saleCount = row.count;
+        current.sales = money(row.total);
+      } else if (row.type === 'refund') {
+        current.clawback = money(row.total);
+      }
+      bySettlement.set(row.settlementId, current);
+    }
+
+    const settlements = rows.map((row) => {
+      const breakdown = bySettlement.get(row.id);
+      return {
+        id: row.id,
+        instructorId: row.instructorId,
+        amount: row.amount,
+        releasedBy: row.releasedBy,
+        createdAt: row.createdAt,
+        saleCount: breakdown?.saleCount ?? 0,
+        sales: breakdown?.sales ?? '0.00',
+        clawback: breakdown?.clawback ?? '0.00',
+      };
+    });
 
     return paginate(settlements, limit, page);
   }
 
   async getDaybook(query: DaybookQueryDto) {
-    const { page = 1, limit = 10, from, to, instructorId, type } = query;
+    const { page = 1, limit = 10 } = query;
     const offset = (page - 1) * limit;
+    const rows = await this.queryDaybook(query, limit + 1, offset);
+    return paginate(rows, limit, page);
+  }
+
+  exportDaybook(query: DaybookQueryDto) {
+    return this.queryDaybook(query, EXPORT_LIMIT, 0);
+  }
+
+  async getDaybookSummary(query: DaybookQueryDto) {
+    const { from, to, instructorId, type, courseId } = query;
     const fromTs = parseRangeStart(from);
     const toTs = parseRangeEnd(to);
+
+    const [row] = await this.database
+      .select({
+        entryCount: sql<number>`COUNT(*)::int`,
+        grossSales: sql<string>`COALESCE(SUM(CASE WHEN ${schema.ledgerEntries.type} = 'sale' THEN ${schema.ledgerEntries.grossAmount} END), 0)`,
+        sales: sql<string>`COALESCE(SUM(CASE WHEN ${schema.ledgerEntries.type} = 'sale' THEN ${schema.ledgerEntries.amount} END), 0)`,
+        refunds: sql<string>`COALESCE(SUM(CASE WHEN ${schema.ledgerEntries.type} = 'refund' THEN ${schema.ledgerEntries.amount} END), 0)`,
+        payouts: sql<string>`COALESCE(SUM(CASE WHEN ${schema.ledgerEntries.type} = 'payout' THEN ${schema.ledgerEntries.amount} END), 0)`,
+        adjustments: sql<string>`COALESCE(SUM(CASE WHEN ${schema.ledgerEntries.type} = 'adjustment' THEN (CASE WHEN ${schema.ledgerEntries.direction} = 'credit' THEN ${schema.ledgerEntries.amount} ELSE -${schema.ledgerEntries.amount} END) END), 0)`,
+      })
+      .from(schema.ledgerEntries)
+      .where(
+        and(
+          instructorId
+            ? eq(schema.ledgerEntries.instructorId, instructorId)
+            : undefined,
+          courseId ? eq(schema.ledgerEntries.courseId, courseId) : undefined,
+          type ? eq(schema.ledgerEntries.type, type) : undefined,
+          fromTs
+            ? sql`${schema.ledgerEntries.occurredAt} >= ${fromTs}`
+            : undefined,
+          toTs ? sql`${schema.ledgerEntries.occurredAt} <= ${toTs}` : undefined,
+        ),
+      );
+
+    const sales = Number(row?.sales ?? 0);
+    const refunds = Number(row?.refunds ?? 0);
+    const adjustments = Number(row?.adjustments ?? 0);
+
+    return {
+      entryCount: row?.entryCount ?? 0,
+      grossSales: money(row?.grossSales),
+      earned: money(sales),
+      refunds: money(refunds),
+      payouts: money(row?.payouts),
+      adjustments: money(adjustments),
+      platformShare: money(Number(row?.grossSales ?? 0) - sales),
+      netMovement: money(sales - refunds + adjustments),
+    };
+  }
+
+  private async queryDaybook(
+    query: DaybookQueryDto,
+    limit: number,
+    offset: number,
+  ) {
+    const { from, to, instructorId, type, courseId } = query;
+    const fromTs = parseRangeStart(from);
+    const toTs = parseRangeEnd(to);
+
+    const runningBalance = instructorId
+      ? sql`SUM(CASE WHEN l.direction = 'credit' THEN l.amount ELSE -l.amount END)
+            OVER (PARTITION BY l.instructor_id ORDER BY l.occurred_at, l.id
+                  ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`
+      : sql`NULL`;
 
     const result = await this.database.execute(sql`
       WITH entries AS (
         SELECT
-          'sale-' || e.id::text AS id,
-          'sale' AS type,
-          e.enrolled_at AS occurred_at,
-          c.teacher_id AS instructor_id,
+          l.id,
+          l.type,
+          l.direction,
+          l.occurred_at,
+          l.instructor_id,
+          l.course_id,
           iu.name AS instructor_name,
           c.title AS course_title,
+          cm.title AS module_title,
           su.name AS student_name,
-          e.price_paid::numeric AS gross_amount,
-          (e.price_paid::numeric * COALESCE(c.split_percentage::numeric, 0) / 100) AS instructor_amount,
-          'credit' AS direction
-        FROM enrollments e
-        INNER JOIN courses c ON c.id = e.course_id
-        INNER JOIN "user" iu ON iu.id = c.teacher_id
-        LEFT JOIN "user" su ON su.id = e.student_id
-        WHERE e.status IN ('active', 'completed')
-          AND e.access_type = 'full'
-          AND e.price_paid IS NOT NULL
-
-        UNION ALL
-
-        -- refund_requests has no amount column; the value is the transaction's.
-        SELECT
-          'refund-' || r.id::text,
-          'refund',
-          r.reviewed_at,
-          c.teacher_id,
-          iu.name,
-          c.title,
-          su.name,
-          t.amount::numeric,
-          (t.amount::numeric * COALESCE(c.split_percentage::numeric, 0) / 100),
-          'debit'
-        FROM refund_requests r
-        INNER JOIN transactions t ON t.id = r.transaction_id
-        INNER JOIN courses c ON c.id = t.course_id
-        INNER JOIN "user" iu ON iu.id = c.teacher_id
-        LEFT JOIN "user" su ON su.id = r.student_id
-        WHERE r.status = 'approved' AND r.reviewed_at IS NOT NULL
-
-        UNION ALL
-
-        SELECT
-          'payout-' || s.id::text,
-          'payout',
-          s.created_at,
-          s.instructor_id,
-          iu.name,
-          NULL,
-          NULL,
-          s.amount::numeric,
-          s.amount::numeric,
-          'debit'
-        FROM settlements s
-        INNER JOIN "user" iu ON iu.id = s.instructor_id
+          l.gross_amount,
+          l.split_percentage,
+          l.amount,
+          l.note,
+          l.settlement_id,
+          l.transaction_id,
+          ${runningBalance} AS running_balance
+        FROM ledger_entries l
+        INNER JOIN "user" iu ON iu.id = l.instructor_id
+        LEFT JOIN courses c ON c.id = l.course_id
+        LEFT JOIN course_modules cm ON cm.id = l.module_id
+        LEFT JOIN "user" su ON su.id = l.student_id
+        ${instructorId ? sql`WHERE l.instructor_id = ${instructorId}` : sql``}
       )
       SELECT * FROM entries
       WHERE TRUE
         ${fromTs ? sql`AND occurred_at >= ${fromTs}` : sql``}
         ${toTs ? sql`AND occurred_at <= ${toTs}` : sql``}
-        ${instructorId ? sql`AND instructor_id = ${instructorId}` : sql``}
         ${type ? sql`AND type = ${type}` : sql``}
+        ${courseId ? sql`AND course_id = ${courseId}` : sql``}
       ORDER BY occurred_at DESC, id DESC
-      LIMIT ${limit + 1} OFFSET ${offset}
+      LIMIT ${limit} OFFSET ${offset}
     `);
 
-    const entries = (result.rows as unknown as DaybookRow[]).map((row) => ({
+    return (result.rows as unknown as DaybookRow[]).map((row) => ({
       id: row.id,
       type: row.type,
+      direction: row.direction,
       occurredAt: row.occurred_at,
       instructorId: row.instructor_id,
       instructorName: row.instructor_name,
       courseTitle: row.course_title,
+      moduleTitle: row.module_title,
       studentName: row.student_name,
-      grossAmount: Number(row.gross_amount ?? 0).toFixed(2),
-      instructorAmount: Number(row.instructor_amount ?? 0).toFixed(2),
-      direction: row.direction,
+      grossAmount: money(row.gross_amount),
+      splitPercentage: money(row.split_percentage),
+      amount: money(row.amount),
+      note: row.note,
+      settlementId: row.settlement_id,
+      transactionId: row.transaction_id,
+      runningBalance:
+        row.running_balance === null ? null : money(row.running_balance),
+      isSettled: row.settlement_id !== null,
     }));
-
-    return paginate(entries, limit, page);
   }
 
   async getLedger(query: FinanceRangeQueryDto) {
@@ -273,75 +376,54 @@ export class FinanceService {
     const fromTs = parseRangeStart(from);
     const toTs = parseRangeEnd(to);
 
-    const earnedRows = await this.database.execute(sql`
+    const result = await this.database.execute(sql`
       SELECT
-        c.teacher_id AS instructor_id,
-        iu.name AS name,
-        iu.email AS email,
+        u.id AS instructor_id,
+        u.name,
+        u.email,
         COALESCE(SUM(
-          CASE WHEN ${fromTs ? sql`e.enrolled_at < ${fromTs}` : sql`FALSE`}
-          THEN e.price_paid::numeric * COALESCE(c.split_percentage::numeric, 0) / 100 END
-        ), 0) AS opening_earned,
+          CASE WHEN ${fromTs ? sql`l.occurred_at < ${fromTs}` : sql`FALSE`}
+          THEN CASE WHEN l.direction = 'credit' THEN l.amount ELSE -l.amount END END
+        ), 0) AS opening_balance,
         COALESCE(SUM(
-          CASE WHEN TRUE
-            ${fromTs ? sql`AND e.enrolled_at >= ${fromTs}` : sql``}
-            ${toTs ? sql`AND e.enrolled_at <= ${toTs}` : sql``}
-          THEN e.price_paid::numeric * COALESCE(c.split_percentage::numeric, 0) / 100 END
-        ), 0) AS period_earned
-      FROM courses c
-      INNER JOIN "user" iu ON iu.id = c.teacher_id
-      LEFT JOIN enrollments e
-        ON e.course_id = c.id
-        AND e.status IN ('active', 'completed')
-        AND e.access_type = 'full'
-      WHERE TRUE ${instructorId ? sql`AND c.teacher_id = ${instructorId}` : sql``}
-      GROUP BY c.teacher_id, iu.name, iu.email
-      ORDER BY iu.name ASC
+          CASE WHEN l.direction = 'credit'
+            ${fromTs ? sql`AND l.occurred_at >= ${fromTs}` : sql``}
+            ${toTs ? sql`AND l.occurred_at <= ${toTs}` : sql``}
+          THEN l.amount END
+        ), 0) AS credits,
+        COALESCE(SUM(
+          CASE WHEN l.direction = 'debit'
+            ${fromTs ? sql`AND l.occurred_at >= ${fromTs}` : sql``}
+            ${toTs ? sql`AND l.occurred_at <= ${toTs}` : sql``}
+          THEN l.amount END
+        ), 0) AS debits
+      FROM "user" u
+      INNER JOIN (
+        SELECT DISTINCT teacher_id AS instructor_id FROM courses
+        UNION
+        SELECT DISTINCT instructor_id FROM ledger_entries
+      ) i ON i.instructor_id = u.id
+      LEFT JOIN ledger_entries l ON l.instructor_id = u.id
+      WHERE TRUE ${instructorId ? sql`AND u.id = ${instructorId}` : sql``}
+      GROUP BY u.id, u.name, u.email
+      ORDER BY u.name ASC
       LIMIT ${limit + 1} OFFSET ${offset}
     `);
 
-    const settledRows = await this.database.execute(sql`
-      SELECT
-        s.instructor_id AS instructor_id,
-        COALESCE(SUM(
-          CASE WHEN ${fromTs ? sql`s.created_at < ${fromTs}` : sql`FALSE`}
-          THEN s.amount::numeric END
-        ), 0) AS opening_settled,
-        COALESCE(SUM(
-          CASE WHEN TRUE
-            ${fromTs ? sql`AND s.created_at >= ${fromTs}` : sql``}
-            ${toTs ? sql`AND s.created_at <= ${toTs}` : sql``}
-          THEN s.amount::numeric END
-        ), 0) AS period_settled
-      FROM settlements s
-      WHERE TRUE ${instructorId ? sql`AND s.instructor_id = ${instructorId}` : sql``}
-      GROUP BY s.instructor_id
-    `);
-
-    const settledById = new Map(
-      (settledRows.rows as unknown as LedgerSettledRow[]).map((row) => [
-        row.instructor_id,
-        row,
-      ]),
-    );
-
-    const accounts = (earnedRows.rows as unknown as LedgerEarnedRow[]).map(
+    const accounts = (result.rows as unknown as LedgerAccountRow[]).map(
       (row) => {
-        const settled = settledById.get(row.instructor_id);
-        const opening =
-          Number(row.opening_earned ?? 0) -
-          Number(settled?.opening_settled ?? 0);
-        const credits = Number(row.period_earned ?? 0);
-        const debits = Number(settled?.period_settled ?? 0);
+        const opening = Number(row.opening_balance ?? 0);
+        const credits = Number(row.credits ?? 0);
+        const debits = Number(row.debits ?? 0);
 
         return {
           instructorId: row.instructor_id,
           name: row.name,
           email: row.email,
-          openingBalance: opening.toFixed(2),
-          credits: credits.toFixed(2),
-          debits: debits.toFixed(2),
-          closingBalance: (opening + credits - debits).toFixed(2),
+          openingBalance: money(opening),
+          credits: money(credits),
+          debits: money(debits),
+          closingBalance: money(opening + credits - debits),
         };
       },
     );
@@ -351,58 +433,53 @@ export class FinanceService {
 
   async releasePayment(instructorId: string, releasedById: string) {
     return this.database.transaction(async (tx) => {
-      const unsettled = await tx
-        .select({
-          id: schema.enrollments.id,
-          pricePaid: schema.enrollments.pricePaid,
-          splitPercentage: schema.courses.splitPercentage,
-        })
-        .from(schema.enrollments)
-        .innerJoin(
-          schema.courses,
-          eq(schema.enrollments.courseId, schema.courses.id),
-        )
-        .leftJoin(
-          schema.settlementEnrollments,
-          eq(schema.settlementEnrollments.enrollmentId, schema.enrollments.id),
-        )
-        .where(
-          and(
-            eq(schema.courses.teacherId, instructorId),
-            inArray(schema.enrollments.status, SETTLED_ENROLLMENT_STATUSES),
-            eq(schema.enrollments.accessType, 'full'),
-            isNull(schema.settlementEnrollments.id),
-          ),
-        );
-
-      const amount = unsettled.reduce(
-        (sum, row) =>
-          sum +
-          Number(row.pricePaid ?? 0) * (Number(row.splitPercentage ?? 0) / 100),
-        0,
+      const outstanding = await this.ledger.getOutstandingEntries(
+        instructorId,
+        tx,
       );
 
-      if (unsettled.length === 0 || amount <= 0) {
+      if (outstanding.length === 0) {
         throw new ConflictException('Nothing to release');
+      }
+
+      const payable = this.ledger.payableOf(outstanding);
+
+      if (payable <= 0) {
+        throw new ConflictException(
+          'This account is not in credit, refunds exceed unpaid earnings',
+        );
       }
 
       const [settlement] = await tx
         .insert(schema.settlements)
         .values({
           instructorId,
-          amount: amount.toFixed(2),
+          amount: payable.toFixed(2),
           releasedById,
         })
         .returning();
 
-      await tx.insert(schema.settlementEnrollments).values(
-        unsettled.map((row) => ({
+      await this.ledger.recordPayout(
+        {
+          instructorId,
           settlementId: settlement.id,
-          enrollmentId: row.id,
-        })),
+          amount: payable,
+          entryIds: outstanding.map((entry) => entry.id),
+        },
+        tx,
       );
 
       return settlement;
+    });
+  }
+
+  createAdjustment(dto: CreateAdjustmentDto, createdById: string) {
+    return this.ledger.recordAdjustment({
+      instructorId: dto.instructorId,
+      direction: dto.direction,
+      amount: dto.amount,
+      note: dto.note,
+      createdById,
     });
   }
 }

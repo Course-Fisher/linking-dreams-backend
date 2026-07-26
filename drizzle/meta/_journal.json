@@ -232,6 +232,20 @@
       "when": 1784722547873,
       "tag": "0032_stormy_dust",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1784772977974,
+      "tag": "0033_secret_oracle",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1784807089934,
+      "tag": "0034_shocking_robin_chapel",
+      "breakpoints": true
     }
   ]
 }

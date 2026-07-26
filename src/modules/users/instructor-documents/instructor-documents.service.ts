@@ -11,7 +11,14 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { DocumentFile, schema } from '@db/schema';
-import { CloudinaryService } from '@cloudinary/cloudinary.service';
+import {
+  CloudinaryResourceType,
+  CloudinaryService,
+} from '@cloudinary/cloudinary.service';
+import {
+  isAcceptedDocument,
+  MAX_DOCUMENT_SIZE_BYTES,
+} from '@shared/upload-file-types';
 import { CreateDocumentDto, DocumentType } from './dto/create-document.dto';
 
 const SIGNED_URL_TTL_SECONDS = 3600;
@@ -36,9 +43,7 @@ export class InstructorDocumentsService {
     return profile.id;
   }
 
-  private signGroup<
-    G extends { files: { url: string; cloudinaryPublicId: string | null }[] },
-  >(group: G) {
+  private signGroup<G extends { files: DocumentFile[] }>(group: G) {
     return {
       ...group,
       files: group.files.map((file) => ({
@@ -46,6 +51,7 @@ export class InstructorDocumentsService {
         downloadUrl: file.cloudinaryPublicId
           ? this.cloudinary.signUrl(file.cloudinaryPublicId, {
               expiresIn: SIGNED_URL_TTL_SECONDS,
+              resourceType: file.resourceType ?? undefined,
             })
           : file.url,
       })),
@@ -95,15 +101,28 @@ export class InstructorDocumentsService {
     file?: Express.Multer.File,
   ) {
     let cloudinaryPublicId: string | undefined;
+    let resourceType: CloudinaryResourceType | undefined;
     let url = '';
 
     if (file) {
+      if (!isAcceptedDocument(file)) {
+        throw new BadRequestException(
+          'Unsupported file type, upload an image, PDF, Word, Excel, or CSV file',
+        );
+      }
+      if (file.size > MAX_DOCUMENT_SIZE_BYTES) {
+        throw new BadRequestException(
+          `Each file must be smaller than ${MAX_DOCUMENT_SIZE_BYTES / (1024 * 1024)}MB`,
+        );
+      }
+
       const result = await this.cloudinary.upload(
         file,
         'instructor-documents',
         { type: 'authenticated' },
       );
       cloudinaryPublicId = result.publicId;
+      resourceType = result.resourceType;
       url = result.secureUrl;
     }
 
@@ -113,6 +132,10 @@ export class InstructorDocumentsService {
       metadata: dto.metadata,
       url,
       cloudinaryPublicId,
+      resourceType,
+      fileName: file?.originalname,
+      mimeType: file?.mimetype,
+      size: file?.size,
     });
   }
 
@@ -124,12 +147,20 @@ export class InstructorDocumentsService {
       cloudinaryPublicId?: string;
       documentType?: DocumentType;
       metadata?: Record<string, unknown>;
+      resourceType?: CloudinaryResourceType;
+      fileName?: string;
+      mimeType?: string;
+      size?: number;
     },
   ) {
     const newFile: DocumentFile = {
       id: randomUUID(),
       url: input.url,
       cloudinaryPublicId: input.cloudinaryPublicId ?? null,
+      resourceType: input.resourceType ?? null,
+      name: input.fileName ?? null,
+      mimeType: input.mimeType ?? null,
+      size: input.size ?? null,
     };
 
     const existing = await this.findGroupByProfileAndName(
@@ -177,6 +208,7 @@ export class InstructorDocumentsService {
         return {
           url: this.cloudinary.signUrl(file.cloudinaryPublicId, {
             expiresIn: SIGNED_URL_TTL_SECONDS,
+            resourceType: file.resourceType ?? undefined,
           }),
           expiresAt: Math.floor(Date.now() / 1000) + SIGNED_URL_TTL_SECONDS,
         };
@@ -195,7 +227,12 @@ export class InstructorDocumentsService {
     await Promise.allSettled(
       group.files
         .filter((f) => f.cloudinaryPublicId)
-        .map((f) => this.cloudinary.delete(f.cloudinaryPublicId!)),
+        .map((f) =>
+          this.cloudinary.delete(f.cloudinaryPublicId!, {
+            resourceType: f.resourceType ?? undefined,
+            type: 'authenticated',
+          }),
+        ),
     );
 
     return { success: true };
@@ -223,7 +260,12 @@ export class InstructorDocumentsService {
     }
 
     if (file.cloudinaryPublicId) {
-      await this.cloudinary.delete(file.cloudinaryPublicId).catch(() => {});
+      await this.cloudinary
+        .delete(file.cloudinaryPublicId, {
+          resourceType: file.resourceType ?? undefined,
+          type: 'authenticated',
+        })
+        .catch(() => {});
     }
 
     return { success: true };

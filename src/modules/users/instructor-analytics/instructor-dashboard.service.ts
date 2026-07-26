@@ -1,14 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import {
-  and,
-  count,
-  countDistinct,
-  eq,
-  ne,
-  sql,
-  type SQL,
-} from 'drizzle-orm';
+import { and, count, countDistinct, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -77,19 +69,13 @@ export class InstructorDashboardService {
         ),
       this.database
         .select({
-          total: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), '0')`,
+          total: sql<string>`COALESCE(SUM(
+            CASE WHEN ${schema.ledgerEntries.type} = 'sale' THEN ${schema.ledgerEntries.grossAmount}
+                 WHEN ${schema.ledgerEntries.type} = 'refund' THEN -${schema.ledgerEntries.grossAmount}
+            END), '0')`,
         })
-        .from(schema.enrollments)
-        .innerJoin(
-          schema.courses,
-          eq(schema.enrollments.courseId, schema.courses.id),
-        )
-        .where(
-          and(
-            eq(schema.courses.teacherId, userId),
-            ne(schema.enrollments.accessType, 'free'),
-          ),
-        ),
+        .from(schema.ledgerEntries)
+        .where(eq(schema.ledgerEntries.instructorId, userId)),
       this.database
         .select({ count: count() })
         .from(schema.courses)
@@ -161,8 +147,8 @@ export class InstructorDashboardService {
 
     if (from && to) {
       dateFilter = and(
-        sql`${schema.enrollments.enrolledAt} >= ${from}`,
-        sql`${schema.enrollments.enrolledAt} <= ${to}`,
+        sql`${schema.ledgerEntries.occurredAt} >= ${from}`,
+        sql`${schema.ledgerEntries.occurredAt} <= ${to}`,
       );
     } else if (range) {
       const now = new Date();
@@ -181,61 +167,67 @@ export class InstructorDashboardService {
           startDate = new Date(now.setMonth(now.getMonth() - 3));
           break;
       }
-      dateFilter = sql`${schema.enrollments.enrolledAt} >= ${startDate!.toISOString()}`;
+      dateFilter = sql`${schema.ledgerEntries.occurredAt} >= ${startDate!.toISOString()}`;
     }
 
-    const accessFilter = ne(schema.enrollments.accessType, 'free');
+    const signedGross = sql<string>`COALESCE(SUM(
+      CASE WHEN ${schema.ledgerEntries.type} = 'sale' THEN ${schema.ledgerEntries.grossAmount}
+           WHEN ${schema.ledgerEntries.type} = 'refund' THEN -${schema.ledgerEntries.grossAmount}
+      END), '0')`;
+    const signedShare = sql<string>`COALESCE(SUM(
+      CASE WHEN ${schema.ledgerEntries.type} = 'sale' THEN ${schema.ledgerEntries.amount}
+           WHEN ${schema.ledgerEntries.type} = 'refund' THEN -${schema.ledgerEntries.amount}
+      END), '0')`;
+
     const whereCondition: SQL | undefined = dateFilter
-      ? and(eq(schema.courses.teacherId, userId), dateFilter, accessFilter)
-      : and(eq(schema.courses.teacherId, userId), accessFilter);
+      ? and(eq(schema.ledgerEntries.instructorId, userId), dateFilter)
+      : eq(schema.ledgerEntries.instructorId, userId);
 
     const totalRevenue = await this.database
-      .select({
-        total: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), '0')`,
-      })
-      .from(schema.enrollments)
-      .innerJoin(
-        schema.courses,
-        eq(schema.enrollments.courseId, schema.courses.id),
-      )
+      .select({ total: signedGross, earned: signedShare })
+      .from(schema.ledgerEntries)
       .where(whereCondition);
 
     const byMonth = await this.database
       .select({
-        month: sql<string>`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`,
-        amount: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), '0')`,
+        month: sql<string>`TO_CHAR(${schema.ledgerEntries.occurredAt}, 'YYYY-MM')`,
+        amount: signedGross,
+        earned: signedShare,
       })
-      .from(schema.enrollments)
-      .innerJoin(
-        schema.courses,
-        eq(schema.enrollments.courseId, schema.courses.id),
-      )
+      .from(schema.ledgerEntries)
       .where(whereCondition)
-      .groupBy(sql`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`)
-      .orderBy(sql`TO_CHAR(${schema.enrollments.enrolledAt}, 'YYYY-MM')`);
+      .groupBy(sql`TO_CHAR(${schema.ledgerEntries.occurredAt}, 'YYYY-MM')`)
+      .orderBy(sql`TO_CHAR(${schema.ledgerEntries.occurredAt}, 'YYYY-MM')`);
 
     const byCourseResult = await this.database
       .select({
         courseId: schema.courses.id,
         courseTitle: schema.courses.title,
-        amount: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), '0')`,
+        amount: signedGross,
+        earned: signedShare,
       })
-      .from(schema.enrollments)
+      .from(schema.ledgerEntries)
       .innerJoin(
         schema.courses,
-        eq(schema.enrollments.courseId, schema.courses.id),
+        eq(schema.ledgerEntries.courseId, schema.courses.id),
       )
       .where(whereCondition)
       .groupBy(schema.courses.id)
-      .orderBy(sql`SUM(${schema.enrollments.pricePaid})`);
+      .orderBy(sql`SUM(${schema.ledgerEntries.grossAmount}) DESC`);
 
     return {
       total: totalRevenue[0]?.total || '0',
-      byMonth: byMonth.map((m) => ({ month: m.month, amount: m.amount })),
+      earned: totalRevenue[0]?.earned || '0',
+      byMonth: byMonth.map((m) => ({
+        month: m.month,
+        amount: m.amount,
+        earned: m.earned,
+      })),
       byCourse: byCourseResult.map((c) => ({
         courseId: c.courseId,
         courseTitle: c.courseTitle,
         amount: c.amount,
+        earned: c.earned,
       })),
     };
   }
@@ -303,6 +295,7 @@ export class InstructorDashboardService {
         downloadUrl: file.cloudinaryPublicId
           ? this.cloudinary.signUrl(file.cloudinaryPublicId, {
               expiresIn: 3600,
+              resourceType: file.resourceType ?? undefined,
             })
           : file.url,
       })),

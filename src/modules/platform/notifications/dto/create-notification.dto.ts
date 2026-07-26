@@ -17,4 +17,8 @@ export class CreateNotificationDto {
 
   @IsString()
   message: string;
+
+  @IsString()
+  @IsOptional()
+  imageUrl?: string;
 }
