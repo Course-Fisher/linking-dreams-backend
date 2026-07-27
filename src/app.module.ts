@@ -21,6 +21,7 @@ import { WishlistsModule } from '@modules/courses/wishlists/wishlists.module';
 
 import { EnrollmentsModule } from '@modules/commerce/enrollments/enrollments.module';
 import { TransactionsModule } from '@modules/commerce/transactions/transactions.module';
+import { TransactionsCleanupModule } from '@modules/commerce/transactions/transactions-cleanup.module';
 import { PaymentsModule } from '@modules/commerce/payments/payments.module';
 import { CouponsModule } from '@modules/commerce/coupons/coupons.module';
 import { RefundsModule } from '@modules/commerce/refunds/refunds.module';
@@ -91,6 +92,7 @@ import { ModuleProgressModule } from '@modules/live-classes/module-progress/modu
 
     EnrollmentsModule,
     TransactionsModule,
+    TransactionsCleanupModule,
     PaymentsModule,
     CouponsModule,
     RefundsModule,

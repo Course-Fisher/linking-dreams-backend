@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { desc, eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -22,7 +22,7 @@ export class CourseReviewService {
   async getThread(courseId: number) {
     return this.database.query.courseReviewEvents.findMany({
       where: eq(schema.courseReviewEvents.courseId, courseId),
-      orderBy: [desc(schema.courseReviewEvents.createdAt)],
+      orderBy: [asc(schema.courseReviewEvents.createdAt)],
       with: {
         author: { columns: { name: true } },
       },

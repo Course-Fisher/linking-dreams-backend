@@ -71,8 +71,19 @@ export class EnrollmentsService {
     private readonly moduleProgressService: ModuleProgressService,
   ) {}
 
-  private nextCrn(courseId: number) {
-    return sql<number>`(SELECT COALESCE(MAX(${schema.enrollments.crn}), 0) + 1 FROM ${schema.enrollments} WHERE ${schema.enrollments.courseId} = ${courseId})`;
+  private async nextCrn(
+    courseId: number,
+    tx: Pick<NodePgDatabase<typeof schema>, 'insert' | 'select' | 'update'>,
+  ): Promise<number> {
+    const [row] = await tx
+      .insert(schema.crnCounters)
+      .values({ courseId, nextCrn: 1 })
+      .onConflictDoUpdate({
+        target: schema.crnCounters.courseId,
+        set: { nextCrn: sql`${schema.crnCounters.nextCrn} + 1` },
+      })
+      .returning({ nextCrn: schema.crnCounters.nextCrn });
+    return row.nextCrn;
   }
 
   private buildEnrollmentConditions(params: {
@@ -183,7 +194,7 @@ export class EnrollmentsService {
             courseId: dto.courseId,
             accessType: 'full',
             pricePaid: '0',
-            crn: this.nextCrn(dto.courseId),
+            crn: await this.nextCrn(dto.courseId, tx),
           })
           .returning(ENROLLMENT_INTENT_COLUMNS);
 
@@ -234,6 +245,7 @@ export class EnrollmentsService {
         );
       }
 
+      const crn = await this.nextCrn(dto.courseId, this.database);
       const [enrollment] = await this.database
         .insert(schema.enrollments)
         .values({
@@ -241,7 +253,7 @@ export class EnrollmentsService {
           courseId: dto.courseId,
           accessType: 'free',
           pricePaid: '0',
-          crn: this.nextCrn(dto.courseId),
+          crn,
         })
         .returning(ENROLLMENT_INTENT_COLUMNS);
 
@@ -630,14 +642,12 @@ export class EnrollmentsService {
 
     const relevant = rows.filter((r) => r.accessType !== 'free');
     if (relevant.length === 0) {
-      return rows.map(
-        (row): WithStats => ({
-          ...row,
-          totalPaid: row.pricePaid ?? '0',
-          attendance: { present: 0, total: 0 },
-          modulesCompleted: { completed: 0, total: 0 },
-        }),
-      );
+      return rows.map((row): WithStats => ({
+        ...row,
+        totalPaid: row.pricePaid ?? '0',
+        attendance: { present: 0, total: 0 },
+        modulesCompleted: { completed: 0, total: 0 },
+      }));
     }
 
     const courseIds = [...new Set(relevant.map((r) => r.courseId))];
@@ -818,8 +828,7 @@ export class EnrollmentsService {
     const progressByModule = new Map(progress.map((p) => [p.moduleId, p]));
 
     const accessible = modules.filter(
-      (m) =>
-        enrollment.accessType === 'full' || enrolledModuleIds.has(m.id),
+      (m) => enrollment.accessType === 'full' || enrolledModuleIds.has(m.id),
     );
 
     return {

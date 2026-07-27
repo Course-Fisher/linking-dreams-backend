@@ -30,6 +30,7 @@ export const TYPES_BY_CATEGORY: Record<
     'refund_requested',
     'refund_approved',
     'refund_rejected',
+    'payout_released',
   ],
   content: [
     'announcement',
@@ -72,6 +73,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   refund_requested: 'Refund requested',
   refund_approved: 'Refund approved',
   refund_rejected: 'Refund rejected',
+  payout_released: 'Payout released',
   student_checked_in: 'Student checked in',
   module_published: 'Module published',
   module_assignment: 'Assignment',

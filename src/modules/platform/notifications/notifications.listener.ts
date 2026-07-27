@@ -604,6 +604,25 @@ export class NotificationsListener {
     }
   }
 
+  @OnEvent('payout.released')
+  async handlePayoutReleased(payload: {
+    instructorId: string;
+    settlementId: number;
+    amount: string;
+    releasedById: string;
+  }) {
+    try {
+      await this.notificationsService.create({
+        userId: payload.instructorId,
+        type: 'payout_released',
+        relatedId: payload.settlementId,
+        message: `A payout of $${payload.amount} has been released to your account.`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle payout.released', error);
+    }
+  }
+
   @OnEvent('student.checked-in')
   async handleStudentCheckedIn(payload: {
     courseId: number;
