@@ -4,10 +4,11 @@ import {
   IsEmail,
   IsOptional,
   IsString,
-  IsUrl,
   MaxLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { IsUrlOrEmpty } from '@decorators/is-url-or-empty.decorator';
 import { SocialLinksDto } from './social-links.dto';
 
 export class UpdateSettingsDto {
@@ -20,8 +21,8 @@ export class UpdateSettingsDto {
   @IsOptional()
   siteDescription?: string;
 
+  @ValidateIf((_, value) => value !== undefined && value !== '')
   @IsEmail()
-  @IsOptional()
   supportEmail?: string;
 
   @IsString()
@@ -38,19 +39,19 @@ export class UpdateSettingsDto {
   @IsOptional()
   contactHours?: string;
 
-  @IsUrl()
+  @IsUrlOrEmpty()
   @IsOptional()
   mapUrl?: string;
 
-  @IsUrl()
+  @IsUrlOrEmpty()
   @IsOptional()
   logoUrl?: string;
 
-  @IsUrl()
+  @IsUrlOrEmpty()
   @IsOptional()
   faviconUrl?: string;
 
-  @IsUrl()
+  @IsUrlOrEmpty()
   @IsOptional()
   paymentQrImageUrl?: string;
 
@@ -76,11 +77,11 @@ export class UpdateSettingsDto {
   @IsOptional()
   seoDescription?: string;
 
-  @IsUrl()
+  @IsUrlOrEmpty()
   @IsOptional()
   termsUrl?: string;
 
-  @IsUrl()
+  @IsUrlOrEmpty()
   @IsOptional()
   privacyUrl?: string;
 

@@ -88,6 +88,11 @@ export const ledgerEntries = pgTable(
     uniqueIndex('uq_ledger_source').on(t.sourceType, t.sourceId, t.type),
     index('idx_ledger_instructor_occurred').on(t.instructorId, t.occurredAt),
     index('idx_ledger_settlement').on(t.settlementId),
+    index('idx_ledger_instructor_settlement_type').on(
+      t.instructorId,
+      t.settlementId,
+      t.type,
+    ),
     index('idx_ledger_unsettled').on(t.instructorId, t.settlementId),
   ],
 );

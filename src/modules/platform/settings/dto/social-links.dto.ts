@@ -1,23 +1,18 @@
-import { IsOptional, IsUrl } from 'class-validator';
+import { IsUrlOrEmpty } from '@decorators/is-url-or-empty.decorator';
 
 export class SocialLinksDto {
-  @IsUrl()
-  @IsOptional()
+  @IsUrlOrEmpty()
   facebook?: string;
 
-  @IsUrl()
-  @IsOptional()
+  @IsUrlOrEmpty()
   twitter?: string;
 
-  @IsUrl()
-  @IsOptional()
+  @IsUrlOrEmpty()
   instagram?: string;
 
-  @IsUrl()
-  @IsOptional()
+  @IsUrlOrEmpty()
   linkedin?: string;
 
-  @IsUrl()
-  @IsOptional()
+  @IsUrlOrEmpty()
   youtube?: string;
 }
