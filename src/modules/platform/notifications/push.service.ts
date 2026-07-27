@@ -1,37 +1,33 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import {
+  cert,
+  getApps,
+  initializeApp,
+  type ServiceAccount,
+} from 'firebase-admin/app';
 import { getMessaging, type Messaging } from 'firebase-admin/messaging';
+
+const SERVICE_ACCOUNT: ServiceAccount = {
+  projectId: 'course-fisher-2f8f2',
+  clientEmail:
+    'firebase-adminsdk-fbsvc@course-fisher-2f8f2.iam.gserviceaccount.com',
+  privateKey:
+    '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC00vfiFQ8mUSgY\nfnWUXI2DqJdRZTf2sLHvjgr4hd9W5imLtyEj9DgJrRcffwdhiw34HP1QlqZc6Nqo\nI6p5DevLotqj0g969fS5UNAPwwScrMBHcStbxwz2d4e1dM6nzGx2jj2DB5yK8XzI\nONVph4uPelIZLqBGcX/oTDXFMaq31lOD2c40u6VP+oFRGwlyfjPZFawyBaxl1ESI\n7KFXOxCbSCmkKjJdk+/vJ/kAOQXk42PfQ6OiTBD02a2Y2YUDidbK3QixbsqwZf9k\naXaZ9Oh0zMWqxRUtizxjebny50FYWXwGf0obt4aCnrNCzX0bJStQ5T2Dr0agsxQy\nZUFxkrg7AgMBAAECggEACDRIPfBBqzXkcVQPhqc6Xn5gOzex9dXnhNx3f/Ym/3za\n5rVs4gI7Jqk9UtcDIThbbmX2Ulk7fByuixFvMyXgDHG7pNIrlKMjMuNJRWXOSEOI\nR9WJJ5Vc77PVqvR9Sdy7ERf8D31ha2ZwiG8Xs72MJfrhTbYxXHDa4lHO4L8TpVqX\nES11QUMTVajL1Kv3QfRlX3n9d/16OdUABv1vhyeWD0RQCl1CfzgCrdvLW4Dlw2fS\nVxuSwa19y/KNdSISYKLlJc6Af1vP9A2W9BWzaiQGKilPhZcZPiyCd7OJFQZb4KUA\ntsZG5Ku+ebWRWPgTq07BaPnlboYRvgV5V4+x3kklTQKBgQDb2cJagGe/oPLlKnBU\nnpQKVWN5FNNzRNFZjKqPD8go/xFQ/K2jxE313meh2UCoIdT7Xct+AR0QBtyyY8ST\n4sUOyrvz68alN8artcEHOR/vlL5EbUSensb4LEnaQgMaXcrjvisebCNcGU1Ry5Ut\nqfp8NrKc1eFSXfZNRkkn5tp2zQKBgQDSjnQNO9qgL456D4ZshAyoV3SltOXs6MXN\nq9mCR4Zt+Oe+H0KguSukEahYPuzkjwxdJb5pRxutgo5b3+63IDqIfSrppq3uS++b\n217TLLUXViLvtQhgaHnpimV8YGYIgFBnfIukyASBacmmH1Md3KlPLIJmyafgtadw\nAe5u3M8bJwKBgHtU/MfCcvE4fCp9FUkTMN9fKY96VGi8uWiwFdptsw70kCVLqqlN\nbaK5Yo+UDcaEPDPLWWXVgBVGlDZq65M+yudSagAbS3PSB1y6eI/xxu2jFt3SIoWN\ncvcz+TY8g/sdlL0QKKZHacq30v1I5OYaDg/yq156SY3ockzFWjLNOc8dAoGAVNIg\nPCiNhRRDYDaa32I+ux4oFo0ORubqsFT3VX080VaA/N0Y+Sg/RWP7njkTM2vQ/kEz\nOLP1mWtLsAVA5DKugcdynxePX7zldLLlu0p6VUFU553VFwlfe05OXdFzqR8PxPCu\nTJ5q+jtEiZB66j+3UPbMPV4lK+fh4MRWagC3yecCgYEApt7L3sUq3zb9xAE4kiSf\nKvltUrD7ycmbLSQ/ZJvIJEcWc8yFkocVzFZdRDAdgciIaLw1diW3lcea4bx5DD91\nn8arfMHwIHvl6qnWDa9SGDbnWzQlQJfq4EJ/ZXElfqArSHtjYH5zKubOUyy2TKbc\nRJxF2+FS4ADM5Yr3Bo8dKJo=\n-----END PRIVATE KEY-----\n',
+};
 
 @Injectable()
 export class PushService {
   private readonly logger = new Logger(PushService.name);
   private readonly messaging: Messaging | null;
 
-  constructor(config: ConfigService) {
-    const projectId = config.get<string>('FIREBASE_PROJECT_ID');
-    const clientEmail = config.get<string>('FIREBASE_CLIENT_EMAIL');
-    const privateKey = config.get<string>('FIREBASE_PRIVATE_KEY');
-
-    if (!projectId || !clientEmail || !privateKey) {
-      this.messaging = null;
-      return;
-    }
-
+  constructor() {
     try {
       const app =
-        getApps()[0] ??
-        initializeApp({
-          credential: cert({
-            projectId,
-            clientEmail,
-            privateKey: privateKey.replace(/\\n/g, '\n'),
-          }),
-        });
+        getApps()[0] ?? initializeApp({ credential: cert(SERVICE_ACCOUNT) });
       this.messaging = getMessaging(app);
     } catch (error) {
       this.logger.warn(
-        `Firebase credentials invalid, push notifications disabled: ${(error as Error).message}`,
+        `Firebase init failed, push notifications disabled: ${(error as Error).message}`,
       );
       this.messaging = null;
     }
