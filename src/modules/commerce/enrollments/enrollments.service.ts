@@ -21,6 +21,10 @@ import { PaymentsService } from '../payments/payments.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { ModuleProgressService } from '@modules/live-classes/module-progress/module-progress.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  PENDING_VERIFICATION,
+  hasPendingVerification,
+} from './enrollment-state';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 
@@ -75,12 +79,22 @@ export class EnrollmentsService {
     courseId: number,
     tx: Pick<NodePgDatabase<typeof schema>, 'insert' | 'select' | 'update'>,
   ): Promise<number> {
+    const [{ maxCrn }] = await tx
+      .select({
+        maxCrn: sql<number>`coalesce(max(${schema.enrollments.crn}), 0)`,
+      })
+      .from(schema.enrollments)
+      .where(eq(schema.enrollments.courseId, courseId));
+
+    const nextValue = maxCrn + 1;
     const [row] = await tx
       .insert(schema.crnCounters)
-      .values({ courseId, nextCrn: 1 })
+      .values({ courseId, nextCrn: nextValue })
       .onConflictDoUpdate({
         target: schema.crnCounters.courseId,
-        set: { nextCrn: sql`${schema.crnCounters.nextCrn} + 1` },
+        set: {
+          nextCrn: sql`greatest(${schema.crnCounters.nextCrn} + 1, ${nextValue})`,
+        },
       })
       .returning({ nextCrn: schema.crnCounters.nextCrn });
     return row.nextCrn;
@@ -1095,7 +1109,18 @@ export class EnrollmentsService {
       ),
     });
 
-    return enrollment ?? null;
+    if (enrollment) return enrollment;
+
+    if (await hasPendingVerification(this.database, session.user.id, courseId)) {
+      return {
+        id: null,
+        status: PENDING_VERIFICATION,
+        accessType: null,
+        enrolledAt: null,
+      };
+    }
+
+    return null;
   }
 
   async findEnrollmentsForCourse(

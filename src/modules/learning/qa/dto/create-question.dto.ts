@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import {
   IsInt,
   IsOptional,
@@ -9,6 +10,7 @@ import {
 
 export class CreateQuestionDto {
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   sectionId?: number;
@@ -22,6 +24,7 @@ export class CreateQuestionDto {
   body: string;
 
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   lessonId?: number;
 }

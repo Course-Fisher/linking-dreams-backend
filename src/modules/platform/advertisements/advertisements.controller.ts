@@ -8,7 +8,10 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   MemberHasPermission,
   OptionalAuth,
@@ -35,8 +38,12 @@ export class AdvertisementsController {
   @ApiExcludeEndpoint()
   @Post()
   @MemberHasPermission({ permissions: { advertisements: ['create'] } })
-  create(@Body() createAdvertisementDto: CreateAdvertisementDto) {
-    return this.advertisementsService.create(createAdvertisementDto);
+  @UseInterceptors(FileInterceptor('image'))
+  create(
+    @Body() createAdvertisementDto: CreateAdvertisementDto,
+    @UploadedFile() image?: Express.Multer.File,
+  ) {
+    return this.advertisementsService.create(createAdvertisementDto, image);
   }
 
   @Get()
@@ -64,11 +71,13 @@ export class AdvertisementsController {
   @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { advertisements: ['update'] } })
+  @UseInterceptors(FileInterceptor('image'))
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateAdvertisementDto: UpdateAdvertisementDto,
+    @UploadedFile() image?: Express.Multer.File,
   ) {
-    return this.advertisementsService.update(id, updateAdvertisementDto);
+    return this.advertisementsService.update(id, updateAdvertisementDto, image);
   }
 
   @ApiExcludeEndpoint()

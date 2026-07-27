@@ -11,7 +11,9 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { AttachmentUploadService } from '@shared/attachment-upload.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { DocumentsService } from '@shared/documents.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CourseModulesService } from '../course-modules/course-modules.service';
 import { CreateModuleQueryDto } from './dto/create-module-query.dto';
@@ -26,6 +28,8 @@ export class ModuleQueriesService {
     private readonly studentAccess: StudentCourseAccessService,
     private readonly courseModulesService: CourseModulesService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly documentsService: DocumentsService,
+    private readonly attachmentUpload: AttachmentUploadService,
   ) {}
 
   private async getQueryOrThrow(queryId: number) {
@@ -50,17 +54,46 @@ export class ModuleQueriesService {
     }
   }
 
-  private withMessages(queryId: number) {
-    return this.database.query.moduleQueryMessages.findMany({
+  private async withMessages(queryId: number) {
+    const messages = await this.database.query.moduleQueryMessages.findMany({
       where: eq(schema.moduleQueryMessages.queryId, queryId),
       orderBy: asc(schema.moduleQueryMessages.createdAt),
     });
+    return this.attachFiles(messages);
+  }
+
+  private async attachFiles<T extends { id: number }>(messages: T[]) {
+    if (!messages.length) return messages.map((m) => ({ ...m, files: [] }));
+    const docs = await this.documentsService.findByOwners(
+      'module_query_message',
+      messages.map((m) => m.id),
+    );
+    const filesByOwner = new Map(docs.map((d) => [d.ownerId, d.files]));
+    return messages.map((m) => ({ ...m, files: filesByOwner.get(m.id) ?? [] }));
+  }
+
+  private async storeMessageFiles<T extends { id: number }>(
+    message: T,
+    files: Express.Multer.File[] | undefined,
+  ) {
+    const uploaded = await this.attachmentUpload.uploadBatch(
+      files,
+      'module-queries',
+    );
+    if (!uploaded.length) return { ...message, files: [] };
+    const doc = await this.documentsService.upsertForOwner(
+      'module_query_message',
+      message.id,
+      { files: uploaded },
+    );
+    return { ...message, files: doc.files };
   }
 
   async startOrContinue(
     moduleId: number,
     dto: CreateModuleQueryDto,
     session: UserSession,
+    files?: Express.Multer.File[],
   ) {
     const courseId =
       await this.courseModulesService.resolveModuleCourseId(moduleId);
@@ -98,6 +131,8 @@ export class ModuleQueriesService {
       .values({ queryId: query.id, authorId: session.user.id, body: dto.body })
       .returning();
 
+    await this.storeMessageFiles(message, files);
+
     this.notifyNewMessage(query, message, session);
 
     return { ...query, messages: await this.withMessages(query.id) };
@@ -107,6 +142,7 @@ export class ModuleQueriesService {
     queryId: number,
     dto: CreateQueryMessageDto,
     session: UserSession,
+    files?: Express.Multer.File[],
   ) {
     const query = await this.getQueryOrThrow(queryId);
     await this.assertParticipant(query, session);
@@ -116,6 +152,8 @@ export class ModuleQueriesService {
       .values({ queryId, authorId: session.user.id, body: dto.body })
       .returning();
 
+    const messageWithFiles = await this.storeMessageFiles(message, files);
+
     await this.database
       .update(schema.moduleQueries)
       .set({ isResolved: false })
@@ -123,7 +161,7 @@ export class ModuleQueriesService {
 
     this.notifyNewMessage(query, message, session);
 
-    return message;
+    return messageWithFiles;
   }
 
   async findOne(queryId: number, session: UserSession) {

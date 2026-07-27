@@ -7,7 +7,10 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import {
   MemberHasPermission,
   Session,
@@ -44,12 +47,14 @@ export class AssignmentsController {
   }
 
   @Post(':id/submissions')
+  @UseInterceptors(FilesInterceptor('files', 10))
   submit(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: SubmitAssignmentDto,
+    @UploadedFiles() files: Express.Multer.File[],
     @Session() session: UserSession,
   ) {
-    return this.submissionsService.submit(id, session.user.id, dto);
+    return this.submissionsService.submit(id, session.user.id, dto, files);
   }
 
   @ApiExcludeEndpoint()

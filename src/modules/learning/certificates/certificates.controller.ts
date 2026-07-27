@@ -1,12 +1,34 @@
-import { Controller, Get, Param, ParseIntPipe } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+  Query,
+  Res,
+  UploadedFiles,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import {
   AllowAnonymous,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 
-import { CertificatesService } from './certificates.service';
+import type { CertificateFormat } from './certificates-render.service';
+import {
+  type CertificateTemplateFiles,
+  CertificatesService,
+} from './certificates.service';
+import { UpsertCertificateTemplateDto } from './dto/upsert-certificate-template.dto';
+
+const DOWNLOAD_FORMATS: CertificateFormat[] = ['pdf', 'png', 'svg', 'docx'];
 
 @ApiTags('Certificates')
 @ApiBearerAuth()
@@ -32,6 +54,81 @@ export class CertificatesController {
     @Session() session: UserSession,
   ) {
     return this.certificatesService.findForCourse(courseId, session);
+  }
+
+  @ApiExcludeEndpoint()
+  @Get('courses/:courseId/template')
+  getTemplate(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Session() session: UserSession,
+  ) {
+    return this.certificatesService.getTemplate(courseId, session);
+  }
+
+  @ApiExcludeEndpoint()
+  @Put('courses/:courseId/template')
+  @UseInterceptors(
+    FileFieldsInterceptor([
+      { name: 'logo', maxCount: 1 },
+      { name: 'signature', maxCount: 1 },
+    ]),
+  )
+  upsertTemplate(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Body() dto: UpsertCertificateTemplateDto,
+    @UploadedFiles() files: CertificateTemplateFiles,
+    @Session() session: UserSession,
+  ) {
+    return this.certificatesService.upsertTemplate(
+      courseId,
+      dto,
+      files ?? {},
+      session,
+    );
+  }
+
+  @ApiExcludeEndpoint()
+  @Get('courses/:courseId/eligible')
+  findEligible(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Session() session: UserSession,
+  ) {
+    return this.certificatesService.findEligible(courseId, session);
+  }
+
+  @ApiExcludeEndpoint()
+  @Post('courses/:courseId/students/:studentId/issue')
+  issue(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Param('studentId') studentId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.certificatesService.issueManually(courseId, studentId, session);
+  }
+
+  @Get(':uid/download')
+  async download(
+    @Param('uid') uid: string,
+    @Query('format') format: string | undefined,
+    @Session() session: UserSession,
+    @Res() res: Response,
+  ) {
+    const chosen = (format ?? 'pdf') as CertificateFormat;
+    if (!DOWNLOAD_FORMATS.includes(chosen)) {
+      throw new BadRequestException(
+        `format must be one of: ${DOWNLOAD_FORMATS.join(', ')}`,
+      );
+    }
+
+    const { buffer, contentType, filename } =
+      await this.certificatesService.download(uid, chosen, session);
+
+    res.set({
+      'Content-Type': contentType,
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Length': buffer.length,
+    });
+    res.send(buffer);
   }
 
   @AllowAnonymous()

@@ -138,12 +138,22 @@ export class TransactionsService {
     courseId: number,
     tx: Pick<NodePgDatabase<typeof schema>, 'insert' | 'select' | 'update'>,
   ): Promise<number> {
+    const [{ maxCrn }] = await tx
+      .select({
+        maxCrn: sql<number>`coalesce(max(${schema.enrollments.crn}), 0)`,
+      })
+      .from(schema.enrollments)
+      .where(eq(schema.enrollments.courseId, courseId));
+
+    const nextValue = maxCrn + 1;
     const [row] = await tx
       .insert(schema.crnCounters)
-      .values({ courseId, nextCrn: 1 })
+      .values({ courseId, nextCrn: nextValue })
       .onConflictDoUpdate({
         target: schema.crnCounters.courseId,
-        set: { nextCrn: sql`${schema.crnCounters.nextCrn} + 1` },
+        set: {
+          nextCrn: sql`greatest(${schema.crnCounters.nextCrn} + 1, ${nextValue})`,
+        },
       })
       .returning({ nextCrn: schema.crnCounters.nextCrn });
     return row.nextCrn;

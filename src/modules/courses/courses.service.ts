@@ -27,6 +27,10 @@ import { schema } from '@db/schema';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { paginate } from '@utils/pagination.util';
+import {
+  PENDING_VERIFICATION,
+  hasPendingVerification,
+} from '@modules/commerce/enrollments/enrollment-state';
 import { InstructorPublicProfileService } from '../users/instructor-profiles/instructor-public-profile.service';
 import { ResourcesService } from './resources/resources.service';
 import { CreateCourseDto } from './dto/create-course.dto';
@@ -755,6 +759,15 @@ export class CoursesService {
     const totalDurationMinutes = Math.round(totalDurationSeconds / 60);
     const studentsCount = enrolledRow.count;
 
+    let myEnrollmentStatus: string | null = myEnrollment?.status ?? null;
+    if (
+      !myEnrollmentStatus &&
+      studentId &&
+      (await hasPendingVerification(this.database, studentId, id))
+    ) {
+      myEnrollmentStatus = PENDING_VERIFICATION;
+    }
+
     return {
       ...course,
       teacher: {
@@ -779,7 +792,7 @@ export class CoursesService {
       articlesCount,
       hasCertificate: course.hasCertificate,
       instructors,
-      myEnrollmentStatus: myEnrollment?.status ?? null,
+      myEnrollmentStatus,
     };
   }
 
