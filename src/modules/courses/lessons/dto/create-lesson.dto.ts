@@ -19,8 +19,9 @@ export class CreateLessonDto {
   @MaxLength(255)
   slug?: string;
 
+  @IsOptional()
   @IsString()
-  description!: string;
+  description?: string;
 
   @IsOptional()
   @IsIn(['video', 'article'])

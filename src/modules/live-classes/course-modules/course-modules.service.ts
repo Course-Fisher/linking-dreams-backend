@@ -346,14 +346,30 @@ export class CourseModulesService {
 
   async getBundles(courseId: number, session: UserSession) {
     await this.courseOwnership.assertCourseOwnership(courseId, session);
+    return this.readBundles(courseId);
+  }
 
+  async findBundlesForStudent(courseId: number) {
+    const bundles = await this.readBundles(courseId, { publishedOnly: true });
+    return bundles.filter((bundle) => bundle.moduleIds.length > 0);
+  }
+
+  private async readBundles(
+    courseId: number,
+    options: { publishedOnly?: boolean } = {},
+  ) {
     const [bundles, modules] = await Promise.all([
       this.database.query.moduleBundles.findMany({
         where: eq(schema.moduleBundles.courseId, courseId),
         orderBy: asc(schema.moduleBundles.order),
       }),
       this.database.query.courseModules.findMany({
-        where: eq(schema.courseModules.courseId, courseId),
+        where: options.publishedOnly
+          ? and(
+              eq(schema.courseModules.courseId, courseId),
+              eq(schema.courseModules.isPublished, true),
+            )
+          : eq(schema.courseModules.courseId, courseId),
         columns: { id: true, bundleId: true },
       }),
     ]);

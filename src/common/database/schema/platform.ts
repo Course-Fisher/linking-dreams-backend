@@ -40,6 +40,7 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'module_resource',
   'module_announcement',
   'module_query',
+  'payout_released',
 ]);
 
 export const notifications = pgTable(

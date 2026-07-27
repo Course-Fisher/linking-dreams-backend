@@ -33,6 +33,13 @@ export const transactionStatusEnum = pgEnum('transaction_status', [
   'refunded',
 ]);
 
+export const crnCounters = pgTable('crn_counters', {
+  courseId: integer('course_id')
+    .primaryKey()
+    .references(() => courses.id, { onDelete: 'cascade' }),
+  nextCrn: integer('next_crn').notNull().default(1),
+});
+
 export const transactions = pgTable(
   'transactions',
   {
