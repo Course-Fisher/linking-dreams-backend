@@ -134,8 +134,19 @@ export class TransactionsService {
     private readonly ledger: LedgerService,
   ) {}
 
-  private nextCrn(courseId: number) {
-    return sql<number>`(SELECT COALESCE(MAX(${schema.enrollments.crn}), 0) + 1 FROM ${schema.enrollments} WHERE ${schema.enrollments.courseId} = ${courseId})`;
+  private async nextCrn(
+    courseId: number,
+    tx: Pick<NodePgDatabase<typeof schema>, 'insert' | 'select' | 'update'>,
+  ): Promise<number> {
+    const [row] = await tx
+      .insert(schema.crnCounters)
+      .values({ courseId, nextCrn: 1 })
+      .onConflictDoUpdate({
+        target: schema.crnCounters.courseId,
+        set: { nextCrn: sql`${schema.crnCounters.nextCrn} + 1` },
+      })
+      .returning({ nextCrn: schema.crnCounters.nextCrn });
+    return row.nextCrn;
   }
 
   private withSignedProofUrl<
@@ -794,14 +805,19 @@ export class TransactionsService {
       .where(eq(schema.transactionModules.transactionId, transaction.id));
 
     if (purchasedModules.length > 0) {
+      const allocations = allocateProRata(
+        transaction.amount,
+        purchasedModules.map((module) => module.price),
+      );
+
       const created = await tx
         .insert(schema.moduleEnrollments)
         .values(
-          purchasedModules.map((module) => ({
+          purchasedModules.map((module, index) => ({
             studentId: transaction.studentId,
             moduleId: module.moduleId,
             courseId: transaction.courseId,
-            pricePaid: module.price,
+            pricePaid: allocations[index],
           })),
         )
         .returning({
@@ -810,11 +826,6 @@ export class TransactionsService {
         });
 
       if (course) {
-        const allocations = allocateProRata(
-          transaction.amount,
-          purchasedModules.map((module) => module.price),
-        );
-
         for (const [index, module] of purchasedModules.entries()) {
           const enrollment = created.find(
             (r) => r.moduleId === module.moduleId,
@@ -838,6 +849,7 @@ export class TransactionsService {
         }
       }
 
+      const partialCrn = await this.nextCrn(transaction.courseId, tx);
       await tx
         .insert(schema.enrollments)
         .values({
@@ -846,7 +858,7 @@ export class TransactionsService {
           accessType: 'partial',
           pricePaid: '0',
           status: 'active',
-          crn: this.nextCrn(transaction.courseId),
+          crn: partialCrn,
         })
         .onConflictDoNothing({
           target: [schema.enrollments.studentId, schema.enrollments.courseId],
@@ -865,6 +877,7 @@ export class TransactionsService {
       return;
     }
 
+    const fullCrn = await this.nextCrn(transaction.courseId, tx);
     const [enrollment] = await tx
       .insert(schema.enrollments)
       .values({
@@ -873,7 +886,7 @@ export class TransactionsService {
         accessType: 'full',
         pricePaid: transaction.amount,
         status: 'active',
-        crn: this.nextCrn(transaction.courseId),
+        crn: fullCrn,
       })
       .onConflictDoUpdate({
         target: [schema.enrollments.studentId, schema.enrollments.courseId],

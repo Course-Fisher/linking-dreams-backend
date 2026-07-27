@@ -1,12 +1,13 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { PaginationQueryDto } from '@dto/pagination.dto';
-import { LedgerService } from '../ledger/ledger.service';
+import { LedgerService, OUTSTANDING_ENTRY_TYPES } from '../ledger/ledger.service';
 import type {
   CreateAdjustmentDto,
   DaybookQueryDto,
@@ -76,6 +77,7 @@ export class FinanceService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly ledger: LedgerService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async getInstructorBalances(query: PaginationQueryDto) {
@@ -148,7 +150,7 @@ export class FinanceService {
         and(
           eq(schema.ledgerEntries.instructorId, instructorId),
           isNull(schema.ledgerEntries.settlementId),
-          ne(schema.ledgerEntries.type, 'payout'),
+          inArray(schema.ledgerEntries.type, [...OUTSTANDING_ENTRY_TYPES]),
         ),
       );
 
@@ -432,7 +434,7 @@ export class FinanceService {
   }
 
   async releasePayment(instructorId: string, releasedById: string) {
-    return this.database.transaction(async (tx) => {
+    const settlement = await this.database.transaction(async (tx) => {
       const outstanding = await this.ledger.getOutstandingEntries(
         instructorId,
         tx,
@@ -471,6 +473,15 @@ export class FinanceService {
 
       return settlement;
     });
+
+    this.eventEmitter.emit('payout.released', {
+      instructorId,
+      settlementId: settlement.id,
+      amount: settlement.amount,
+      releasedById,
+    });
+
+    return settlement;
   }
 
   createAdjustment(dto: CreateAdjustmentDto, createdById: string) {

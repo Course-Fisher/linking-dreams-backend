@@ -92,12 +92,14 @@ export class CourseModulesController {
 
   @ApiExcludeEndpoint()
   @Get('bundles')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
-  getBundles(
+  async getBundles(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Session() session: UserSession,
   ) {
-    return this.courseModulesService.getBundles(courseId, session);
+    if (await this.courseOwnership.validateCourseOwnership(courseId, session)) {
+      return this.courseModulesService.getBundles(courseId, session);
+    }
+    return this.courseModulesService.findBundlesForStudent(courseId);
   }
 
   @ApiExcludeEndpoint()
