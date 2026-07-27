@@ -6,7 +6,10 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import {
   MemberHasPermission,
   Session,
@@ -26,12 +29,19 @@ export class ModuleQueriesController {
   constructor(private readonly moduleQueriesService: ModuleQueriesService) {}
 
   @Post('modules/:moduleId/queries')
+  @UseInterceptors(FilesInterceptor('files', 10))
   startOrContinue(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @Body() dto: CreateModuleQueryDto,
+    @UploadedFiles() files: Express.Multer.File[],
     @Session() session: UserSession,
   ) {
-    return this.moduleQueriesService.startOrContinue(moduleId, dto, session);
+    return this.moduleQueriesService.startOrContinue(
+      moduleId,
+      dto,
+      session,
+      files,
+    );
   }
 
   @Get('modules/:moduleId/queries/mine')
@@ -61,12 +71,14 @@ export class ModuleQueriesController {
   }
 
   @Post('module-queries/:id/messages')
+  @UseInterceptors(FilesInterceptor('files', 10))
   reply(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateQueryMessageDto,
+    @UploadedFiles() files: Express.Multer.File[],
     @Session() session: UserSession,
   ) {
-    return this.moduleQueriesService.reply(id, dto, session);
+    return this.moduleQueriesService.reply(id, dto, session, files);
   }
 
   @ApiExcludeEndpoint()

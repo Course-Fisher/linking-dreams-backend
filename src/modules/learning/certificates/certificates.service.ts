@@ -1,19 +1,39 @@
 import { randomUUID } from 'node:crypto';
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { CloudinaryService } from '@cloudinary/cloudinary.service';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import {
+  type CertificateFormat,
+  type CertificateTemplateData,
+  CertificatesRenderService,
+} from './certificates-render.service';
+import { UpsertCertificateTemplateDto } from './dto/upsert-certificate-template.dto';
+
+const DEFAULT_TEMPLATE: CertificateTemplateData = {
+  title: 'Certificate of Completion',
+  body: 'This is to certify that {studentName} has successfully completed the course {courseName}.',
+  accentColor: '#4f46e5',
+};
+
+export interface CertificateTemplateFiles {
+  logo?: Express.Multer.File[];
+  signature?: Express.Multer.File[];
+}
 
 @Injectable()
 export class CertificatesService {
@@ -23,9 +43,15 @@ export class CertificatesService {
     private readonly eventEmitter: EventEmitter2,
     private readonly courseOwnership: CourseOwnershipService,
     private readonly authorization: AuthorizationService,
+    private readonly cloudinary: CloudinaryService,
+    private readonly renderService: CertificatesRenderService,
+    private readonly config: ConfigService,
   ) {}
 
   async issueForCompletion(studentId: string, courseId: number) {
+    const template = await this.getActiveTemplate(courseId);
+    if (!template) return undefined;
+
     const existing = await this.database.query.certificates.findFirst({
       where: and(
         eq(schema.certificates.studentId, studentId),
@@ -137,4 +163,203 @@ export class CertificatesService {
       valid: true,
     };
   }
+
+  private getActiveTemplate(courseId: number) {
+    return this.database.query.certificateTemplates.findFirst({
+      where: and(
+        eq(schema.certificateTemplates.courseId, courseId),
+        eq(schema.certificateTemplates.isActive, true),
+      ),
+    });
+  }
+
+  async getTemplate(courseId: number, session: UserSession) {
+    await this.courseOwnership.assertCourseOwnership(courseId, session);
+    const template = await this.database.query.certificateTemplates.findFirst({
+      where: eq(schema.certificateTemplates.courseId, courseId),
+    });
+    return template ?? null;
+  }
+
+  async upsertTemplate(
+    courseId: number,
+    dto: UpsertCertificateTemplateDto,
+    files: CertificateTemplateFiles,
+    session: UserSession,
+  ) {
+    await this.courseOwnership.assertCourseOwnership(courseId, session);
+
+    const [logo, signature] = await Promise.all([
+      files.logo?.[0]
+        ? this.cloudinary.upload(files.logo[0], 'certificate-templates')
+        : undefined,
+      files.signature?.[0]
+        ? this.cloudinary.upload(files.signature[0], 'certificate-templates')
+        : undefined,
+    ]);
+
+    const values = {
+      ...(dto.title !== undefined && { title: dto.title }),
+      ...(dto.body !== undefined && { body: dto.body }),
+      ...(dto.signatureName !== undefined && {
+        signatureName: dto.signatureName,
+      }),
+      ...(dto.signatureTitle !== undefined && {
+        signatureTitle: dto.signatureTitle,
+      }),
+      ...(dto.accentColor !== undefined && { accentColor: dto.accentColor }),
+      ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+      ...(logo && {
+        logoImageUrl: logo.secureUrl,
+        logoImagePublicId: logo.publicId,
+      }),
+      ...(signature && {
+        signatureImageUrl: signature.secureUrl,
+        signatureImagePublicId: signature.publicId,
+      }),
+    };
+
+    const existing = await this.database.query.certificateTemplates.findFirst({
+      where: eq(schema.certificateTemplates.courseId, courseId),
+    });
+
+    if (!existing) {
+      const [created] = await this.database
+        .insert(schema.certificateTemplates)
+        .values({ courseId, ...values })
+        .returning();
+      return created;
+    }
+
+    const [updated] = await this.database
+      .update(schema.certificateTemplates)
+      .set(values)
+      .where(eq(schema.certificateTemplates.id, existing.id))
+      .returning();
+    return updated;
+  }
+
+  async findEligible(courseId: number, session: UserSession) {
+    await this.courseOwnership.assertCourseOwnership(courseId, session);
+
+    const rows = await this.database
+      .select({
+        studentId: schema.enrollments.studentId,
+        completedAt: schema.enrollments.completedAt,
+        student: {
+          id: schema.user.id,
+          name: schema.user.name,
+          email: schema.user.email,
+          image: schema.user.image,
+        },
+        certificateId: schema.certificates.id,
+      })
+      .from(schema.enrollments)
+      .innerJoin(schema.user, eq(schema.enrollments.studentId, schema.user.id))
+      .leftJoin(
+        schema.certificates,
+        and(
+          eq(schema.certificates.studentId, schema.enrollments.studentId),
+          eq(schema.certificates.courseId, schema.enrollments.courseId),
+        ),
+      )
+      .where(
+        and(
+          eq(schema.enrollments.courseId, courseId),
+          eq(schema.enrollments.status, 'completed'),
+        ),
+      )
+      .orderBy(desc(schema.enrollments.completedAt));
+
+    return rows.map(({ certificateId, ...row }) => ({
+      ...row,
+      alreadyIssued: certificateId !== null,
+    }));
+  }
+
+  async issueManually(
+    courseId: number,
+    studentId: string,
+    session: UserSession,
+  ) {
+    await this.courseOwnership.assertCourseOwnership(courseId, session);
+
+    const enrollment = await this.database.query.enrollments.findFirst({
+      where: and(
+        eq(schema.enrollments.courseId, courseId),
+        eq(schema.enrollments.studentId, studentId),
+      ),
+      columns: { status: true },
+    });
+    if (!enrollment || enrollment.status !== 'completed') {
+      throw new BadRequestException(
+        'The student has not completed this course yet',
+      );
+    }
+
+    if (!(await this.getActiveTemplate(courseId))) {
+      throw new BadRequestException(
+        'Create and activate a certificate template for this course first',
+      );
+    }
+
+    return this.issueForCompletion(studentId, courseId);
+  }
+
+  async download(
+    uid: string,
+    format: CertificateFormat,
+    session: UserSession,
+  ): Promise<{ buffer: Buffer; contentType: string; filename: string }> {
+    const certificate = await this.database.query.certificates.findFirst({
+      where: eq(schema.certificates.uid, uid),
+      with: {
+        student: { columns: { id: true, name: true } },
+        course: { columns: { id: true, title: true } },
+      },
+    });
+    if (!certificate) throw new NotFoundException('Certificate not found');
+
+    const isOwner = certificate.studentId === session.user.id;
+    const canManage =
+      isOwner ||
+      (await this.courseOwnership.validateCourseOwnership(
+        certificate.courseId,
+        session,
+      ));
+    if (!canManage) {
+      throw new ForbiddenException('You cannot download this certificate');
+    }
+
+    const template = await this.database.query.certificateTemplates.findFirst({
+      where: eq(schema.certificateTemplates.courseId, certificate.courseId),
+    });
+
+    const frontendUrl = this.config.get<string>('FRONTEND_URL') ?? '';
+    const buffer = await this.renderService.render(
+      {
+        studentName: certificate.student.name,
+        courseTitle: certificate.course.title,
+        issuedAt: certificate.issuedAt,
+        uid: certificate.uid,
+        verifyUrl: `${frontendUrl}/verify-certificate/${certificate.uid}`,
+        template: template ?? DEFAULT_TEMPLATE,
+      },
+      format,
+    );
+
+    const { contentType, ext } = CertificatesRenderService.FORMATS[format];
+    const filename = `certificate-${slugify(certificate.course.title)}.${ext}`;
+    return { buffer, contentType, filename };
+  }
+}
+
+function slugify(value: string): string {
+  return (
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')
+      .slice(0, 60) || 'certificate'
+  );
 }

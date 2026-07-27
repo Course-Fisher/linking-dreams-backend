@@ -8,7 +8,10 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
@@ -26,12 +29,14 @@ export class QaController {
   constructor(private readonly qaService: QaService) {}
 
   @Post('courses/:courseId/questions')
+  @UseInterceptors(FilesInterceptor('files', 10))
   createQuestion(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() dto: CreateQuestionDto,
+    @UploadedFiles() files: Express.Multer.File[],
     @Session() session: UserSession,
   ) {
-    return this.qaService.createQuestion(courseId, dto, session);
+    return this.qaService.createQuestion(courseId, dto, session, files);
   }
 
   @Get('courses/:courseId/questions')
@@ -73,12 +78,14 @@ export class QaController {
   }
 
   @Post('questions/:id/answers')
+  @UseInterceptors(FilesInterceptor('files', 10))
   createAnswer(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateAnswerDto,
+    @UploadedFiles() files: Express.Multer.File[],
     @Session() session: UserSession,
   ) {
-    return this.qaService.createAnswer(id, dto, session);
+    return this.qaService.createAnswer(id, dto, session, files);
   }
 
   @Patch('answers/:id')

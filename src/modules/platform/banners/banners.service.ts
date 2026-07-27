@@ -1,9 +1,15 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { and, desc, eq, ilike } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { Page } from '@dto/cursor-page.dto';
 import { paginate } from '@utils/pagination.util';
+import { CloudinaryService } from '@cloudinary/cloudinary.service';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { BannersQueryDto } from './dto/banners-query.dto';
@@ -28,12 +34,21 @@ export class BannersService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
+    private readonly cloudinary: CloudinaryService,
   ) {}
 
-  async create(createBannerDto: CreateBannerDto) {
+  async create(createBannerDto: CreateBannerDto, image?: Express.Multer.File) {
+    const imageUrl = image
+      ? (await this.cloudinary.upload(image, 'banners')).secureUrl
+      : createBannerDto.imageUrl;
+
+    if (!imageUrl) {
+      throw new BadRequestException('A banner image is required');
+    }
+
     const [banner] = await this.database
       .insert(schema.banners)
-      .values(createBannerDto)
+      .values({ ...createBannerDto, imageUrl })
       .returning();
     return banner;
   }
@@ -117,10 +132,21 @@ export class BannersService {
     return banner;
   }
 
-  async update(id: number, updateBannerDto: UpdateBannerDto) {
+  async update(
+    id: number,
+    updateBannerDto: UpdateBannerDto,
+    image?: Express.Multer.File,
+  ) {
+    const values = image
+      ? {
+          ...updateBannerDto,
+          imageUrl: (await this.cloudinary.upload(image, 'banners')).secureUrl,
+        }
+      : updateBannerDto;
+
     const [updated] = await this.database
       .update(schema.banners)
-      .set(updateBannerDto)
+      .set(values)
       .where(eq(schema.banners.id, id))
       .returning();
 

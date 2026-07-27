@@ -13,7 +13,9 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import { AttachmentUploadService } from '@shared/attachment-upload.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { DocumentsService } from '@shared/documents.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CreateAnswerDto } from './dto/create-answer.dto';
 import { CreateQuestionDto } from './dto/create-question.dto';
@@ -28,7 +30,35 @@ export class QaService {
     private readonly courseOwnership: CourseOwnershipService,
     private readonly eventEmitter: EventEmitter2,
     private readonly studentAccess: StudentCourseAccessService,
+    private readonly documentsService: DocumentsService,
+    private readonly attachmentUpload: AttachmentUploadService,
   ) {}
+
+  private async storeFiles<T extends { id: number }>(
+    ownerType: 'question' | 'answer',
+    row: T,
+    files: Express.Multer.File[] | undefined,
+  ) {
+    const uploaded = await this.attachmentUpload.uploadBatch(files, 'qa');
+    if (!uploaded.length) return { ...row, files: [] };
+    const doc = await this.documentsService.upsertForOwner(ownerType, row.id, {
+      files: uploaded,
+    });
+    return { ...row, files: doc.files };
+  }
+
+  private async attachFiles<T extends { id: number }>(
+    ownerType: 'question' | 'answer',
+    rows: T[],
+  ) {
+    if (!rows.length) return rows.map((r) => ({ ...r, files: [] }));
+    const docs = await this.documentsService.findByOwners(
+      ownerType,
+      rows.map((r) => r.id),
+    );
+    const filesByOwner = new Map(docs.map((d) => [d.ownerId, d.files]));
+    return rows.map((r) => ({ ...r, files: filesByOwner.get(r.id) ?? [] }));
+  }
 
   private async assertSectionInCourse(sectionId: number, courseId: number) {
     const section = await this.database.query.sections.findFirst({
@@ -47,6 +77,7 @@ export class QaService {
     courseId: number,
     dto: CreateQuestionDto,
     session: UserSession,
+    files?: Express.Multer.File[],
   ) {
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, courseId),
@@ -72,6 +103,12 @@ export class QaService {
       })
       .returning();
 
+    const questionWithFiles = await this.storeFiles(
+      'question',
+      question,
+      files,
+    );
+
     this.eventEmitter.emit('qa.question.created', {
       questionId: question.id,
       courseId,
@@ -82,7 +119,7 @@ export class QaService {
       title: question.title,
     });
 
-    return question;
+    return questionWithFiles;
   }
 
   async findQuestionsForCourse(
@@ -114,9 +151,13 @@ export class QaService {
       },
     });
 
-    const mapped = rows.map(({ answers, ...question }) => ({
+    const withFiles = await this.attachFiles(
+      'question',
+      rows.map(({ answers: _answers, ...question }) => question),
+    );
+    const mapped = withFiles.map((question, i) => ({
       ...question,
-      answerCount: answers.length,
+      answerCount: rows[i].answers.length,
     }));
 
     return paginate(mapped, limit, page);
@@ -140,7 +181,13 @@ export class QaService {
     if (!question) throw new NotFoundException('Question not found');
     await this.requireCourseAccess(question.courseId, session);
 
-    return question;
+    const { answers, ...questionRow } = question;
+    const [questionWithFiles] = await this.attachFiles('question', [
+      questionRow,
+    ]);
+    const answersWithFiles = await this.attachFiles('answer', answers);
+
+    return { ...questionWithFiles, answers: answersWithFiles };
   }
 
   async updateQuestion(
@@ -186,6 +233,7 @@ export class QaService {
     questionId: number,
     dto: CreateAnswerDto,
     session: UserSession,
+    files?: Express.Multer.File[],
   ) {
     const question = await this.database.query.courseQuestions.findFirst({
       where: eq(schema.courseQuestions.id, questionId),
@@ -203,6 +251,8 @@ export class QaService {
       })
       .returning();
 
+    const answerWithFiles = await this.storeFiles('answer', answer, files);
+
     this.eventEmitter.emit('qa.answer.created', {
       answerId: answer.id,
       questionId,
@@ -213,7 +263,7 @@ export class QaService {
       answererName: session.user.name,
     });
 
-    return answer;
+    return answerWithFiles;
   }
 
   async updateAnswer(id: number, dto: UpdateAnswerDto, session: UserSession) {

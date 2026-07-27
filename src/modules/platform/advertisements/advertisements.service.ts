@@ -4,6 +4,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { Page } from '@dto/cursor-page.dto';
 import { paginate } from '@utils/pagination.util';
+import { CloudinaryService } from '@cloudinary/cloudinary.service';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { AdvertisementsQueryDto } from './dto/advertisements-query.dto';
@@ -32,12 +33,20 @@ export class AdvertisementsService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
+    private readonly cloudinary: CloudinaryService,
   ) {}
 
-  async create(createAdvertisementDto: CreateAdvertisementDto) {
+  async create(
+    createAdvertisementDto: CreateAdvertisementDto,
+    image?: Express.Multer.File,
+  ) {
+    const imageUrl = image
+      ? (await this.cloudinary.upload(image, 'advertisements')).secureUrl
+      : createAdvertisementDto.imageUrl;
+
     const [advertisement] = await this.database
       .insert(schema.advertisements)
-      .values(createAdvertisementDto)
+      .values({ ...createAdvertisementDto, imageUrl })
       .returning();
     return advertisement;
   }
@@ -142,10 +151,22 @@ export class AdvertisementsService {
     return advertisement;
   }
 
-  async update(id: number, updateAdvertisementDto: UpdateAdvertisementDto) {
+  async update(
+    id: number,
+    updateAdvertisementDto: UpdateAdvertisementDto,
+    image?: Express.Multer.File,
+  ) {
+    const values = image
+      ? {
+          ...updateAdvertisementDto,
+          imageUrl: (await this.cloudinary.upload(image, 'advertisements'))
+            .secureUrl,
+        }
+      : updateAdvertisementDto;
+
     const [updated] = await this.database
       .update(schema.advertisements)
-      .set(updateAdvertisementDto)
+      .set(values)
       .where(eq(schema.advertisements.id, id))
       .returning();
 
