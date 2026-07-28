@@ -374,8 +374,15 @@ export class NotificationsService {
   }
 
   async findAllForAdmin(params: NotificationsQueryParams) {
-    const { userId, type, isRead, page = 1, limit = 10, sortBy, sortOrder } =
-      params;
+    const {
+      userId,
+      type,
+      isRead,
+      page = 1,
+      limit = 10,
+      sortBy,
+      sortOrder,
+    } = params;
 
     const offset = (page - 1) * limit;
 

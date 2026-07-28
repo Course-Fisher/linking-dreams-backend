@@ -1,9 +1,4 @@
-import {
-  IsOptional,
-  IsIn,
-  IsBoolean,
-  IsString,
-} from 'class-validator';
+import { IsOptional, IsIn, IsBoolean, IsString } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import {

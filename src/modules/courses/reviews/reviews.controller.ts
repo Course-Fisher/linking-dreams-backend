@@ -15,6 +15,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { ReviewsService } from './reviews.service';
 import { CreateReviewDto } from './dto/create-review.dto';
@@ -30,6 +31,7 @@ export class ReviewsController {
     private readonly authorizationService: AuthorizationService,
     private readonly courseOwnership: CourseOwnershipService,
     private readonly studentAccess: StudentCourseAccessService,
+    private readonly memberScope: MemberScopeService,
   ) {}
 
   @Post()
@@ -48,6 +50,9 @@ export class ReviewsController {
     @Session() session: UserSession,
   ) {
     if (await this.isStaffForCourse(courseId, session)) {
+      await this.memberScope.assertCoursesInScope(session, 'reviews', [
+        courseId,
+      ]);
       return this.reviewsService.findAllByCourseForStaff(courseId, {
         studentId: query.studentId ? String(query.studentId) : undefined,
         rating: query.rating,

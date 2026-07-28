@@ -77,7 +77,8 @@ export class MemberScopeService {
     return clauses.length === 1 ? clauses[0] : or(...clauses);
   }
 
-  courseIdsWhere(condition: SQL) {
+  courseIdsWhere(condition: SQL | undefined) {
+    if (!condition) return undefined;
     return this.database
       .select({ id: schema.courses.id })
       .from(schema.courses)

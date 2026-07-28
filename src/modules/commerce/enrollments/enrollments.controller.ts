@@ -71,14 +71,10 @@ export class EnrollmentsController {
     @Query() query: EnrollmentsQueryDto,
   ) {
     if (this.authorizationService.isAdmin(session)) {
-      const condition = await this.memberScope.courseCondition(
-        session,
-        'enrollments',
-      );
       return this.enrollmentsService.findAllForAdmin({
-        scopedCourseIds: condition
-          ? this.memberScope.courseIdsWhere(condition)
-          : undefined,
+        scopedCourseIds: this.memberScope.courseIdsWhere(
+          await this.memberScope.courseCondition(session, 'enrollments'),
+        ),
         studentId: query.studentId,
         status: query.status,
         courseId: query.courseId,

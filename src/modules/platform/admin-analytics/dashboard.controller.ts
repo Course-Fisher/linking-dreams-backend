@@ -7,6 +7,7 @@ import {
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { CoursesQueryDto } from '@modules/courses/dto/courses-query.dto';
 import { CoursesService } from '@modules/courses/courses.service';
 import { EnrollmentsQueryDto } from '@modules/commerce/enrollments/dto/enrollments-query.dto';
@@ -31,6 +32,7 @@ export class DashboardController {
     private readonly enrollmentsService: EnrollmentsService,
     private readonly studentsService: StudentsService,
     private readonly authorizationService: AuthorizationService,
+    private readonly memberScope: MemberScopeService,
   ) {}
 
   @Get('overview')
@@ -61,24 +63,34 @@ export class DashboardController {
   }
 
   @Get('enrollments')
-  getEnrollments(
+  async getEnrollments(
     @Session() session: UserSession,
     @Query() query: EnrollmentsQueryDto,
   ) {
     if (this.authorizationService.isAdmin(session)) {
-      return this.enrollmentsService.findAllForAdmin(query);
+      return this.enrollmentsService.findAllForAdmin({
+        ...query,
+        scopedCourseIds: this.memberScope.courseIdsWhere(
+          await this.memberScope.courseCondition(session, 'enrollments'),
+        ),
+      });
     }
     return this.enrollmentsService.findAllForInstructor(session, query);
   }
 
   @Get('transactions')
-  getTransactions(
+  async getTransactions(
     @Session() session: UserSession,
     @Query() query: TransactionsQueryDto,
   ) {
     const params = { ...query, page: query.page ?? 1 };
     if (this.authorizationService.isAdmin(session)) {
-      return this.transactionsService.findAllForAdmin(params);
+      return this.transactionsService.findAllForAdmin({
+        ...params,
+        scopedCourseIds: this.memberScope.courseIdsWhere(
+          await this.memberScope.courseCondition(session, 'transactions'),
+        ),
+      });
     }
     return this.transactionsService.findAllForInstructor(session, params);
   }
