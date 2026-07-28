@@ -22,6 +22,7 @@ import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { RequireCourseOwnership } from '@decorators/course-ownership.decorator';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { AuthorizationService } from '@shared/authorization.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { AttendanceService } from '@modules/learning/attendance/attendance.service';
@@ -51,6 +52,7 @@ export class CoursesController {
     private readonly attendanceService: AttendanceService,
     private readonly authorizationService: AuthorizationService,
     private readonly courseOwnership: CourseOwnershipService,
+    private readonly memberScope: MemberScopeService,
   ) {}
 
   @Get()
@@ -60,6 +62,10 @@ export class CoursesController {
   ) {
     if (session && this.authorizationService.isAdmin(session)) {
       return this.coursesService.findAllForAdmin({
+        scopeCondition: await this.memberScope.courseCondition(
+          session,
+          'courses',
+        ),
         search: query.search,
         isPublished: query.isPublished,
         status: query.status,
@@ -247,13 +253,14 @@ export class CoursesController {
   @ApiExcludeEndpoint()
   @Get(':id/enrollments')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  findEnrollments(
+  async findEnrollments(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
     @Query() query: PaginationQueryDto,
   ) {
     const params = { page: query.page ?? 1, limit: query.limit };
     if (this.authorizationService.isAdmin(session)) {
+      await this.memberScope.assertCoursesInScope(session, 'courses', [id]);
       return this.enrollmentsService.findAllForAdmin({
         courseId: id,
         ...params,

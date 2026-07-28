@@ -1,6 +1,15 @@
 import { relations } from 'drizzle-orm';
-import { index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 import { user } from './auth';
+import { categories, courses } from './courses';
 
 export const organization = pgTable('organization', {
   id: text('id').primaryKey(),
@@ -23,11 +32,19 @@ export const member = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     role: text('role').default('member').notNull(),
+    designation: text('designation'),
+    department: text('department'),
+    lineManagerId: text('line_manager_id'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
     index('member_organizationId_idx').on(table.organizationId),
     index('member_userId_idx').on(table.userId),
+    foreignKey({
+      columns: [table.lineManagerId],
+      foreignColumns: [table.id],
+      name: 'member_line_manager_fk',
+    }).onDelete('set null'),
   ],
 );
 
@@ -50,6 +67,46 @@ export const invitation = pgTable(
   (table) => [
     index('invitation_organizationId_idx').on(table.organizationId),
     index('invitation_email_idx').on(table.email),
+  ],
+);
+
+export const memberScope = pgTable(
+  'member_scope',
+  {
+    id: text('id').primaryKey(),
+    memberId: text('member_id')
+      .notNull()
+      .references(() => member.id, { onDelete: 'cascade' }),
+    resource: text('resource').notNull(),
+    scopeType: text('scope_type').notNull(),
+    categoryId: integer('category_id').references(() => categories.id, {
+      onDelete: 'cascade',
+    }),
+    courseId: integer('course_id').references(() => courses.id, {
+      onDelete: 'cascade',
+    }),
+    instructorId: text('instructor_id').references(() => user.id, {
+      onDelete: 'cascade',
+    }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('memberScope_memberId_idx').on(table.memberId),
+    uniqueIndex('uq_member_scope_category').on(
+      table.memberId,
+      table.resource,
+      table.categoryId,
+    ),
+    uniqueIndex('uq_member_scope_course').on(
+      table.memberId,
+      table.resource,
+      table.courseId,
+    ),
+    uniqueIndex('uq_member_scope_instructor').on(
+      table.memberId,
+      table.resource,
+      table.instructorId,
+    ),
   ],
 );
 
@@ -77,13 +134,38 @@ export const organizationRelations = relations(organization, ({ many }) => ({
   roles: many(organizationRole),
 }));
 
-export const memberRelations = relations(member, ({ one }) => ({
+export const memberRelations = relations(member, ({ one, many }) => ({
   organization: one(organization, {
     fields: [member.organizationId],
     references: [organization.id],
   }),
   user: one(user, {
     fields: [member.userId],
+    references: [user.id],
+  }),
+  lineManager: one(member, {
+    fields: [member.lineManagerId],
+    references: [member.id],
+    relationName: 'member_line_manager',
+  }),
+  scopes: many(memberScope),
+}));
+
+export const memberScopeRelations = relations(memberScope, ({ one }) => ({
+  member: one(member, {
+    fields: [memberScope.memberId],
+    references: [member.id],
+  }),
+  category: one(categories, {
+    fields: [memberScope.categoryId],
+    references: [categories.id],
+  }),
+  course: one(courses, {
+    fields: [memberScope.courseId],
+    references: [courses.id],
+  }),
+  instructor: one(user, {
+    fields: [memberScope.instructorId],
     references: [user.id],
   }),
 }));

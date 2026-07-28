@@ -26,6 +26,7 @@ import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { paginate } from '@utils/pagination.util';
 import {
   PENDING_VERIFICATION,
@@ -41,6 +42,7 @@ import {
 } from './pricing-rules';
 
 interface CoursesQueryParams {
+  scopeCondition?: SQL;
   search?: string;
   isPublished?: boolean;
   status?: 'draft' | 'pending' | 'reviewed' | 'rejected';
@@ -124,9 +126,23 @@ export class CoursesService {
     private readonly authorizationService: AuthorizationService,
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
+    private readonly memberScope: MemberScopeService,
     private readonly instructorPublicProfile: InstructorPublicProfileService,
     private readonly resourcesService: ResourcesService,
   ) {}
+
+  private async assertCourseInScope(
+    session: UserSession,
+    courseId: number,
+  ): Promise<void> {
+    try {
+      await this.memberScope.assertCoursesInScope(session, 'courses', [
+        courseId,
+      ]);
+    } catch {
+      throw new NotFoundException();
+    }
+  }
 
   async create(createCourseDto: CreateCourseDto, session: UserSession) {
     const slug = slugify(createCourseDto.title, { lower: true });
@@ -166,6 +182,7 @@ export class CoursesService {
   }
 
   private buildCourseFilterConditions(params: {
+    scopeCondition?: SQL;
     categoryId?: number;
     teacherId?: string;
     isFeatured?: boolean;
@@ -177,6 +194,7 @@ export class CoursesService {
   }): SQL[] {
     const conditions: SQL[] = [];
 
+    if (params.scopeCondition) conditions.push(params.scopeCondition);
     if (params.categoryId !== undefined)
       conditions.push(eq(schema.courses.categoryId, params.categoryId));
     if (params.teacherId !== undefined)
@@ -274,6 +292,13 @@ export class CoursesService {
           ? desc(sql`COALESCE(${enrollmentAgg.recent}, 0)`)
           : desc(schema.courses.createdAt);
 
+    const [{ total }] = await this.database
+      .select({ total: count() })
+      .from(schema.courses)
+      .leftJoin(enrollmentAgg, eq(schema.courses.id, enrollmentAgg.courseId))
+      .leftJoin(ratingAgg, eq(schema.courses.id, ratingAgg.courseId))
+      .where(and(...conditions));
+
     const idRows = await this.database
       .select({
         id: schema.courses.id,
@@ -287,7 +312,7 @@ export class CoursesService {
       .limit(limit + 1)
       .offset(offset);
 
-    if (idRows.length === 0) return paginate([], limit, page);
+    if (idRows.length === 0) return { ...paginate([], limit, page), total };
 
     const orderedIds = idRows.map((r) => r.id);
     const ratingById = new Map(idRows.map((r) => [r.id, r.avgRating]));
@@ -323,7 +348,7 @@ export class CoursesService {
         };
       });
 
-    return paginate(ordered, limit, page);
+    return { ...paginate(ordered, limit, page), total };
   }
 
   async findRecommended(session: UserSession | null, limit = 10) {
@@ -503,6 +528,7 @@ export class CoursesService {
 
   async findAllForAdmin(params: CoursesQueryParams) {
     const {
+      scopeCondition,
       search,
       isPublished,
       status,
@@ -520,6 +546,7 @@ export class CoursesService {
     const offset = (page - 1) * limit;
 
     const conditions = this.buildCourseFilterConditions({
+      scopeCondition,
       categoryId,
       isFeatured,
       level,
@@ -897,6 +924,8 @@ export class CoursesService {
       throw new NotFoundException();
     }
 
+    await this.assertCourseInScope(session, id);
+
     if (isPublished !== undefined && !isAdmin) {
       throw new ForbiddenException(
         'Only an admin can publish or unpublish a course',
@@ -1021,6 +1050,8 @@ export class CoursesService {
     if (!isAdmin && existingCourse.teacherId !== instructorId) {
       throw new NotFoundException();
     }
+
+    await this.assertCourseInScope(session, id);
 
     const [deletedCourse] = await this.database
       .delete(schema.courses)

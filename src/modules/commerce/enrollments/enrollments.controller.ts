@@ -17,6 +17,7 @@ import {
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { EnrollmentsService } from './enrollments.service';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
@@ -32,6 +33,7 @@ export class EnrollmentsController {
     private readonly enrollmentsService: EnrollmentsService,
     private readonly authorizationService: AuthorizationService,
     private readonly instructorContext: InstructorContextService,
+    private readonly memberScope: MemberScopeService,
   ) {}
 
   @Post('intent')
@@ -63,13 +65,20 @@ export class EnrollmentsController {
 
   @ApiExcludeEndpoint()
   @Get()
-  @MemberHasPermission({ permissions: { students: ['read'] } })
+  @MemberHasPermission({ permissions: { enrollments: ['read'] } })
   async findAll(
     @Session() session: UserSession,
     @Query() query: EnrollmentsQueryDto,
   ) {
     if (this.authorizationService.isAdmin(session)) {
+      const condition = await this.memberScope.courseCondition(
+        session,
+        'enrollments',
+      );
       return this.enrollmentsService.findAllForAdmin({
+        scopedCourseIds: condition
+          ? this.memberScope.courseIdsWhere(condition)
+          : undefined,
         studentId: query.studentId,
         status: query.status,
         courseId: query.courseId,
@@ -93,7 +102,7 @@ export class EnrollmentsController {
 
   @ApiExcludeEndpoint()
   @Get(':id/timeline')
-  @MemberHasPermission({ permissions: { students: ['read'] } })
+  @MemberHasPermission({ permissions: { enrollments: ['read'] } })
   async getTimeline(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -131,8 +140,11 @@ export class EnrollmentsController {
 
   @ApiExcludeEndpoint()
   @Delete(':id')
-  @MemberHasPermission({ permissions: { students: ['delete'] } })
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.enrollmentsService.remove(id);
+  @MemberHasPermission({ permissions: { enrollments: ['delete'] } })
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    return this.enrollmentsService.remove(id, session);
   }
 }

@@ -102,11 +102,18 @@ export class ModuleAssignmentSubmissionsService {
         .returning();
     }
 
+    const [course] = await this.database
+      .select({ teacherId: schema.courses.teacherId })
+      .from(schema.courses)
+      .where(eq(schema.courses.id, assignment.courseId))
+      .limit(1);
+
     this.eventEmitter.emit('module.assignment.submitted', {
       submissionId: submission.id,
       assignmentId,
       moduleId: assignment.moduleId,
       courseId: assignment.courseId,
+      teacherId: course?.teacherId ?? null,
       studentId,
       assignmentTitle: assignment.title,
     });

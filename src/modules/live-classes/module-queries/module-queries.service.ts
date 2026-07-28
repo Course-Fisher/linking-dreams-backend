@@ -133,7 +133,7 @@ export class ModuleQueriesService {
 
     await this.storeMessageFiles(message, files);
 
-    this.notifyNewMessage(query, message, session);
+    await this.notifyNewMessage(query, message, session);
 
     return { ...query, messages: await this.withMessages(query.id) };
   }
@@ -159,7 +159,7 @@ export class ModuleQueriesService {
       .set({ isResolved: false })
       .where(eq(schema.moduleQueries.id, queryId));
 
-    this.notifyNewMessage(query, message, session);
+    await this.notifyNewMessage(query, message, session);
 
     return messageWithFiles;
   }
@@ -209,7 +209,7 @@ export class ModuleQueriesService {
     return updated;
   }
 
-  private notifyNewMessage(
+  private async notifyNewMessage(
     query: typeof schema.moduleQueries.$inferSelect,
     message: typeof schema.moduleQueryMessages.$inferSelect,
     session: UserSession,
@@ -224,10 +224,17 @@ export class ModuleQueriesService {
         authorName: session.user.name,
       });
     } else {
+      const [course] = await this.database
+        .select({ teacherId: schema.courses.teacherId })
+        .from(schema.courses)
+        .where(eq(schema.courses.id, query.courseId))
+        .limit(1);
+
       this.eventEmitter.emit('module.query.created', {
         queryId: query.id,
         moduleId: query.moduleId,
         courseId: query.courseId,
+        teacherId: course?.teacherId ?? null,
         studentId: query.studentId,
         studentName: session.user.name,
         body: message.body,

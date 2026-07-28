@@ -16,6 +16,7 @@ import { paginate } from '@utils/pagination.util';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { PaymentsService } from '../payments/payments.service';
 import { CouponsService } from '../coupons/coupons.service';
@@ -31,7 +32,10 @@ import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 type EnrollmentSortColumn =
   'enrolledAt' | 'completedAt' | 'pricePaid' | 'status' | 'crn';
 
+type ScopedCourseIds = ReturnType<MemberScopeService['courseIdsWhere']>;
+
 interface EnrollmentsQueryParams {
+  scopedCourseIds?: ScopedCourseIds;
   id?: number;
   studentId?: string;
   status?: 'active' | 'completed' | 'cancelled' | 'refunded';
@@ -72,6 +76,7 @@ export class EnrollmentsService {
     private readonly couponsService: CouponsService,
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
+    private readonly memberScope: MemberScopeService,
     private readonly moduleProgressService: ModuleProgressService,
   ) {}
 
@@ -101,6 +106,7 @@ export class EnrollmentsService {
   }
 
   private buildEnrollmentConditions(params: {
+    scopedCourseIds?: ScopedCourseIds;
     id?: number;
     studentId?: number | string;
     status?: 'active' | 'completed' | 'cancelled' | 'refunded';
@@ -120,6 +126,10 @@ export class EnrollmentsService {
       conditions.push(eq(schema.enrollments.status, params.status));
     if (params.courseId !== undefined)
       conditions.push(eq(schema.enrollments.courseId, params.courseId));
+    if (params.scopedCourseIds)
+      conditions.push(
+        inArray(schema.enrollments.courseId, params.scopedCourseIds),
+      );
     if (params.categoryId !== undefined)
       conditions.push(
         inArray(
@@ -591,6 +601,7 @@ export class EnrollmentsService {
 
   async findAllForAdmin(params: EnrollmentsQueryParams) {
     const {
+      scopedCourseIds,
       id,
       studentId,
       status,
@@ -605,6 +616,7 @@ export class EnrollmentsService {
 
     const offset = (page - 1) * limit;
     const where = this.buildEnrollmentConditions({
+      scopedCourseIds,
       id,
       studentId,
       status,
@@ -885,6 +897,7 @@ export class EnrollmentsService {
       with: {
         course: {
           columns: { id: true, title: true, slug: true, thumbnail: true },
+          with: { teacher: { columns: { id: true, name: true } } },
         },
       },
       where,
@@ -1111,7 +1124,9 @@ export class EnrollmentsService {
 
     if (enrollment) return enrollment;
 
-    if (await hasPendingVerification(this.database, session.user.id, courseId)) {
+    if (
+      await hasPendingVerification(this.database, session.user.id, courseId)
+    ) {
       return {
         id: null,
         status: PENDING_VERIFICATION,
@@ -1209,6 +1224,12 @@ export class EnrollmentsService {
       throw new ForbiddenException();
     }
 
+    if (isAdmin) {
+      await this.memberScope.assertCoursesInScope(session, 'enrollments', [
+        enrollment.courseId,
+      ]);
+    }
+
     if (!isAdmin) {
       if (
         updateEnrollmentDto.status !== 'cancelled' ||
@@ -1263,7 +1284,10 @@ export class EnrollmentsService {
     return updated;
   }
 
-  async remove(id: number): Promise<{ success: boolean }> {
+  async remove(
+    id: number,
+    session: UserSession,
+  ): Promise<{ success: boolean }> {
     const [enrollment] = await this.database
       .select()
       .from(schema.enrollments)
@@ -1273,6 +1297,10 @@ export class EnrollmentsService {
     if (!enrollment) {
       throw new NotFoundException();
     }
+
+    await this.memberScope.assertCoursesInScope(session, 'enrollments', [
+      enrollment.courseId,
+    ]);
 
     await this.database
       .delete(schema.enrollments)
