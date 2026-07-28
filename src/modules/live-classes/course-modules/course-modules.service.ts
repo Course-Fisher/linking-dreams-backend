@@ -70,7 +70,7 @@ export class CourseModulesService {
       .returning();
 
     if (created.isPublished) {
-      this.emitPublished(created);
+      await this.emitPublished(created);
     }
 
     return created;
@@ -164,7 +164,7 @@ export class CourseModulesService {
       .returning();
 
     if (updated.isPublished && !current.isPublished) {
-      this.emitPublished(updated);
+      await this.emitPublished(updated);
     }
 
     return updated;
@@ -519,12 +519,19 @@ export class CourseModulesService {
     return { modules, students };
   }
 
-  private emitPublished(
+  private async emitPublished(
     courseModule: typeof schema.courseModules.$inferSelect,
   ) {
+    const [course] = await this.database
+      .select({ teacherId: schema.courses.teacherId })
+      .from(schema.courses)
+      .where(eq(schema.courses.id, courseModule.courseId))
+      .limit(1);
+
     this.eventEmitter.emit('module.published', {
       moduleId: courseModule.id,
       courseId: courseModule.courseId,
+      teacherId: course?.teacherId ?? null,
       title: courseModule.title,
     });
   }

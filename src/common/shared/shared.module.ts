@@ -6,6 +6,7 @@ import { CourseOwnershipGuard } from './course-ownership.guard';
 import { CourseOwnershipService } from './course-ownership.service';
 import { DocumentsService } from './documents.service';
 import { InstructorContextService } from './instructor-context.service';
+import { MemberScopeService } from './member-scope.service';
 import { StudentCourseAccessService } from './student-course-access.service';
 
 @Global()
@@ -19,6 +20,7 @@ import { StudentCourseAccessService } from './student-course-access.service';
     StudentCourseAccessService,
     DocumentsService,
     AttachmentUploadService,
+    MemberScopeService,
   ],
   exports: [
     Reflector,
@@ -29,6 +31,7 @@ import { StudentCourseAccessService } from './student-course-access.service';
     StudentCourseAccessService,
     DocumentsService,
     AttachmentUploadService,
+    MemberScopeService,
   ],
 })
 export class SharedModule {}

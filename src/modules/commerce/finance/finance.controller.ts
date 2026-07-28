@@ -111,14 +111,14 @@ export class FinanceController {
   }
 
   @Get('daybook')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @MemberHasPermission({ permissions: { finance_daybook: ['read'] } })
   getDaybook(@Session() session: UserSession, @Query() query: DaybookQueryDto) {
     this.assertAdmin(session);
     return this.financeService.getDaybook(query);
   }
 
   @Get('daybook/summary')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @MemberHasPermission({ permissions: { finance_daybook: ['read'] } })
   getDaybookSummary(
     @Session() session: UserSession,
     @Query() query: DaybookQueryDto,
@@ -128,7 +128,7 @@ export class FinanceController {
   }
 
   @Get('daybook/export')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @MemberHasPermission({ permissions: { finance_daybook: ['read'] } })
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="daybook.csv"')
   async exportDaybook(
@@ -141,7 +141,7 @@ export class FinanceController {
   }
 
   @Get('ledger')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @MemberHasPermission({ permissions: { finance_ledger: ['read'] } })
   getLedger(
     @Session() session: UserSession,
     @Query() query: FinanceRangeQueryDto,

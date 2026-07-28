@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -20,6 +21,7 @@ import {
   PLATFORM_ORG_NAME,
   PLATFORM_ORG_SLUG,
 } from '@config/auth';
+import { UpdateMemberProfileDto } from './dto/update-member-profile.dto';
 
 const INSTRUCTOR_FULL_ACCESS_ROLE = 'instructor-owner';
 
@@ -31,20 +33,66 @@ const STATIC_ROLES_BY_KIND: Record<
   instructor: { 'instructor-owner': instructorOwnerRole, member: memberRole },
 };
 
+export const SCOPED_RESOURCES = ['courses', 'enrollments'] as const;
+type ScopedResource = (typeof SCOPED_RESOURCES)[number];
+
+function groupScopes(
+  rows: Array<{
+    resource: string;
+    categoryId: number | null;
+    courseId: number | null;
+    instructorId: string | null;
+  }>,
+): Record<
+  string,
+  { categoryIds: number[]; courseIds: number[]; instructorIds: string[] }
+> {
+  const grouped: Record<
+    string,
+    { categoryIds: number[]; courseIds: number[]; instructorIds: string[] }
+  > = {};
+  for (const row of rows) {
+    const entry = (grouped[row.resource] ??= {
+      categoryIds: [],
+      courseIds: [],
+      instructorIds: [],
+    });
+    if (row.categoryId !== null) entry.categoryIds.push(row.categoryId);
+    if (row.courseId !== null) entry.courseIds.push(row.courseId);
+    if (row.instructorId !== null) entry.instructorIds.push(row.instructorId);
+  }
+  return grouped;
+}
+
 const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
   platform: [
+    'dashboard',
     'courses',
     'categories',
+    'enrollments',
+    'advertisements',
     'banners',
+    'faqs',
     'announcements',
     'transactions',
+    'coupons',
+    'refunds',
+    'finance',
+    'finance_daybook',
+    'finance_ledger',
     'instructors',
     'students',
     'reviews',
+    'notifications',
+    'activity',
+    'settings',
     'organization',
+    'ac',
   ],
   instructor: [
+    'dashboard',
     'courses',
+    'enrollments',
     'students',
     'transactions',
     'reviews',
@@ -57,7 +105,7 @@ interface OrganizationApi {
   listMembers: (args: {
     headers: Headers;
     query: { organizationId: string };
-  }) => Promise<{ members: Array<{ userId: string }> }>;
+  }) => Promise<{ members: Array<{ id: string; userId: string }> }>;
   addMember: (args: {
     headers: Headers;
     body: { organizationId: string; userId: string; role: string };
@@ -264,10 +312,145 @@ export class OrganizationService implements OnApplicationBootstrap {
     session: { activeOrganizationId?: string },
   ) {
     const organization = await this.getActiveOrganization(session);
-    return this.authService.api.listMembers({
+    const result = await this.authService.api.listMembers({
       headers,
       query: { organizationId: organization.id },
     });
+
+    const profiles = await this.database.query.member.findMany({
+      where: eq(schema.member.organizationId, organization.id),
+      columns: {
+        id: true,
+        designation: true,
+        department: true,
+        lineManagerId: true,
+      },
+      with: { scopes: true },
+    });
+    const byId = new Map(profiles.map((profile) => [profile.id, profile]));
+
+    return {
+      ...result,
+      members: result.members.map((member) => {
+        const profile = byId.get((member as { id?: string }).id ?? '');
+        return {
+          ...member,
+          designation: profile?.designation ?? null,
+          department: profile?.department ?? null,
+          lineManagerId: profile?.lineManagerId ?? null,
+          scopes: groupScopes(profile?.scopes ?? []),
+        };
+      }),
+    };
+  }
+
+  async updateMemberProfile(
+    headers: Headers,
+    session: { activeOrganizationId?: string },
+    memberId: string,
+    dto: UpdateMemberProfileDto,
+  ) {
+    const organization = await this.getActiveOrganization(session);
+
+    const target = await this.database.query.member.findFirst({
+      where: and(
+        eq(schema.member.id, memberId),
+        eq(schema.member.organizationId, organization.id),
+      ),
+    });
+    if (!target) {
+      throw new NotFoundException('Member not found in this organization');
+    }
+
+    if (dto.lineManagerId) {
+      if (dto.lineManagerId === memberId) {
+        throw new BadRequestException(
+          'A member cannot be their own line manager',
+        );
+      }
+      const manager = await this.database.query.member.findFirst({
+        where: and(
+          eq(schema.member.id, dto.lineManagerId),
+          eq(schema.member.organizationId, organization.id),
+        ),
+      });
+      if (!manager) {
+        throw new BadRequestException(
+          'Line manager must be a member of this organization',
+        );
+      }
+    }
+
+    if (dto.role !== undefined && dto.role !== target.role) {
+      await this.updateMemberRole(headers, session, memberId, dto.role);
+    }
+
+    const scopes = dto.scopes;
+    if (scopes) {
+      for (const resource of Object.keys(scopes)) {
+        if (!SCOPED_RESOURCES.includes(resource as ScopedResource)) {
+          throw new BadRequestException(
+            `Resource '${resource}' does not support course scoping`,
+          );
+        }
+      }
+    }
+
+    await this.database.transaction(async (tx) => {
+      const profile: Record<string, string | null> = {};
+      if (dto.designation !== undefined) profile.designation = dto.designation;
+      if (dto.department !== undefined) profile.department = dto.department;
+      if (dto.lineManagerId !== undefined) {
+        profile.lineManagerId = dto.lineManagerId;
+      }
+      if (Object.keys(profile).length > 0) {
+        await tx
+          .update(schema.member)
+          .set(profile)
+          .where(eq(schema.member.id, memberId));
+      }
+
+      if (!scopes) return;
+
+      for (const [resource, scope] of Object.entries(scopes)) {
+        await tx
+          .delete(schema.memberScope)
+          .where(
+            and(
+              eq(schema.memberScope.memberId, memberId),
+              eq(schema.memberScope.resource, resource),
+            ),
+          );
+
+        const rows = [
+          ...(scope.categoryIds ?? []).map((categoryId) => ({
+            scopeType: 'category',
+            categoryId,
+          })),
+          ...(scope.courseIds ?? []).map((courseId) => ({
+            scopeType: 'course',
+            courseId,
+          })),
+          ...(scope.instructorIds ?? []).map((instructorId) => ({
+            scopeType: 'instructor',
+            instructorId,
+          })),
+        ];
+
+        if (rows.length === 0) continue;
+
+        await tx.insert(schema.memberScope).values(
+          rows.map((row) => ({
+            id: randomUUID(),
+            memberId,
+            resource,
+            ...row,
+          })),
+        );
+      }
+    });
+
+    return { success: true };
   }
 
   async addMember(

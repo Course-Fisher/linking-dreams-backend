@@ -4,7 +4,9 @@ export const PLATFORM_ORG_SLUG = 'platform';
 export const PLATFORM_ORG_NAME = 'Platform';
 
 const statement = {
+  dashboard: ['read', 'update'],
   courses: ['create', 'read', 'update', 'delete'],
+  enrollments: ['create', 'read', 'update', 'delete'],
   categories: ['create', 'read', 'update', 'delete'],
   banners: ['create', 'read', 'update', 'delete'],
   advertisements: ['create', 'read', 'update', 'delete'],
@@ -19,6 +21,9 @@ const statement = {
   coupons: ['create', 'read', 'update', 'delete'],
   refunds: ['read', 'update'],
   finance: ['read', 'update'],
+  finance_daybook: ['read', 'update'],
+  finance_ledger: ['read', 'update'],
+  activity: ['read'],
   settings: ['read', 'update'],
   ac: ['create', 'read', 'update', 'delete'],
 } as const;
@@ -26,7 +31,9 @@ const statement = {
 export const ac = createAccessControl(statement);
 
 export const ownerRole = ac.newRole({
+  dashboard: ['read', 'update'],
   courses: ['create', 'read', 'update', 'delete'],
+  enrollments: ['create', 'read', 'update', 'delete'],
   categories: ['create', 'read', 'update', 'delete'],
   banners: ['create', 'read', 'update', 'delete'],
   advertisements: ['create', 'read', 'update', 'delete'],
@@ -41,14 +48,19 @@ export const ownerRole = ac.newRole({
   coupons: ['create', 'read', 'update', 'delete'],
   refunds: ['read', 'update'],
   finance: ['read', 'update'],
+  finance_daybook: ['read', 'update'],
+  finance_ledger: ['read', 'update'],
+  activity: ['read'],
   settings: ['read', 'update'],
   ac: ['create', 'read', 'update', 'delete'],
 });
 
 export const instructorOwnerRole = ac.newRole({
+  dashboard: ['read'],
   courses: ['create', 'read', 'update', 'delete'],
   categories: ['create', 'read'],
   students: ['read'],
+  enrollments: ['read', 'update'],
   transactions: ['read', 'update'],
   reviews: ['read', 'update', 'delete'],
   announcements: ['create', 'read', 'update', 'delete'],
@@ -63,7 +75,9 @@ export const instructorOwnerRole = ac.newRole({
 });
 
 export const memberRole = ac.newRole({
+  dashboard: ['read'],
   courses: ['read'],
+  enrollments: ['read'],
   categories: ['read'],
   banners: ['read'],
   advertisements: ['read'],

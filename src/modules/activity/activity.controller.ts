@@ -13,7 +13,7 @@ export class ActivityController {
   constructor(private readonly activityService: ActivityService) {}
 
   @Get()
-  @MemberHasPermission({ permissions: { organization: ['manage'] } })
+  @MemberHasPermission({ permissions: { activity: ['read'] } })
   list(@Session() session: UserSession, @Query() query: ActivityQueryDto) {
     const organizationId = this.activityService.assertOrganization(
       session.session.activeOrganizationId,
@@ -22,7 +22,7 @@ export class ActivityController {
   }
 
   @Get('filters')
-  @MemberHasPermission({ permissions: { organization: ['manage'] } })
+  @MemberHasPermission({ permissions: { activity: ['read'] } })
   filters(@Session() session: UserSession) {
     const organizationId = this.activityService.assertOrganization(
       session.session.activeOrganizationId,

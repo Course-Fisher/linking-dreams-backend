@@ -20,6 +20,7 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { AddMemberDto } from './dto/add-member.dto';
 import { InviteMemberDto } from './dto/invite-member.dto';
+import { UpdateMemberProfileDto } from './dto/update-member-profile.dto';
 import { UpdateMemberRoleDto } from './dto/update-member-role.dto';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
@@ -79,6 +80,22 @@ export class OrganizationController {
       session.session,
       memberId,
       dto.role,
+    );
+  }
+
+  @Patch('members/:memberId/profile')
+  @MemberHasPermission({ permissions: { organization: ['manage'] } })
+  updateMemberProfile(
+    @Req() request: Request,
+    @Session() session: UserSession,
+    @Param('memberId') memberId: string,
+    @Body() dto: UpdateMemberProfileDto,
+  ) {
+    return this.organizationService.updateMemberProfile(
+      fromNodeHeaders(request.headers),
+      session.session,
+      memberId,
+      dto,
     );
   }
 
