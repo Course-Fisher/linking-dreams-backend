@@ -9,7 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { CloudinaryService } from '@cloudinary/cloudinary.service';
@@ -17,6 +17,7 @@ import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { paginate } from '@utils/pagination.util';
 import {
   type CertificateFormat,
   type CertificateTemplateData,
@@ -34,6 +35,15 @@ export interface CertificateTemplateFiles {
   logo?: Express.Multer.File[];
   signature?: Express.Multer.File[];
 }
+
+export interface FindForCourseOptions {
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: string;
+}
+
+const ALLOWED_SORT_FIELDS = new Set(['issuedAt']);
 
 @Injectable()
 export class CertificatesService {
@@ -107,7 +117,11 @@ export class CertificatesService {
     });
   }
 
-  async findForCourse(courseId: number, session: UserSession) {
+  async findForCourse(
+    courseId: number,
+    session: UserSession,
+    options?: FindForCourseOptions,
+  ) {
     const canManage = await this.courseOwnership.validateCourseOwnership(
       courseId,
       session,
@@ -116,15 +130,33 @@ export class CertificatesService {
       throw new ForbiddenException('You do not manage this course');
     }
 
-    return this.database.query.certificates.findMany({
+    const { page = 1, limit = 10, sortBy, sortOrder } = options ?? {};
+
+    let orderBy;
+    if (sortBy && ALLOWED_SORT_FIELDS.has(sortBy)) {
+      const dir = sortOrder === 'asc' ? asc : desc;
+      if (sortBy === 'studentName') {
+        orderBy = dir(sql`LOWER("student"."name")`);
+      } else {
+        orderBy = dir(schema.certificates.issuedAt);
+      }
+    } else {
+      orderBy = desc(schema.certificates.issuedAt);
+    }
+
+    const rows = await this.database.query.certificates.findMany({
       where: eq(schema.certificates.courseId, courseId),
-      orderBy: desc(schema.certificates.issuedAt),
+      orderBy,
+      limit: limit + 1,
+      offset: (page - 1) * limit,
       with: {
         student: {
           columns: { id: true, name: true, email: true, image: true },
         },
       },
     });
+
+    return paginate(rows, limit, page);
   }
 
   async findAll(session: UserSession) {

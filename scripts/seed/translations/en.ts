@@ -30,6 +30,7 @@ export const en = {
   'nav.group.people': 'People',
   'nav.group.enrollments': 'Enrollments',
   'nav.group.administration': 'Administration',
+  'nav.group.communication': 'Communication',
 
   'nav.dashboard': 'Dashboard',
   'nav.courses': 'Courses',
