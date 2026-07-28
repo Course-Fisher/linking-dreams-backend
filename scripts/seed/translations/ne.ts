@@ -31,6 +31,7 @@ export const ne: Record<TranslationKey, string> = {
   'nav.group.people': 'व्यक्तिहरू',
   'nav.group.enrollments': 'भर्ना',
   'nav.group.administration': 'प्रशासन',
+  'nav.group.communication': 'सञ्चार',
 
   'nav.dashboard': 'ड्यासबोर्ड',
   'nav.courses': 'पाठ्यक्रम',
