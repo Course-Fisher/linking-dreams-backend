@@ -47,6 +47,7 @@ export const en = {
   'nav.instructors': 'Teachers',
   'nav.members': 'Members',
   'nav.roles': 'Roles',
+  'nav.refunds': 'Refunds',
   'nav.notifications': 'Notifications',
   'nav.activity': 'Activity log',
   'nav.settings': 'Settings',

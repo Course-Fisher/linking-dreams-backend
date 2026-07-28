@@ -59,7 +59,9 @@ export class I18nService implements OnModuleInit {
     await this.getDictionary(locale);
   }
 
-  async getDictionary(requestedLocale: string): Promise<Record<string, string>> {
+  async getDictionary(
+    requestedLocale: string,
+  ): Promise<Record<string, string>> {
     const locale = normalizeLocale(requestedLocale);
     const cached = this.cache.get(locale);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {

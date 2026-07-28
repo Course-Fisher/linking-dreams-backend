@@ -58,7 +58,11 @@ function share(grossAmount: string | number, splitPercentage: string | number) {
   return ((Number(grossAmount) * Number(splitPercentage)) / 100).toFixed(2);
 }
 
-export const OUTSTANDING_ENTRY_TYPES = ['sale', 'refund', 'adjustment'] as const;
+export const OUTSTANDING_ENTRY_TYPES = [
+  'sale',
+  'refund',
+  'adjustment',
+] as const;
 
 @Injectable()
 export class LedgerService {

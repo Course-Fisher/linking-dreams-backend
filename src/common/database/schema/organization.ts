@@ -63,6 +63,10 @@ export const invitation = pgTable(
     inviterId: text('inviter_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
+    designation: text('designation'),
+    department: text('department'),
+    lineManagerId: text('line_manager_id'),
+    scopes: text('scopes'),
   },
   (table) => [
     index('invitation_organizationId_idx').on(table.organizationId),

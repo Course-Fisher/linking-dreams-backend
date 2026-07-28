@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   OnApplicationBootstrap,
 } from '@nestjs/common';
@@ -21,7 +22,11 @@ import {
   PLATFORM_ORG_NAME,
   PLATFORM_ORG_SLUG,
 } from '@config/auth';
-import { UpdateMemberProfileDto } from './dto/update-member-profile.dto';
+import {
+  ResourceScopeDto,
+  UpdateMemberProfileDto,
+} from './dto/update-member-profile.dto';
+import { InviteMemberDto } from './dto/invite-member.dto';
 
 const INSTRUCTOR_FULL_ACCESS_ROLE = 'instructor-owner';
 
@@ -33,7 +38,12 @@ const STATIC_ROLES_BY_KIND: Record<
   instructor: { 'instructor-owner': instructorOwnerRole, member: memberRole },
 };
 
-export const SCOPED_RESOURCES = ['courses', 'enrollments'] as const;
+export const SCOPED_RESOURCES = [
+  'courses',
+  'enrollments',
+  'transactions',
+  'reviews',
+] as const;
 type ScopedResource = (typeof SCOPED_RESOURCES)[number];
 
 function groupScopes(
@@ -152,7 +162,7 @@ interface OrganizationApi {
   createInvitation: (args: {
     headers: Headers;
     body: { organizationId: string; email: string; role: string };
-  }) => Promise<unknown>;
+  }) => Promise<{ id: string }>;
   listInvitations: (args: {
     headers: Headers;
     query: { organizationId: string };
@@ -169,6 +179,8 @@ interface OrganizationApi {
 
 @Injectable()
 export class OrganizationService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(OrganizationService.name);
+
   constructor(
     private readonly authService: AuthService<{ api: OrganizationApi }>,
     private readonly configService: ConfigService,
@@ -272,7 +284,7 @@ export class OrganizationService implements OnApplicationBootstrap {
 
   async getCurrentOrganization(
     headers: Headers,
-    session: { activeOrganizationId?: string },
+    session: { activeOrganizationId?: string; userId?: string },
   ) {
     const organization = await this.getActiveOrganization(session);
 
@@ -286,7 +298,65 @@ export class OrganizationService implements OnApplicationBootstrap {
       resources: hasFullAccess
         ? (ORG_KIND_RESOURCES[organization.kind] ?? [])
         : [],
+      permissions: await this.resolveCallerPermissions(
+        session,
+        organization.id,
+        organization.kind,
+      ),
     };
+  }
+
+  private async resolveCallerPermissions(
+    session: { activeOrganizationId?: string; userId?: string },
+    organizationId: string,
+    organizationKind: string,
+  ): Promise<Record<string, string[]>> {
+    const member = await this.database.query.member.findFirst({
+      where: and(
+        eq(schema.member.organizationId, organizationId),
+        eq(schema.member.userId, session.userId ?? ''),
+      ),
+    });
+    if (!member) return {};
+
+    const roleNames = member.role
+      .split(',')
+      .map((role) => role.trim())
+      .filter((role) => role.length > 0);
+
+    const granted: Record<string, Set<string>> = {};
+    const add = (permission: Record<string, readonly string[]>) => {
+      for (const [resource, actions] of Object.entries(permission)) {
+        granted[resource] ??= new Set();
+        for (const action of actions) granted[resource].add(action);
+      }
+    };
+
+    const staticRoles = STATIC_ROLES_BY_KIND[organizationKind] ?? {};
+    for (const roleName of roleNames) {
+      const builtIn = staticRoles[roleName];
+      if (builtIn) add(builtIn.statements);
+    }
+
+    const dynamicRoles = await this.database.query.organizationRole.findMany({
+      where: eq(schema.organizationRole.organizationId, organizationId),
+    });
+    for (const row of dynamicRoles) {
+      if (!roleNames.includes(row.role)) continue;
+      try {
+        const parsed = JSON.parse(row.permission) as Record<string, string[]>;
+        add(parsed);
+      } catch {
+        this.logger.warn(`Unparseable permission on role ${row.role}`);
+      }
+    }
+
+    return Object.fromEntries(
+      Object.entries(granted).map(([resource, actions]) => [
+        resource,
+        [...actions],
+      ]),
+    );
   }
 
   private async hasFullAccess(
@@ -386,22 +456,32 @@ export class OrganizationService implements OnApplicationBootstrap {
     }
 
     const scopes = dto.scopes;
-    if (scopes) {
-      for (const resource of Object.keys(scopes)) {
-        if (!SCOPED_RESOURCES.includes(resource as ScopedResource)) {
-          throw new BadRequestException(
-            `Resource '${resource}' does not support course scoping`,
-          );
-        }
-      }
-    }
+    if (scopes) this.assertScopableResources(Object.keys(scopes));
 
+    await this.writeProfileAndScopes(memberId, dto, scopes);
+
+    return { success: true };
+  }
+
+  private async writeProfileAndScopes(
+    memberId: string,
+    profileFields: {
+      designation?: string;
+      department?: string;
+      lineManagerId?: string | null;
+    },
+    scopes?: Record<string, ResourceScopeDto>,
+  ): Promise<void> {
     await this.database.transaction(async (tx) => {
       const profile: Record<string, string | null> = {};
-      if (dto.designation !== undefined) profile.designation = dto.designation;
-      if (dto.department !== undefined) profile.department = dto.department;
-      if (dto.lineManagerId !== undefined) {
-        profile.lineManagerId = dto.lineManagerId;
+      if (profileFields.designation !== undefined) {
+        profile.designation = profileFields.designation;
+      }
+      if (profileFields.department !== undefined) {
+        profile.department = profileFields.department;
+      }
+      if (profileFields.lineManagerId !== undefined) {
+        profile.lineManagerId = profileFields.lineManagerId;
       }
       if (Object.keys(profile).length > 0) {
         await tx
@@ -449,8 +529,6 @@ export class OrganizationService implements OnApplicationBootstrap {
         );
       }
     });
-
-    return { success: true };
   }
 
   async addMember(
@@ -623,14 +701,52 @@ export class OrganizationService implements OnApplicationBootstrap {
   async inviteMember(
     headers: Headers,
     session: { activeOrganizationId?: string },
-    email: string,
-    role = 'member',
+    dto: InviteMemberDto,
   ) {
     const organization = await this.getActiveOrganization(session);
-    return this.authService.api.createInvitation({
+
+    if (dto.scopes) {
+      this.assertScopableResources(Object.keys(dto.scopes));
+    }
+
+    const invitation = await this.authService.api.createInvitation({
       headers,
-      body: { organizationId: organization.id, email, role },
+      body: {
+        organizationId: organization.id,
+        email: dto.email,
+        role: dto.role ?? 'member',
+      },
     });
+
+    const hasExtras =
+      dto.designation !== undefined ||
+      dto.department !== undefined ||
+      dto.lineManagerId !== undefined ||
+      dto.scopes !== undefined;
+
+    if (hasExtras) {
+      await this.database
+        .update(schema.invitation)
+        .set({
+          designation: dto.designation ?? null,
+          department: dto.department ?? null,
+          lineManagerId: dto.lineManagerId ?? null,
+          scopes: dto.scopes ? JSON.stringify(dto.scopes) : null,
+        })
+        .where(eq(schema.invitation.id, invitation.id));
+    }
+
+    return invitation;
+  }
+
+  private assertScopableResources(resources: string[]): void {
+    for (const resource of resources) {
+      if (!SCOPED_RESOURCES.includes(resource as ScopedResource)) {
+        throw new BadRequestException(
+          `Resource '${resource}' does not support course scoping`,
+        );
+      }
+    }
   }
 
   async listInvitations(
@@ -645,10 +761,71 @@ export class OrganizationService implements OnApplicationBootstrap {
   }
 
   async acceptInvitation(headers: Headers, invitationId: string) {
-    return this.authService.api.acceptInvitation({
+    const invitation = await this.database.query.invitation.findFirst({
+      where: eq(schema.invitation.id, invitationId),
+    });
+
+    const result = await this.authService.api.acceptInvitation({
       headers,
       body: { invitationId },
     });
+
+    if (invitation) {
+      await this.applyInvitationProfile(invitation);
+    }
+
+    return result;
+  }
+
+  private async applyInvitationProfile(invitation: {
+    organizationId: string;
+    email: string;
+    designation: string | null;
+    department: string | null;
+    lineManagerId: string | null;
+    scopes: string | null;
+  }): Promise<void> {
+    const hasExtras =
+      invitation.designation !== null ||
+      invitation.department !== null ||
+      invitation.lineManagerId !== null ||
+      invitation.scopes !== null;
+    if (!hasExtras) return;
+
+    try {
+      const [member] = await this.database
+        .select({ id: schema.member.id })
+        .from(schema.member)
+        .innerJoin(schema.user, eq(schema.member.userId, schema.user.id))
+        .where(
+          and(
+            eq(schema.member.organizationId, invitation.organizationId),
+            eq(schema.user.email, invitation.email),
+          ),
+        )
+        .limit(1);
+
+      if (!member) return;
+
+      const scopes = invitation.scopes
+        ? (JSON.parse(invitation.scopes) as Record<string, ResourceScopeDto>)
+        : undefined;
+
+      await this.writeProfileAndScopes(
+        member.id,
+        {
+          designation: invitation.designation ?? undefined,
+          department: invitation.department ?? undefined,
+          lineManagerId: invitation.lineManagerId,
+        },
+        scopes,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to apply invitation profile for ${invitation.email}`,
+        error,
+      );
+    }
   }
 
   async cancelInvitation(headers: Headers, invitationId: string) {

@@ -124,8 +124,7 @@ export class OrganizationController {
     return this.organizationService.inviteMember(
       fromNodeHeaders(request.headers),
       session.session,
-      dto.email,
-      dto.role,
+      dto,
     );
   }
 

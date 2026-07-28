@@ -7,7 +7,10 @@ import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { PaginationQueryDto } from '@dto/pagination.dto';
-import { LedgerService, OUTSTANDING_ENTRY_TYPES } from '../ledger/ledger.service';
+import {
+  LedgerService,
+  OUTSTANDING_ENTRY_TYPES,
+} from '../ledger/ledger.service';
 import type {
   CreateAdjustmentDto,
   DaybookQueryDto,

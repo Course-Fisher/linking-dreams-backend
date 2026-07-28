@@ -21,6 +21,7 @@ import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import { AuthorizationService } from '@shared/authorization.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { TransactionsService } from './transactions.service';
 import { TransactionsQueryDto } from './dto/transactions-query.dto';
@@ -35,6 +36,7 @@ export class TransactionsController {
     private readonly transactionsService: TransactionsService,
     private readonly authorizationService: AuthorizationService,
     private readonly instructorContext: InstructorContextService,
+    private readonly memberScope: MemberScopeService,
   ) {}
 
   @Get('my')
@@ -57,7 +59,12 @@ export class TransactionsController {
   ) {
     const params = { ...query, page: query.page ?? 1 };
     if (this.authorizationService.isAdmin(session)) {
-      return this.transactionsService.findAllForAdmin(params);
+      return this.transactionsService.findAllForAdmin({
+        ...params,
+        scopedCourseIds: this.memberScope.courseIdsWhere(
+          await this.memberScope.courseCondition(session, 'transactions'),
+        ),
+      });
     }
     return this.transactionsService.findAllForInstructor(session, params);
   }

@@ -25,6 +25,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CloudinaryService } from '@cloudinary/cloudinary.service';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { paginate } from '@utils/pagination.util';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import {
@@ -78,7 +79,10 @@ type TransactionStatus = 'pending' | 'completed' | 'failed' | 'refunded';
 type TransactionPurchaseType = 'full' | 'partial';
 type TransactionSortBy = 'createdAt' | 'amount' | 'status';
 
+type ScopedCourseIds = ReturnType<MemberScopeService['courseIdsWhere']>;
+
 interface TransactionsQueryParams {
+  scopedCourseIds?: ScopedCourseIds;
   id?: number;
   status?: TransactionStatus;
   studentId?: string;
@@ -173,6 +177,7 @@ export class TransactionsService {
   }
 
   private buildTransactionConditions(params: {
+    scopedCourseIds?: ScopedCourseIds;
     id?: number;
     status?: TransactionStatus;
     studentId?: string;
@@ -189,6 +194,10 @@ export class TransactionsService {
       conditions.push(eq(schema.transactions.status, params.status));
     if (params.studentId)
       conditions.push(eq(schema.transactions.studentId, params.studentId));
+    if (params.scopedCourseIds)
+      conditions.push(
+        inArray(schema.transactions.courseId, params.scopedCourseIds),
+      );
     if (params.courseId)
       conditions.push(eq(schema.transactions.courseId, params.courseId));
     if (params.categoryId !== undefined)
@@ -290,6 +299,7 @@ export class TransactionsService {
 
   async findAllForAdmin(params: TransactionsQueryParams) {
     const {
+      scopedCourseIds,
       id,
       status,
       studentId,
@@ -305,6 +315,7 @@ export class TransactionsService {
 
     const offset = (page - 1) * limit;
     const where = this.buildTransactionConditions({
+      scopedCourseIds,
       id,
       status,
       studentId,
