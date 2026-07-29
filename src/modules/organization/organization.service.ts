@@ -12,6 +12,7 @@ import { ConfigService } from '@nestjs/config';
 import { AuthService } from '@thallesp/nestjs-better-auth';
 import { and, count, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
@@ -93,10 +94,7 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
     'students',
     'reviews',
     'notifications',
-    'activity',
     'settings',
-    'organization',
-    'ac',
   ],
   instructor: [
     'dashboard',
@@ -106,7 +104,6 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
     'transactions',
     'reviews',
     'announcements',
-    'organization',
   ],
 };
 
@@ -119,6 +116,10 @@ interface OrganizationApi {
     headers: Headers;
     body: { organizationId: string; userId: string; role: string };
   }) => Promise<{ id: string }>;
+  banUser: (args: {
+    body: { userId: string; banReason?: string };
+  }) => Promise<unknown>;
+  unbanUser: (args: { body: { userId: string } }) => Promise<unknown>;
   createUser: (args: {
     body: {
       email: string;
@@ -402,6 +403,7 @@ export class OrganizationService implements OnApplicationBootstrap {
         department: true,
         lineManagerId: true,
       },
+      with: { user: { columns: { banned: true } } },
     });
     const byId = new Map(profiles.map((profile) => [profile.id, profile]));
 
@@ -414,6 +416,7 @@ export class OrganizationService implements OnApplicationBootstrap {
           designation: profile?.designation ?? null,
           department: profile?.department ?? null,
           lineManagerId: profile?.lineManagerId ?? null,
+          suspended: profile?.user?.banned ?? false,
         };
       }),
     };
@@ -465,6 +468,37 @@ export class OrganizationService implements OnApplicationBootstrap {
     return { success: true };
   }
 
+  async setMemberSuspended(
+    session: { activeOrganizationId?: string },
+    memberId: string,
+    suspended: boolean,
+  ) {
+    const organization = await this.getActiveOrganization(session);
+
+    const target = await this.database.query.member.findFirst({
+      where: and(
+        eq(schema.member.id, memberId),
+        eq(schema.member.organizationId, organization.id),
+      ),
+      columns: { userId: true, role: true },
+    });
+    if (!target) {
+      throw new NotFoundException('Member not found in this organization');
+    }
+
+    if (suspended && target.role.split(',').includes('owner')) {
+      throw new BadRequestException('An owner cannot be suspended');
+    }
+
+    if (suspended) {
+      await this.authService.api.banUser({ body: { userId: target.userId } });
+    } else {
+      await this.authService.api.unbanUser({ body: { userId: target.userId } });
+    }
+
+    return { success: true };
+  }
+
   private async writeProfile(
     memberId: string,
     profileFields: {
@@ -494,9 +528,10 @@ export class OrganizationService implements OnApplicationBootstrap {
   private async writeRoleScopes(
     organizationId: string,
     role: string,
-    scopes: Record<string, ResourceScopeDto>,
+    rawScopes: Record<string, ResourceScopeDto>,
   ): Promise<void> {
-    this.assertScopableResources(Object.keys(scopes));
+    this.assertScopableResources(Object.keys(rawScopes));
+    const scopes = await this.normaliseScopes(rawScopes);
 
     await this.database.transaction(async (tx) => {
       for (const [resource, scope] of Object.entries(scopes)) {
@@ -812,6 +847,88 @@ export class OrganizationService implements OnApplicationBootstrap {
         role: dto.role ?? 'member',
       },
     });
+  }
+
+  private async normaliseScopes(
+    scopes: Record<string, ResourceScopeDto>,
+  ): Promise<Record<string, ResourceScopeDto>> {
+    const ids = (values: unknown): number[] =>
+      Array.isArray(values)
+        ? [
+            ...new Set(
+              values
+                .map((value) => Number(value))
+                .filter((value) => Number.isInteger(value) && value > 0),
+            ),
+          ]
+        : [];
+    const strings = (values: unknown): string[] =>
+      Array.isArray(values)
+        ? [
+            ...new Set(
+              values.filter(
+                (value): value is string =>
+                  typeof value === 'string' && value.trim().length > 0,
+              ),
+            ),
+          ]
+        : [];
+
+    const cleaned: Record<string, ResourceScopeDto> = {};
+    const allCategoryIds = new Set<number>();
+    const allCourseIds = new Set<number>();
+    const allInstructorIds = new Set<string>();
+
+    for (const [resource, scope] of Object.entries(scopes)) {
+      const entry = {
+        categoryIds: ids(scope?.categoryIds),
+        courseIds: ids(scope?.courseIds),
+        instructorIds: strings(scope?.instructorIds),
+      };
+      for (const id of entry.categoryIds) allCategoryIds.add(id);
+      for (const id of entry.courseIds) allCourseIds.add(id);
+      for (const id of entry.instructorIds) allInstructorIds.add(id);
+      cleaned[resource] = entry;
+    }
+
+    await Promise.all([
+      this.assertAllExist(
+        [...allCategoryIds],
+        schema.categories.id,
+        schema.categories,
+        'categories',
+      ),
+      this.assertAllExist(
+        [...allCourseIds],
+        schema.courses.id,
+        schema.courses,
+        'courses',
+      ),
+      this.assertAllExist(
+        [...allInstructorIds],
+        schema.user.id,
+        schema.user,
+        'instructors',
+      ),
+    ]);
+
+    return cleaned;
+  }
+
+  private async assertAllExist<T extends number | string>(
+    values: T[],
+    column: PgColumn,
+    table: PgTable,
+    label: string,
+  ): Promise<void> {
+    if (values.length === 0) return;
+    const rows = await this.database
+      .select({ value: column })
+      .from(table)
+      .where(inArray(column, values));
+    if (rows.length !== values.length) {
+      throw new BadRequestException(`Unknown ${label} in scope selection`);
+    }
   }
 
   private assertScopableResources(resources: string[]): void {

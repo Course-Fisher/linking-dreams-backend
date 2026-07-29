@@ -27,6 +27,7 @@ import { TransactionsService } from './transactions.service';
 import { TransactionsQueryDto } from './dto/transactions-query.dto';
 import { CreatePaymentProofDto } from './dto/create-payment-proof.dto';
 import { ReviewTransactionDto } from './dto/review-transaction.dto';
+import { UpdateTransactionDto } from './dto/update-transaction.dto';
 
 @ApiTags('Transactions')
 @ApiBearerAuth()
@@ -109,6 +110,16 @@ export class TransactionsController {
     @Session() session: UserSession,
   ) {
     return this.transactionsService.submitPaymentProof(id, session, dto, file);
+  }
+
+  @ApiExcludeEndpoint()
+  @Patch(':id')
+  @MemberHasPermission({ permissions: { transactions: ['update'] } })
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateTransactionDto,
+  ) {
+    return this.transactionsService.update(id, dto);
   }
 
   @ApiExcludeEndpoint()

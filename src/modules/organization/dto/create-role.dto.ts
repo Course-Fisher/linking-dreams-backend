@@ -1,10 +1,4 @@
-import { Type } from 'class-transformer';
-import {
-  IsObject,
-  IsOptional,
-  IsString,
-  ValidateNested,
-} from 'class-validator';
+import { IsObject, IsOptional, IsString } from 'class-validator';
 
 import { ResourceScopeDto } from './resource-scope.dto';
 
@@ -17,7 +11,5 @@ export class CreateRoleDto {
 
   @IsOptional()
   @IsObject()
-  @ValidateNested({ each: true })
-  @Type(() => ResourceScopeDto)
   scopes?: Record<string, ResourceScopeDto>;
 }
