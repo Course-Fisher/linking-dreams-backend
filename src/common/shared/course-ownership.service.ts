@@ -36,6 +36,8 @@ export class CourseOwnershipService {
 
     if (!course) throw new NotFoundException('Course not found');
 
+    if (course.teacherId === session.user.id) return true;
+
     const instructorId =
       await this.instructorContext.tryResolveInstructorId(session);
     return instructorId !== null && course.teacherId === instructorId;
@@ -53,6 +55,8 @@ export class CourseOwnershipService {
     });
 
     if (!section) throw new NotFoundException('Section not found');
+
+    if (section.course.teacherId === session.user.id) return true;
 
     const instructorId =
       await this.instructorContext.tryResolveInstructorId(session);

@@ -19,6 +19,7 @@ import type { Request } from 'express';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { CreateMemberDto } from './dto/create-member.dto';
+import { SuspendMemberDto } from './dto/suspend-member.dto';
 import { InviteMemberDto } from './dto/invite-member.dto';
 import { UpdateMemberProfileDto } from './dto/update-member-profile.dto';
 import { UpdateMemberRoleDto } from './dto/update-member-role.dto';
@@ -95,6 +96,20 @@ export class OrganizationController {
       session.session,
       memberId,
       dto,
+    );
+  }
+
+  @Patch('members/:memberId/suspend')
+  @MemberHasPermission({ permissions: { organization: ['manage'] } })
+  suspendMember(
+    @Session() session: UserSession,
+    @Param('memberId') memberId: string,
+    @Body() dto: SuspendMemberDto,
+  ) {
+    return this.organizationService.setMemberSuspended(
+      session.session,
+      memberId,
+      dto.suspended,
     );
   }
 

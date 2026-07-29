@@ -66,6 +66,10 @@ export const transactions = pgTable(
     paymentProofUrl: text('payment_proof_url'),
     paymentProofPublicId: text('payment_proof_public_id'),
     contactPhone: varchar('contact_phone', { length: 32 }),
+    billImage: text('bill_image'),
+    billImagePublicId: text('bill_image_public_id'),
+    systemImage: text('system_image'),
+    systemImagePublicId: text('system_image_public_id'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')
       .defaultNow()

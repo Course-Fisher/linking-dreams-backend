@@ -34,6 +34,7 @@ import {
 } from '@modules/commerce/ledger/ledger.service';
 import { CreatePaymentProofDto } from './dto/create-payment-proof.dto';
 import { ReviewTransactionDto } from './dto/review-transaction.dto';
+import { UpdateTransactionDto } from './dto/update-transaction.dto';
 
 function allocateProRata(
   total: string | number,
@@ -119,6 +120,10 @@ const FULL_TRANSACTION_COLUMNS = {
   reviewedAt: schema.transactions.reviewedAt,
   paymentProofUrl: schema.transactions.paymentProofUrl,
   contactPhone: schema.transactions.contactPhone,
+  billImage: schema.transactions.billImage,
+  billImagePublicId: schema.transactions.billImagePublicId,
+  systemImage: schema.transactions.systemImage,
+  systemImagePublicId: schema.transactions.systemImagePublicId,
   createdAt: schema.transactions.createdAt,
   updatedAt: schema.transactions.updatedAt,
   studentName: schema.user.name,
@@ -163,16 +168,27 @@ export class TransactionsService {
     return row.nextCrn;
   }
 
-  private withSignedProofUrl<
+  private withSignedImageUrls<
     T extends {
       paymentProofUrl: string | null;
       paymentProofPublicId: string | null;
+      billImage: string | null;
+      billImagePublicId: string | null;
+      systemImage: string | null;
+      systemImagePublicId: string | null;
     },
   >(row: T): T {
-    if (!row.paymentProofPublicId) return row;
     return {
       ...row,
-      paymentProofUrl: this.cloudinary.signUrl(row.paymentProofPublicId),
+      paymentProofUrl: row.paymentProofPublicId
+        ? this.cloudinary.signUrl(row.paymentProofPublicId)
+        : row.paymentProofUrl,
+      billImage: row.billImagePublicId
+        ? this.cloudinary.signUrl(row.billImagePublicId)
+        : row.billImage,
+      systemImage: row.systemImagePublicId
+        ? this.cloudinary.signUrl(row.systemImagePublicId)
+        : row.systemImage,
     };
   }
 
@@ -339,6 +355,10 @@ export class TransactionsService {
         paymentProofUrl: true,
         paymentProofPublicId: true,
         contactPhone: true,
+        billImage: true,
+        billImagePublicId: true,
+        systemImage: true,
+        systemImagePublicId: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -354,7 +374,7 @@ export class TransactionsService {
     });
 
     return paginate(
-      rows.map((row) => this.withSignedProofUrl(row)),
+      rows.map((row) => this.withSignedImageUrls(row)),
       limit,
       page,
     );
@@ -425,6 +445,7 @@ export class TransactionsService {
         remarks: true,
         adminRemarks: true,
         reviewedAt: true,
+        billImage: true,
         createdAt: true,
       },
       with: {
@@ -449,6 +470,7 @@ export class TransactionsService {
         remarks: true,
         adminRemarks: true,
         reviewedAt: true,
+        billImage: true,
         createdAt: true,
       },
       with: {
@@ -609,6 +631,10 @@ export class TransactionsService {
         paymentProofUrl: true,
         paymentProofPublicId: true,
         contactPhone: true,
+        billImage: true,
+        billImagePublicId: true,
+        systemImage: true,
+        systemImagePublicId: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -623,7 +649,7 @@ export class TransactionsService {
       throw new NotFoundException('Transaction not found');
     }
 
-    return this.withSignedProofUrl(transaction);
+    return this.withSignedImageUrls(transaction);
   }
 
   private async grantAccess(
@@ -732,7 +758,26 @@ export class TransactionsService {
       .where(eq(schema.transactions.id, id))
       .returning();
 
-    return this.withSignedProofUrl(updated);
+    return this.withSignedImageUrls(updated);
+  }
+
+  async update(id: number, dto: UpdateTransactionDto) {
+    const [updated] = await this.database
+      .update(schema.transactions)
+      .set({
+        ...(dto.billImage !== undefined && { billImage: dto.billImage }),
+        ...(dto.billImagePublicId !== undefined && { billImagePublicId: dto.billImagePublicId }),
+        ...(dto.systemImage !== undefined && { systemImage: dto.systemImage }),
+        ...(dto.systemImagePublicId !== undefined && { systemImagePublicId: dto.systemImagePublicId }),
+      })
+      .where(eq(schema.transactions.id, id))
+      .returning();
+
+    if (!updated) {
+      throw new NotFoundException('Transaction not found');
+    }
+
+    return this.withSignedImageUrls(updated);
   }
 
   async reviewTransaction(
@@ -792,7 +837,7 @@ export class TransactionsService {
       status,
     });
 
-    return this.withSignedProofUrl(updated);
+    return this.withSignedImageUrls(updated);
   }
 
   private async createEnrollment(

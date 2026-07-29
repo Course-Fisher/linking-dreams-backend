@@ -30,6 +30,8 @@ export const en = {
   'nav.group.people': 'People',
   'nav.group.enrollments': 'Enrollments',
   'nav.group.administration': 'Administration',
+  'nav.group.account': 'Account',
+  'nav.group.other': 'Other',
   'nav.group.communication': 'Communication',
 
   'nav.dashboard': 'Dashboard',
@@ -48,6 +50,7 @@ export const en = {
   'nav.instructors': 'Teachers',
   'nav.members': 'Members',
   'nav.roles': 'Roles',
+  'nav.team': 'Team',
   'nav.refunds': 'Refunds',
   'nav.notifications': 'Notifications',
   'nav.activity': 'Activity log',
