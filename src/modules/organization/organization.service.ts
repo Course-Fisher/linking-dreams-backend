@@ -81,6 +81,7 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
     'categories',
     'enrollments',
     'advertisements',
+    'module_offers',
     'banners',
     'faqs',
     'announcements',

@@ -30,6 +30,8 @@ export const moduleContentScopeEnum = pgEnum('module_content_scope', [
   'student',
 ]);
 
+export const moduleTypeEnum = pgEnum('module_type', ['regular', 'offer']);
+
 export const moduleBundles = pgTable(
   'module_bundles',
   {
@@ -63,6 +65,20 @@ export const courseModules = pgTable(
     title: varchar({ length: 255 }).notNull(),
     description: text(),
     order: integer('order').notNull().default(0),
+
+    type: moduleTypeEnum('type').notNull().default('regular'),
+    offerData: jsonb('offer_data').$type<{
+      ctaText?: string;
+      ctaUrl?: string;
+      choices?: Array<{
+        id: string;
+        label: string;
+        description?: string;
+        couponId?: number;
+      }>;
+      image?: string;
+      layout?: 'cta' | 'choices' | 'info';
+    }>(),
 
     joinClassUrl: text('join_class_url'),
     recordedClassUrl: text('recorded_class_url'),
@@ -404,6 +420,28 @@ export const moduleProgress = pgTable(
   ],
 );
 
+export const moduleOfferResponses = pgTable(
+  'module_offer_responses',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    moduleId: integer('module_id')
+      .notNull()
+      .references(() => courseModules.id, { onDelete: 'cascade' }),
+    courseId: integer('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    choiceId: text('choice_id'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_module_offer_response').on(t.moduleId, t.studentId),
+    index('idx_module_offer_responses_student').on(t.studentId),
+  ],
+);
+
 export const courseModulesRelations = relations(
   courseModules,
   ({ one, many }) => ({
@@ -605,3 +643,17 @@ export const moduleProgressRelations = relations(moduleProgress, ({ one }) => ({
     references: [courseModules.id],
   }),
 }));
+
+export const moduleOfferResponsesRelations = relations(
+  moduleOfferResponses,
+  ({ one }) => ({
+    module: one(courseModules, {
+      fields: [moduleOfferResponses.moduleId],
+      references: [courseModules.id],
+    }),
+    student: one(user, {
+      fields: [moduleOfferResponses.studentId],
+      references: [user.id],
+    }),
+  }),
+);

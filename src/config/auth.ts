@@ -26,6 +26,7 @@ const statement = {
   activity: ['read'],
   settings: ['read', 'update'],
   ac: ['create', 'read', 'update', 'delete'],
+  module_offers: ['create', 'read', 'update', 'delete'],
 } as const;
 
 export const ac = createAccessControl(statement);
@@ -53,6 +54,7 @@ export const ownerRole = ac.newRole({
   activity: ['read'],
   settings: ['read', 'update'],
   ac: ['create', 'read', 'update', 'delete'],
+  module_offers: ['create', 'read', 'update', 'delete'],
 });
 
 export const instructorOwnerRole = ac.newRole({

@@ -48,6 +48,7 @@ export const TYPES_BY_CATEGORY: Record<
     'module_resource',
     'module_announcement',
     'module_query',
+    'offer_responded',
   ],
   account: ['welcome', 'instructor_application', 'instructor_approved'],
 };
@@ -82,6 +83,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   module_resource: 'Module resource',
   module_announcement: 'Module announcement',
   module_query: 'Module query',
+  offer_responded: 'Offer responded',
 };
 
 const CATEGORY_LABELS: Record<NotificationCategory, string> = {
