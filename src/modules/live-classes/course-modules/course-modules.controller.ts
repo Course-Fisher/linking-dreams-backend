@@ -28,6 +28,8 @@ import { CreateCourseModuleDto } from './dto/create-course-module.dto';
 import { UpdateCourseModuleDto } from './dto/update-course-module.dto';
 import { PriceSplitDto } from './dto/price-split.dto';
 import { SetModuleBundlesDto } from './dto/set-module-bundles.dto';
+import { UpdateModuleOfferDto } from './dto/update-module-offer.dto';
+import { RespondToOfferDto } from './dto/respond-to-offer.dto';
 
 @ApiTags('Course Modules')
 @ApiBearerAuth()
@@ -131,6 +133,17 @@ export class CourseModulesController {
     );
   }
 
+  @ApiExcludeEndpoint()
+  @Post('offers')
+  @MemberHasPermission({ permissions: { module_offers: ['create'] } })
+  createOffer(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Body() dto: CreateCourseModuleDto,
+    @Session() session: UserSession,
+  ) {
+    return this.courseModulesService.create(courseId, { ...dto, type: 'offer' }, session);
+  }
+
   @Get(':id')
   async findOne(
     @Param('courseId', ParseIntPipe) courseId: number,
@@ -155,12 +168,49 @@ export class CourseModulesController {
   }
 
   @ApiExcludeEndpoint()
-  @Delete(':id')
-  @MemberHasPermission({ permissions: { courses: ['delete'] } })
-  remove(
+  @Patch(':id/offers')
+  @MemberHasPermission({ permissions: { module_offers: ['update'] } })
+  updateOffer(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateModuleOfferDto,
+    @Session() session: UserSession,
+  ) {
+    return this.courseModulesService.updateOfferData(id, dto, session);
+  }
+
+  @ApiExcludeEndpoint()
+  @Get(':id/responses')
+  @MemberHasPermission({ permissions: { module_offers: ['read'] } })
+  getOfferResponses(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
+    return this.courseModulesService.getOfferResponses(id, session);
+  }
+
+  @Post(':id/respond')
+  async respond(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RespondToOfferDto,
+    @Session() session: UserSession,
+  ) {
+    return this.courseModulesService.respondToOffer(id, session.user.id, dto);
+  }
+
+  @ApiExcludeEndpoint()
+  @Delete(':id')
+  @MemberHasPermission({ permissions: { courses: ['delete'] } })
+  async remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    const courseModule = await this.courseModulesService.getModuleOrThrow(id);
+    if (courseModule.type === 'offer') {
+      if (!this.authorizationService.isAdmin(session)) {
+        throw new ForbiddenException('Only platform admins can delete offer modules');
+      }
+    }
     return this.courseModulesService.remove(id, session);
   }
 }

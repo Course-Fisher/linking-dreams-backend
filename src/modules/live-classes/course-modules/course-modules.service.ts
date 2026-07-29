@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -19,6 +19,8 @@ import { CreateCourseModuleDto } from './dto/create-course-module.dto';
 import { UpdateCourseModuleDto } from './dto/update-course-module.dto';
 import { PriceSplitDto } from './dto/price-split.dto';
 import { SetModuleBundlesDto } from './dto/set-module-bundles.dto';
+import { UpdateModuleOfferDto } from './dto/update-module-offer.dto';
+import { RespondToOfferDto } from './dto/respond-to-offer.dto';
 
 @Injectable()
 export class CourseModulesService {
@@ -179,6 +181,100 @@ export class CourseModulesService {
       .where(eq(schema.courseModules.id, moduleId));
 
     return { success: true };
+  }
+
+  async respondToOffer(
+    moduleId: number,
+    studentId: string,
+    dto: RespondToOfferDto,
+  ) {
+    const courseModule = await this.getModuleOrThrow(moduleId);
+
+    if (courseModule.type !== 'offer') {
+      throw new BadRequestException('This module is not an offer');
+    }
+    if (!courseModule.isPublished) {
+      throw new BadRequestException('This offer is not published');
+    }
+
+    const hasAccess = await this.studentAccess.hasModuleAccess(
+      moduleId,
+      courseModule.courseId,
+      studentId,
+    );
+    if (!hasAccess) {
+      throw new ForbiddenException('You are not enrolled in this course');
+    }
+
+    const [response] = await this.database
+      .insert(schema.moduleOfferResponses)
+      .values({
+        moduleId,
+        courseId: courseModule.courseId,
+        studentId,
+        choiceId: dto.choiceId ?? null,
+      })
+      .onConflictDoUpdate({
+        target: [
+          schema.moduleOfferResponses.moduleId,
+          schema.moduleOfferResponses.studentId,
+        ],
+        set: { choiceId: dto.choiceId ?? null },
+      })
+      .returning();
+
+    this.eventEmitter.emit('module.offer.responded', {
+      moduleId,
+      courseId: courseModule.courseId,
+      studentId,
+      choiceId: dto.choiceId ?? null,
+      moduleTitle: courseModule.title,
+    });
+
+    return response;
+  }
+
+  async getOfferResponses(moduleId: number, session: UserSession) {
+    const courseModule = await this.getModuleOrThrow(moduleId);
+    await this.courseOwnership.assertCourseOwnership(
+      courseModule.courseId,
+      session,
+    );
+
+    if (courseModule.type !== 'offer') {
+      throw new BadRequestException('This module is not an offer');
+    }
+
+    return this.database.query.moduleOfferResponses.findMany({
+      where: eq(schema.moduleOfferResponses.moduleId, moduleId),
+      with: {
+        student: {
+          columns: { id: true, name: true, email: true, image: true },
+        },
+      },
+      orderBy: desc(schema.moduleOfferResponses.createdAt),
+    });
+  }
+
+  async updateOfferData(
+    moduleId: number,
+    dto: UpdateModuleOfferDto,
+    session: UserSession,
+  ) {
+    const current = await this.getModuleOrThrow(moduleId);
+    await this.courseOwnership.assertCourseOwnership(current.courseId, session);
+
+    if (current.type !== 'offer') {
+      throw new BadRequestException('This module is not an offer');
+    }
+
+    const [updated] = await this.database
+      .update(schema.courseModules)
+      .set({ offerData: dto.offerData ?? null })
+      .where(eq(schema.courseModules.id, moduleId))
+      .returning();
+
+    return updated;
   }
 
   async reorder(

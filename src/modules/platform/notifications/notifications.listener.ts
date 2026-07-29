@@ -753,4 +753,23 @@ export class NotificationsListener {
       this.logger.error('Failed to handle module.query.replied', error);
     }
   }
+
+  @OnEvent('module.offer.responded')
+  async handleOfferResponded(payload: {
+    moduleId: number;
+    courseId: number;
+    studentId: string;
+    choiceId: string | null;
+    moduleTitle: string;
+  }) {
+    try {
+      await this.notificationsService.notifyAdmins({
+        type: 'offer_responded',
+        relatedId: payload.moduleId,
+        message: `A student responded to the offer "${payload.moduleTitle}".`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle module.offer.responded', error);
+    }
+  }
 }
