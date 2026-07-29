@@ -1,31 +1,4 @@
-import { Type } from 'class-transformer';
-import {
-  IsArray,
-  IsInt,
-  IsObject,
-  IsOptional,
-  IsString,
-  ValidateNested,
-} from 'class-validator';
-
-export class ResourceScopeDto {
-  @IsOptional()
-  @IsArray()
-  @IsInt({ each: true })
-  @Type(() => Number)
-  categoryIds?: number[];
-
-  @IsOptional()
-  @IsArray()
-  @IsInt({ each: true })
-  @Type(() => Number)
-  courseIds?: number[];
-
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  instructorIds?: string[];
-}
+import { IsOptional, IsString } from 'class-validator';
 
 export class UpdateMemberProfileDto {
   @IsOptional()
@@ -43,10 +16,4 @@ export class UpdateMemberProfileDto {
   @IsOptional()
   @IsString()
   role?: string;
-
-  @IsOptional()
-  @IsObject()
-  @ValidateNested({ each: true })
-  @Type(() => ResourceScopeDto)
-  scopes?: Record<string, ResourceScopeDto>;
 }

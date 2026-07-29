@@ -26,26 +26,41 @@ export class MemberScopeService {
     const organizationId = session.session.activeOrganizationId;
     if (!organizationId) return null;
 
+    const member = await this.database.query.member.findFirst({
+      where: and(
+        eq(schema.member.organizationId, organizationId),
+        eq(schema.member.userId, session.user.id),
+      ),
+      columns: { role: true },
+    });
+    if (!member) return null;
+
+    const roleNames = member.role
+      .split(',')
+      .map((role) => role.trim())
+      .filter((role) => role.length > 0);
+    if (roleNames.length === 0) return null;
+
     const rows = await this.database
       .select({
-        categoryId: schema.memberScope.categoryId,
-        courseId: schema.memberScope.courseId,
-        instructorId: schema.memberScope.instructorId,
+        role: schema.roleScope.role,
+        categoryId: schema.roleScope.categoryId,
+        courseId: schema.roleScope.courseId,
+        instructorId: schema.roleScope.instructorId,
       })
-      .from(schema.memberScope)
-      .innerJoin(
-        schema.member,
-        eq(schema.memberScope.memberId, schema.member.id),
-      )
+      .from(schema.roleScope)
       .where(
         and(
-          eq(schema.member.userId, session.user.id),
-          eq(schema.member.organizationId, organizationId),
-          eq(schema.memberScope.resource, resource),
+          eq(schema.roleScope.organizationId, organizationId),
+          eq(schema.roleScope.resource, resource),
+          inArray(schema.roleScope.role, roleNames),
         ),
       );
 
     if (rows.length === 0) return null;
+
+    const scopedRoles = new Set(rows.map((row) => row.role));
+    if (roleNames.some((role) => !scopedRoles.has(role))) return null;
 
     return {
       categoryIds: unique(rows.map((row) => row.categoryId)),

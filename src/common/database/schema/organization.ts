@@ -63,10 +63,6 @@ export const invitation = pgTable(
     inviterId: text('inviter_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    designation: text('designation'),
-    department: text('department'),
-    lineManagerId: text('line_manager_id'),
-    scopes: text('scopes'),
   },
   (table) => [
     index('invitation_organizationId_idx').on(table.organizationId),
@@ -74,13 +70,14 @@ export const invitation = pgTable(
   ],
 );
 
-export const memberScope = pgTable(
-  'member_scope',
+export const roleScope = pgTable(
+  'role_scope',
   {
     id: text('id').primaryKey(),
-    memberId: text('member_id')
+    organizationId: text('organization_id')
       .notNull()
-      .references(() => member.id, { onDelete: 'cascade' }),
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
     resource: text('resource').notNull(),
     scopeType: text('scope_type').notNull(),
     categoryId: integer('category_id').references(() => categories.id, {
@@ -95,19 +92,22 @@ export const memberScope = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
-    index('memberScope_memberId_idx').on(table.memberId),
-    uniqueIndex('uq_member_scope_category').on(
-      table.memberId,
+    index('roleScope_org_role_idx').on(table.organizationId, table.role),
+    uniqueIndex('uq_role_scope_category').on(
+      table.organizationId,
+      table.role,
       table.resource,
       table.categoryId,
     ),
-    uniqueIndex('uq_member_scope_course').on(
-      table.memberId,
+    uniqueIndex('uq_role_scope_course').on(
+      table.organizationId,
+      table.role,
       table.resource,
       table.courseId,
     ),
-    uniqueIndex('uq_member_scope_instructor').on(
-      table.memberId,
+    uniqueIndex('uq_role_scope_instructor').on(
+      table.organizationId,
+      table.role,
       table.resource,
       table.instructorId,
     ),
@@ -138,7 +138,7 @@ export const organizationRelations = relations(organization, ({ many }) => ({
   roles: many(organizationRole),
 }));
 
-export const memberRelations = relations(member, ({ one, many }) => ({
+export const memberRelations = relations(member, ({ one }) => ({
   organization: one(organization, {
     fields: [member.organizationId],
     references: [organization.id],
@@ -152,24 +152,23 @@ export const memberRelations = relations(member, ({ one, many }) => ({
     references: [member.id],
     relationName: 'member_line_manager',
   }),
-  scopes: many(memberScope),
 }));
 
-export const memberScopeRelations = relations(memberScope, ({ one }) => ({
-  member: one(member, {
-    fields: [memberScope.memberId],
-    references: [member.id],
+export const roleScopeRelations = relations(roleScope, ({ one }) => ({
+  organization: one(organization, {
+    fields: [roleScope.organizationId],
+    references: [organization.id],
   }),
   category: one(categories, {
-    fields: [memberScope.categoryId],
+    fields: [roleScope.categoryId],
     references: [categories.id],
   }),
   course: one(courses, {
-    fields: [memberScope.courseId],
+    fields: [roleScope.courseId],
     references: [courses.id],
   }),
   instructor: one(user, {
-    fields: [memberScope.instructorId],
+    fields: [roleScope.instructorId],
     references: [user.id],
   }),
 }));

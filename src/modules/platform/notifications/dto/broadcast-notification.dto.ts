@@ -14,7 +14,10 @@ export const NOTIFICATION_AUDIENCES = [
   'students',
   'course',
   'category',
+  'instructor',
   'unenrolled',
+  'all_students',
+  'all_instructors',
 ] as const;
 export type NotificationAudience = (typeof NOTIFICATION_AUDIENCES)[number];
 
@@ -47,4 +50,8 @@ export class BroadcastNotificationDto {
   @Type(() => Number)
   @IsInt()
   categoryId?: number;
+
+  @IsOptional()
+  @IsString()
+  instructorId?: string;
 }

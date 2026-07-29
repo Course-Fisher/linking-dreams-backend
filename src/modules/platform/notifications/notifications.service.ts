@@ -12,7 +12,10 @@ import {
   desc,
   eq,
   inArray,
+  isNull,
+  ne,
   notInArray,
+  or,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -294,6 +297,49 @@ export class NotificationsService {
             ),
           );
         return rows.map((r) => r.studentId);
+      }
+
+      case 'instructor': {
+        if (!dto.instructorId) return [];
+        const courses = await this.database
+          .select({ id: schema.courses.id })
+          .from(schema.courses)
+          .where(eq(schema.courses.teacherId, dto.instructorId));
+        if (courses.length === 0) return [];
+        const rows = await this.database
+          .selectDistinct({ studentId: schema.enrollments.studentId })
+          .from(schema.enrollments)
+          .where(
+            inArray(
+              schema.enrollments.courseId,
+              courses.map((c) => c.id),
+            ),
+          );
+        return rows.map((r) => r.studentId);
+      }
+
+      case 'all_students': {
+        const rows = await this.database
+          .select({ id: schema.user.id })
+          .from(schema.user)
+          .where(
+            and(
+              eq(schema.user.role, 'user'),
+              or(
+                isNull(schema.user.accountType),
+                ne(schema.user.accountType, 'instructor'),
+              ),
+            ),
+          );
+        return rows.map((r) => r.id);
+      }
+
+      case 'all_instructors': {
+        const rows = await this.database
+          .select({ id: schema.user.id })
+          .from(schema.user)
+          .where(eq(schema.user.accountType, 'instructor'));
+        return rows.map((r) => r.id);
       }
 
       case 'unenrolled': {
