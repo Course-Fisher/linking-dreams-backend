@@ -22,10 +22,9 @@ import {
   PLATFORM_ORG_NAME,
   PLATFORM_ORG_SLUG,
 } from '@config/auth';
-import {
-  ResourceScopeDto,
-  UpdateMemberProfileDto,
-} from './dto/update-member-profile.dto';
+import { ResourceScopeDto } from './dto/resource-scope.dto';
+import { CreateMemberDto } from './dto/create-member.dto';
+import { UpdateMemberProfileDto } from './dto/update-member-profile.dto';
 import { InviteMemberDto } from './dto/invite-member.dto';
 
 const INSTRUCTOR_FULL_ACCESS_ROLE = 'instructor-owner';
@@ -119,7 +118,15 @@ interface OrganizationApi {
   addMember: (args: {
     headers: Headers;
     body: { organizationId: string; userId: string; role: string };
-  }) => Promise<unknown>;
+  }) => Promise<{ id: string }>;
+  createUser: (args: {
+    body: {
+      email: string;
+      password: string;
+      name: string;
+      data?: Record<string, unknown>;
+    };
+  }) => Promise<{ user: { id: string } }>;
   updateMemberRole: (args: {
     headers: Headers;
     body: { organizationId: string; memberId: string; role: string };
@@ -395,7 +402,6 @@ export class OrganizationService implements OnApplicationBootstrap {
         department: true,
         lineManagerId: true,
       },
-      with: { scopes: true },
     });
     const byId = new Map(profiles.map((profile) => [profile.id, profile]));
 
@@ -408,7 +414,6 @@ export class OrganizationService implements OnApplicationBootstrap {
           designation: profile?.designation ?? null,
           department: profile?.department ?? null,
           lineManagerId: profile?.lineManagerId ?? null,
-          scopes: groupScopes(profile?.scopes ?? []),
         };
       }),
     };
@@ -455,50 +460,53 @@ export class OrganizationService implements OnApplicationBootstrap {
       await this.updateMemberRole(headers, session, memberId, dto.role);
     }
 
-    const scopes = dto.scopes;
-    if (scopes) this.assertScopableResources(Object.keys(scopes));
-
-    await this.writeProfileAndScopes(memberId, dto, scopes);
+    await this.writeProfile(memberId, dto);
 
     return { success: true };
   }
 
-  private async writeProfileAndScopes(
+  private async writeProfile(
     memberId: string,
     profileFields: {
       designation?: string;
       department?: string;
       lineManagerId?: string | null;
     },
-    scopes?: Record<string, ResourceScopeDto>,
   ): Promise<void> {
+    const profile: Record<string, string | null> = {};
+    if (profileFields.designation !== undefined) {
+      profile.designation = profileFields.designation;
+    }
+    if (profileFields.department !== undefined) {
+      profile.department = profileFields.department;
+    }
+    if (profileFields.lineManagerId !== undefined) {
+      profile.lineManagerId = profileFields.lineManagerId;
+    }
+    if (Object.keys(profile).length === 0) return;
+
+    await this.database
+      .update(schema.member)
+      .set(profile)
+      .where(eq(schema.member.id, memberId));
+  }
+
+  private async writeRoleScopes(
+    organizationId: string,
+    role: string,
+    scopes: Record<string, ResourceScopeDto>,
+  ): Promise<void> {
+    this.assertScopableResources(Object.keys(scopes));
+
     await this.database.transaction(async (tx) => {
-      const profile: Record<string, string | null> = {};
-      if (profileFields.designation !== undefined) {
-        profile.designation = profileFields.designation;
-      }
-      if (profileFields.department !== undefined) {
-        profile.department = profileFields.department;
-      }
-      if (profileFields.lineManagerId !== undefined) {
-        profile.lineManagerId = profileFields.lineManagerId;
-      }
-      if (Object.keys(profile).length > 0) {
-        await tx
-          .update(schema.member)
-          .set(profile)
-          .where(eq(schema.member.id, memberId));
-      }
-
-      if (!scopes) return;
-
       for (const [resource, scope] of Object.entries(scopes)) {
         await tx
-          .delete(schema.memberScope)
+          .delete(schema.roleScope)
           .where(
             and(
-              eq(schema.memberScope.memberId, memberId),
-              eq(schema.memberScope.resource, resource),
+              eq(schema.roleScope.organizationId, organizationId),
+              eq(schema.roleScope.role, role),
+              eq(schema.roleScope.resource, resource),
             ),
           );
 
@@ -519,10 +527,11 @@ export class OrganizationService implements OnApplicationBootstrap {
 
         if (rows.length === 0) continue;
 
-        await tx.insert(schema.memberScope).values(
+        await tx.insert(schema.roleScope).values(
           rows.map((row) => ({
             id: randomUUID(),
-            memberId,
+            organizationId,
+            role,
             resource,
             ...row,
           })),
@@ -531,29 +540,61 @@ export class OrganizationService implements OnApplicationBootstrap {
     });
   }
 
-  async addMember(
+  async createMember(
     headers: Headers,
     session: { activeOrganizationId?: string },
-    email: string,
-    role = 'member',
+    dto: CreateMemberDto,
   ) {
-    const [organization, user] = await Promise.all([
-      this.getActiveOrganization(session),
-      this.database.query.user.findFirst({
-        where: eq(schema.user.email, email),
-      }),
-    ]);
+    const organization = await this.getActiveOrganization(session);
 
-    if (!user) {
-      throw new NotFoundException(
-        `No user found with email ${email}. Ask them to sign up first.`,
+    if (dto.lineManagerId) {
+      const manager = await this.database.query.member.findFirst({
+        where: and(
+          eq(schema.member.id, dto.lineManagerId),
+          eq(schema.member.organizationId, organization.id),
+        ),
+      });
+      if (!manager) {
+        throw new BadRequestException(
+          'Line manager must be a member of this organization',
+        );
+      }
+    }
+
+    const existing = await this.database.query.user.findFirst({
+      where: eq(schema.user.email, dto.email.toLowerCase()),
+    });
+    if (existing) {
+      throw new BadRequestException(
+        `An account already exists for ${dto.email}.`,
       );
     }
 
-    return this.authService.api.addMember({
-      headers,
-      body: { organizationId: organization.id, userId: user.id, role },
+    const { user } = await this.authService.api.createUser({
+      body: {
+        email: dto.email,
+        password: dto.password,
+        name: dto.name,
+        data: { emailVerified: true },
+      },
     });
+
+    const member = await this.authService.api.addMember({
+      headers,
+      body: {
+        organizationId: organization.id,
+        userId: user.id,
+        role: dto.role ?? 'member',
+      },
+    });
+
+    await this.writeProfile(member.id, {
+      designation: dto.designation,
+      department: dto.department,
+      lineManagerId: dto.lineManagerId ?? null,
+    });
+
+    return member;
   }
 
   async updateMemberRole(
@@ -657,7 +698,28 @@ export class OrganizationService implements OnApplicationBootstrap {
       updatedAt: null,
     }));
 
-    return [...staticRoles, ...dynamicRoles];
+    const scopeRows = await this.database
+      .select({
+        role: schema.roleScope.role,
+        resource: schema.roleScope.resource,
+        categoryId: schema.roleScope.categoryId,
+        courseId: schema.roleScope.courseId,
+        instructorId: schema.roleScope.instructorId,
+      })
+      .from(schema.roleScope)
+      .where(eq(schema.roleScope.organizationId, organization.id));
+
+    const scopesByRole = new Map<string, typeof scopeRows>();
+    for (const row of scopeRows) {
+      const bucket = scopesByRole.get(row.role) ?? [];
+      bucket.push(row);
+      scopesByRole.set(row.role, bucket);
+    }
+
+    return [...staticRoles, ...dynamicRoles].map((role) => ({
+      ...role,
+      scopes: groupScopes(scopesByRole.get(role.role) ?? []),
+    }));
   }
 
   async createRole(
@@ -665,12 +727,17 @@ export class OrganizationService implements OnApplicationBootstrap {
     session: { activeOrganizationId?: string },
     name: string,
     permission: Record<string, string[]>,
+    scopes?: Record<string, ResourceScopeDto>,
   ) {
     const organization = await this.getActiveOrganization(session);
-    return this.authService.api.createOrgRole({
+    const role = await this.authService.api.createOrgRole({
       headers,
       body: { organizationId: organization.id, role: name, permission },
     });
+    if (scopes) {
+      await this.writeRoleScopes(organization.id, name, scopes);
+    }
+    return role;
   }
 
   async updateRole(
@@ -678,12 +745,26 @@ export class OrganizationService implements OnApplicationBootstrap {
     session: { activeOrganizationId?: string },
     roleId: string,
     permission: Record<string, string[]>,
+    scopes?: Record<string, ResourceScopeDto>,
   ) {
     const organization = await this.getActiveOrganization(session);
-    return this.authService.api.updateOrgRole({
+    const result = await this.authService.api.updateOrgRole({
       headers,
       body: { organizationId: organization.id, roleId, data: { permission } },
     });
+
+    if (scopes) {
+      const row = await this.database.query.organizationRole.findFirst({
+        where: and(
+          eq(schema.organizationRole.id, roleId),
+          eq(schema.organizationRole.organizationId, organization.id),
+        ),
+        columns: { role: true },
+      });
+      if (row) await this.writeRoleScopes(organization.id, row.role, scopes);
+    }
+
+    return result;
   }
 
   async deleteRole(
@@ -692,6 +773,25 @@ export class OrganizationService implements OnApplicationBootstrap {
     roleId: string,
   ) {
     const organization = await this.getActiveOrganization(session);
+
+    const row = await this.database.query.organizationRole.findFirst({
+      where: and(
+        eq(schema.organizationRole.id, roleId),
+        eq(schema.organizationRole.organizationId, organization.id),
+      ),
+      columns: { role: true },
+    });
+    if (row) {
+      await this.database
+        .delete(schema.roleScope)
+        .where(
+          and(
+            eq(schema.roleScope.organizationId, organization.id),
+            eq(schema.roleScope.role, row.role),
+          ),
+        );
+    }
+
     return this.authService.api.deleteOrgRole({
       headers,
       body: { organizationId: organization.id, roleId },
@@ -704,12 +804,7 @@ export class OrganizationService implements OnApplicationBootstrap {
     dto: InviteMemberDto,
   ) {
     const organization = await this.getActiveOrganization(session);
-
-    if (dto.scopes) {
-      this.assertScopableResources(Object.keys(dto.scopes));
-    }
-
-    const invitation = await this.authService.api.createInvitation({
+    return this.authService.api.createInvitation({
       headers,
       body: {
         organizationId: organization.id,
@@ -717,26 +812,6 @@ export class OrganizationService implements OnApplicationBootstrap {
         role: dto.role ?? 'member',
       },
     });
-
-    const hasExtras =
-      dto.designation !== undefined ||
-      dto.department !== undefined ||
-      dto.lineManagerId !== undefined ||
-      dto.scopes !== undefined;
-
-    if (hasExtras) {
-      await this.database
-        .update(schema.invitation)
-        .set({
-          designation: dto.designation ?? null,
-          department: dto.department ?? null,
-          lineManagerId: dto.lineManagerId ?? null,
-          scopes: dto.scopes ? JSON.stringify(dto.scopes) : null,
-        })
-        .where(eq(schema.invitation.id, invitation.id));
-    }
-
-    return invitation;
   }
 
   private assertScopableResources(resources: string[]): void {
@@ -761,71 +836,10 @@ export class OrganizationService implements OnApplicationBootstrap {
   }
 
   async acceptInvitation(headers: Headers, invitationId: string) {
-    const invitation = await this.database.query.invitation.findFirst({
-      where: eq(schema.invitation.id, invitationId),
-    });
-
-    const result = await this.authService.api.acceptInvitation({
+    return this.authService.api.acceptInvitation({
       headers,
       body: { invitationId },
     });
-
-    if (invitation) {
-      await this.applyInvitationProfile(invitation);
-    }
-
-    return result;
-  }
-
-  private async applyInvitationProfile(invitation: {
-    organizationId: string;
-    email: string;
-    designation: string | null;
-    department: string | null;
-    lineManagerId: string | null;
-    scopes: string | null;
-  }): Promise<void> {
-    const hasExtras =
-      invitation.designation !== null ||
-      invitation.department !== null ||
-      invitation.lineManagerId !== null ||
-      invitation.scopes !== null;
-    if (!hasExtras) return;
-
-    try {
-      const [member] = await this.database
-        .select({ id: schema.member.id })
-        .from(schema.member)
-        .innerJoin(schema.user, eq(schema.member.userId, schema.user.id))
-        .where(
-          and(
-            eq(schema.member.organizationId, invitation.organizationId),
-            eq(schema.user.email, invitation.email),
-          ),
-        )
-        .limit(1);
-
-      if (!member) return;
-
-      const scopes = invitation.scopes
-        ? (JSON.parse(invitation.scopes) as Record<string, ResourceScopeDto>)
-        : undefined;
-
-      await this.writeProfileAndScopes(
-        member.id,
-        {
-          designation: invitation.designation ?? undefined,
-          department: invitation.department ?? undefined,
-          lineManagerId: invitation.lineManagerId,
-        },
-        scopes,
-      );
-    } catch (error) {
-      this.logger.error(
-        `Failed to apply invitation profile for ${invitation.email}`,
-        error,
-      );
-    }
   }
 
   async cancelInvitation(headers: Headers, invitationId: string) {

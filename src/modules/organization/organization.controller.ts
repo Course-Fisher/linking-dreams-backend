@@ -18,7 +18,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import type { Request } from 'express';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { AcceptInvitationDto } from './dto/accept-invitation.dto';
-import { AddMemberDto } from './dto/add-member.dto';
+import { CreateMemberDto } from './dto/create-member.dto';
 import { InviteMemberDto } from './dto/invite-member.dto';
 import { UpdateMemberProfileDto } from './dto/update-member-profile.dto';
 import { UpdateMemberRoleDto } from './dto/update-member-role.dto';
@@ -54,16 +54,15 @@ export class OrganizationController {
   @Post('members')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @MemberHasPermission({ permissions: { organization: ['manage'] } })
-  async addMember(
+  async createMember(
     @Req() request: Request,
     @Session() session: UserSession,
-    @Body() dto: AddMemberDto,
+    @Body() dto: CreateMemberDto,
   ) {
-    return this.organizationService.addMember(
+    return this.organizationService.createMember(
       fromNodeHeaders(request.headers),
       session.session,
-      dto.email,
-      dto.role,
+      dto,
     );
   }
 
@@ -178,6 +177,7 @@ export class OrganizationController {
       session.session,
       dto.name,
       dto.permission,
+      dto.scopes,
     );
   }
 
@@ -194,6 +194,7 @@ export class OrganizationController {
       session.session,
       roleId,
       dto.permission,
+      dto.scopes,
     );
   }
 

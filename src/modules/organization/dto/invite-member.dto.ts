@@ -1,14 +1,4 @@
-import { Type } from 'class-transformer';
-import {
-  IsEmail,
-  IsNotEmpty,
-  IsObject,
-  IsOptional,
-  IsString,
-  ValidateNested,
-} from 'class-validator';
-
-import { ResourceScopeDto } from './update-member-profile.dto';
+import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class InviteMemberDto {
   @IsEmail()
@@ -30,10 +20,4 @@ export class InviteMemberDto {
   @IsOptional()
   @IsString()
   lineManagerId?: string;
-
-  @IsOptional()
-  @IsObject()
-  @ValidateNested({ each: true })
-  @Type(() => ResourceScopeDto)
-  scopes?: Record<string, ResourceScopeDto>;
 }
