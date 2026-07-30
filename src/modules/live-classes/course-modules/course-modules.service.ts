@@ -48,6 +48,7 @@ export class CourseModulesService {
     courseId: number,
     dto: CreateCourseModuleDto,
     session: UserSession,
+    type: 'regular' | 'offer' = 'regular',
   ) {
     await this.courseOwnership.assertCourseOwnership(courseId, session);
 
@@ -57,13 +58,22 @@ export class CourseModulesService {
       .where(eq(schema.courseModules.courseId, courseId))
       .limit(1);
 
-    const { startTime, endTime, price, ...rest } = dto;
+    const {
+      startTime,
+      endTime,
+      price,
+      type: _ignoredType,
+      offerData,
+      ...rest
+    } = dto;
 
     const [created] = await this.database
       .insert(schema.courseModules)
       .values({
         ...rest,
         courseId,
+        type,
+        offerData: type === 'offer' ? (offerData ?? null) : null,
         order: maxOrder + 1,
         startTime: startTime ? new Date(startTime) : null,
         endTime: endTime ? new Date(endTime) : null,
@@ -148,7 +158,18 @@ export class CourseModulesService {
     const current = await this.getModuleOrThrow(moduleId);
     await this.courseOwnership.assertCourseOwnership(current.courseId, session);
 
-    const { startTime, endTime, price, ...rest } = dto;
+    const {
+      startTime,
+      endTime,
+      price,
+      type: _ignoredType,
+      offerData: _ignoredOfferData,
+      ...rest
+    } = dto;
+
+    const enteringLive = dto.status === 'live' && current.status !== 'live';
+    const enteringCompleted =
+      dto.status === 'completed' && current.status !== 'completed';
 
     const [updated] = await this.database
       .update(schema.courseModules)
@@ -161,6 +182,8 @@ export class CourseModulesService {
           endTime: endTime ? new Date(endTime) : null,
         }),
         ...(price !== undefined && { price: String(price) }),
+        ...(enteringLive && { liveStartedAt: new Date(), liveEndedAt: null }),
+        ...(enteringCompleted && { liveEndedAt: new Date() }),
       })
       .where(eq(schema.courseModules.id, moduleId))
       .returning();

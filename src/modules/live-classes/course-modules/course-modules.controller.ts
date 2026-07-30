@@ -141,7 +141,7 @@ export class CourseModulesController {
     @Body() dto: CreateCourseModuleDto,
     @Session() session: UserSession,
   ) {
-    return this.courseModulesService.create(courseId, { ...dto, type: 'offer' }, session);
+    return this.courseModulesService.create(courseId, dto, session, 'offer');
   }
 
   @Get(':id')
@@ -208,7 +208,9 @@ export class CourseModulesController {
     const courseModule = await this.courseModulesService.getModuleOrThrow(id);
     if (courseModule.type === 'offer') {
       if (!this.authorizationService.isAdmin(session)) {
-        throw new ForbiddenException('Only platform admins can delete offer modules');
+        throw new ForbiddenException(
+          'Only platform admins can delete offer modules',
+        );
       }
     }
     return this.courseModulesService.remove(id, session);

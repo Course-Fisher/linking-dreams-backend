@@ -302,6 +302,13 @@
       "when": 1784981110397,
       "tag": "0042_gray_nova",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1784984180444,
+      "tag": "0043_next_stingray",
+      "breakpoints": true
     }
   ]
 }
