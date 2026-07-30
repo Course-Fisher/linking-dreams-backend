@@ -85,6 +85,9 @@ export const courseModules = pgTable(
     startTime: timestamp('start_time'),
     endTime: timestamp('end_time'),
 
+    liveStartedAt: timestamp('live_started_at'),
+    liveEndedAt: timestamp('live_ended_at'),
+
     isPublished: boolean('is_published').default(false).notNull(),
     status: moduleStatusEnum('status').notNull().default('draft'),
     price: numeric({ precision: 10, scale: 2 }),
