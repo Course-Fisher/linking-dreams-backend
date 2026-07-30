@@ -18,6 +18,8 @@ import { AnnouncementsModule } from '@modules/courses/announcements/announcement
 import { ReviewsModule } from '@modules/courses/reviews/reviews.module';
 import { CategoriesModule } from '@modules/courses/categories/categories.module';
 import { WishlistsModule } from '@modules/courses/wishlists/wishlists.module';
+import { ForumsModule } from '@modules/courses/forums/forums.module';
+import { CourseChatModule } from '@modules/courses/chat/course-chat.module';
 
 import { EnrollmentsModule } from '@modules/commerce/enrollments/enrollments.module';
 import { TransactionsModule } from '@modules/commerce/transactions/transactions.module';
@@ -89,6 +91,8 @@ import { ModuleProgressModule } from '@modules/live-classes/module-progress/modu
     ReviewsModule,
     CategoriesModule,
     WishlistsModule,
+    ForumsModule,
+    CourseChatModule,
 
     EnrollmentsModule,
     TransactionsModule,

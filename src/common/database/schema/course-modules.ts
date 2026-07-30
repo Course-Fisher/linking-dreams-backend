@@ -68,7 +68,6 @@ export const courseModules = pgTable(
 
     type: moduleTypeEnum('type').notNull().default('regular'),
     offerData: jsonb('offer_data').$type<{
-      ctaText?: string;
       ctaUrl?: string;
       choices?: Array<{
         id: string;

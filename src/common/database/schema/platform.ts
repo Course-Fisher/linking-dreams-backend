@@ -42,6 +42,10 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'module_query',
   'payout_released',
   'offer_responded',
+  'forum_thread',
+  'forum_reply',
+  'forum_reported',
+  'forum_moderated',
 ]);
 
 export const notifications = pgTable(

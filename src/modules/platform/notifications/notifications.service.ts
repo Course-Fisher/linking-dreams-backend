@@ -61,6 +61,8 @@ const PUSH_CATEGORY_BY_TYPE: Partial<
   refund_rejected: 'transactionUpdates',
   qa_question: 'qaUpdates',
   qa_answer: 'qaUpdates',
+  forum_thread: 'qaUpdates',
+  forum_reply: 'qaUpdates',
 };
 
 function matchesAnyType(types: NotificationType[]): SQL {

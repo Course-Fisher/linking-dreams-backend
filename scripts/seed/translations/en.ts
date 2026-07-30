@@ -164,6 +164,22 @@ export const en = {
   'errors.noActiveOrganization': 'No active organization.',
   'errors.generic': 'Something went wrong',
 
+  'errors.courseNotFound': "We couldn't find that course.",
+  'errors.forumNotEnrolled': 'You must be enrolled in this course.',
+  'errors.forumCannotModify': "You can't change this.",
+  'errors.forumThreadNotFound': "We couldn't find that thread.",
+  'errors.forumPostNotFound': "We couldn't find that reply.",
+  'errors.forumParentNotFound': "The reply you're responding to no longer exists.",
+  'errors.forumReportNotFound': "We couldn't find that report.",
+  'errors.forumSectionNotInCourse': 'That section belongs to a different course.',
+  'errors.forumThreadLocked': 'This thread is locked, no new replies.',
+  'errors.forumDepthExceeded': "You can't reply any deeper in this thread.",
+  'errors.chatNotMember': 'You must be enrolled in this course to use the chat.',
+  'errors.chatMessageNotFound': "We couldn't find that message.",
+  'errors.chatParentNotFound': 'The message you replied to no longer exists.',
+  'errors.chatCannotEdit': 'You can only edit your own messages.',
+  'errors.chatCannotDelete': "You can't delete this message.",
+
   'success.saved': 'Saved.',
   'success.deleted': 'Deleted.',
   'success.created': 'Created.',
@@ -172,6 +188,12 @@ export const en = {
   'success.applicationResubmitted':
     "Application resubmitted, we'll review it shortly.",
   'success.notificationSent': 'Notification sent.',
+  'success.forumThreadRemoved': 'Thread removed.',
+  'success.forumPostRemoved': 'Reply removed.',
+  'success.forumReportSubmitted': 'Reported. A moderator will take a look.',
+  'success.forumReportResolved': 'Report resolved.',
+  'success.forumReportRemoved': 'Report removed.',
+  'success.chatMessageRemoved': 'Message removed.',
 } as const;
 
 export type TranslationKey = keyof typeof en;

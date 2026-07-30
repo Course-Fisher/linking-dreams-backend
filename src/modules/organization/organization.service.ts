@@ -94,6 +94,7 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
     'instructors',
     'students',
     'reviews',
+    'forums',
     'notifications',
     'settings',
   ],
@@ -104,6 +105,7 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
     'students',
     'transactions',
     'reviews',
+    'forums',
     'announcements',
   ],
 };
