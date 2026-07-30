@@ -33,10 +33,6 @@ class UpdateChoiceDto {
 class UpdateOfferDataDto {
   @IsOptional()
   @IsString()
-  ctaText?: string;
-
-  @IsOptional()
-  @IsString()
   ctaUrl?: string;
 
   @IsOptional()

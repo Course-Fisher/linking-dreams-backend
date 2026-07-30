@@ -166,6 +166,22 @@ export const ne: Record<TranslationKey, string> = {
   'errors.noActiveOrganization': 'कुनै सक्रिय संस्था छैन।',
   'errors.generic': 'केही गडबड भयो',
 
+  'errors.courseNotFound': 'त्यो कोर्स फेला परेन।',
+  'errors.forumNotEnrolled': 'यो कोर्समा भर्ना भएको हुनुपर्छ।',
+  'errors.forumCannotModify': 'तपाईं यसमा परिवर्तन गर्न सक्नुहुन्न।',
+  'errors.forumThreadNotFound': 'त्यो छलफल फेला परेन।',
+  'errors.forumPostNotFound': 'त्यो जवाफ फेला परेन।',
+  'errors.forumParentNotFound': 'तपाईंले जवाफ दिन खोजेको सन्देश अब छैन।',
+  'errors.forumReportNotFound': 'त्यो उजुरी फेला परेन।',
+  'errors.forumSectionNotInCourse': 'त्यो खण्ड अर्को कोर्सको हो।',
+  'errors.forumThreadLocked': 'यो छलफल बन्द छ, नयाँ जवाफ दिन मिल्दैन।',
+  'errors.forumDepthExceeded': 'यो छलफलमा यसभन्दा भित्र जवाफ दिन मिल्दैन।',
+  'errors.chatNotMember': 'च्याट प्रयोग गर्न यो कोर्समा भर्ना भएको हुनुपर्छ।',
+  'errors.chatMessageNotFound': 'त्यो सन्देश फेला परेन।',
+  'errors.chatParentNotFound': 'तपाईंले जवाफ दिनुभएको सन्देश अब छैन।',
+  'errors.chatCannotEdit': 'आफ्नो सन्देश मात्र सम्पादन गर्न सकिन्छ।',
+  'errors.chatCannotDelete': 'तपाईं यो सन्देश मेट्न सक्नुहुन्न।',
+
   'success.saved': 'सुरक्षित भयो।',
   'success.deleted': 'मेटियो।',
   'success.created': 'सिर्जना भयो।',
@@ -174,4 +190,10 @@ export const ne: Record<TranslationKey, string> = {
   'success.applicationResubmitted':
     'आवेदन पुनः पठाइयो, हामी चाँडै समीक्षा गर्नेछौं।',
   'success.notificationSent': 'सूचना पठाइयो।',
+  'success.forumThreadRemoved': 'छलफल हटाइयो।',
+  'success.forumPostRemoved': 'जवाफ हटाइयो।',
+  'success.forumReportSubmitted': 'उजुरी दर्ता भयो। मध्यस्थकर्ताले हेर्नेछन्।',
+  'success.forumReportResolved': 'उजुरी समाधान भयो।',
+  'success.forumReportRemoved': 'उजुरी हटाइयो।',
+  'success.chatMessageRemoved': 'सन्देश हटाइयो।',
 };

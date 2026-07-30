@@ -49,6 +49,10 @@ export const TYPES_BY_CATEGORY: Record<
     'module_announcement',
     'module_query',
     'offer_responded',
+    'forum_thread',
+    'forum_reply',
+    'forum_reported',
+    'forum_moderated',
   ],
   account: ['welcome', 'instructor_application', 'instructor_approved'],
 };
@@ -84,6 +88,10 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   module_announcement: 'Module announcement',
   module_query: 'Module query',
   offer_responded: 'Offer responded',
+  forum_thread: 'Forum thread',
+  forum_reply: 'Forum reply',
+  forum_reported: 'Content reported',
+  forum_moderated: 'Content moderated',
 };
 
 const CATEGORY_LABELS: Record<NotificationCategory, string> = {
@@ -114,6 +122,7 @@ const STUDENT_IRRELEVANT_TYPES: readonly NotificationType[] = [
   'module_assignment_submitted',
   'refund_approved',
   'refund_rejected',
+  'forum_reported',
 ];
 
 export type FilterPersona = 'admin' | 'instructor' | 'student';

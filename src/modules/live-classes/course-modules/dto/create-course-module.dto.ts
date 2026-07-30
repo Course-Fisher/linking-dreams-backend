@@ -45,10 +45,6 @@ export class ChoiceDto {
 export class OfferDataDto {
   @IsOptional()
   @IsString()
-  ctaText?: string;
-
-  @IsOptional()
-  @IsString()
   ctaUrl?: string;
 
   @IsOptional()

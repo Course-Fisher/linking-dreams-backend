@@ -580,6 +580,122 @@ export class NotificationsListener {
     }
   }
 
+  @OnEvent('forum.thread.created')
+  async handleForumThreadCreated(payload: {
+    threadId: number;
+    courseId: number;
+    courseTitle: string;
+    teacherId: string | null;
+    authorId: string;
+    authorName: string;
+    title: string;
+  }) {
+    try {
+      if (!payload.teacherId || payload.teacherId === payload.authorId) return;
+
+      await this.notificationsService.create({
+        userId: payload.teacherId,
+        type: 'forum_thread',
+        relatedId: payload.threadId,
+        message: `${payload.authorName} started a forum thread in "${payload.courseTitle}": ${payload.title}`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle forum.thread.created', error);
+    }
+  }
+
+  @OnEvent('forum.post.created')
+  async handleForumPostCreated(payload: {
+    postId: number;
+    threadId: number;
+    threadTitle: string;
+    courseId: number;
+    threadAuthorId: string;
+    parentAuthorId: string | null;
+    authorId: string;
+    authorName: string;
+  }) {
+    try {
+      const recipients = new Set(
+        [payload.threadAuthorId, payload.parentAuthorId].filter(
+          (id): id is string => Boolean(id) && id !== payload.authorId,
+        ),
+      );
+      if (recipients.size === 0) return;
+
+      await this.notificationsService.createMany(
+        [...recipients].map((userId) => ({
+          userId,
+          type: 'forum_reply' as const,
+          relatedId: payload.threadId,
+          message: `${payload.authorName} replied in "${payload.threadTitle}"`,
+        })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle forum.post.created', error);
+    }
+  }
+
+  @OnEvent('forum.content.reported')
+  async handleForumContentReported(payload: {
+    reportId: number;
+    targetType: 'thread' | 'post';
+    targetId: number;
+    courseId: number;
+    courseTitle: string;
+    teacherId: string | null;
+    reporterId: string;
+    reason: string;
+  }) {
+    try {
+      const label = payload.targetType === 'thread' ? 'thread' : 'reply';
+      const message = `A forum ${label} in "${payload.courseTitle}" was reported (${payload.reason}).`;
+
+      await this.notificationsService.notifyAdmins({
+        type: 'forum_reported',
+        relatedId: payload.reportId,
+        message,
+      });
+
+      if (payload.teacherId && payload.teacherId !== payload.reporterId) {
+        await this.notificationsService.create({
+          userId: payload.teacherId,
+          type: 'forum_reported',
+          relatedId: payload.reportId,
+          message,
+        });
+      }
+    } catch (error) {
+      this.logger.error('Failed to handle forum.content.reported', error);
+    }
+  }
+
+  @OnEvent('forum.content.hidden')
+  async handleForumContentHidden(payload: {
+    targetType: 'thread' | 'post';
+    targetId: number;
+    courseId: number;
+    contentAuthorId: string;
+    moderatorId: string;
+    reason: string | null;
+  }) {
+    try {
+      if (payload.contentAuthorId === payload.moderatorId) return;
+
+      const label = payload.targetType === 'thread' ? 'thread' : 'reply';
+      const suffix = payload.reason ? ` Reason: ${payload.reason}` : '';
+
+      await this.notificationsService.create({
+        userId: payload.contentAuthorId,
+        type: 'forum_moderated',
+        relatedId: payload.targetId,
+        message: `Your forum ${label} was hidden by a moderator.${suffix}`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle forum.content.hidden', error);
+    }
+  }
+
   @OnEvent('module.published')
   async handleModulePublished(payload: {
     moduleId: number;
