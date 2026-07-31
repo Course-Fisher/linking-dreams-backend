@@ -34,6 +34,21 @@ type EnrollmentSortColumn =
 
 type ScopedCourseIds = ReturnType<MemberScopeService['courseIdsWhere']>;
 
+export interface EnrollmentModuleMeta {
+  id: number;
+  title: string;
+  order: number;
+  startTime: Date | null;
+}
+
+export interface EnrollmentModuleCell {
+  moduleId: number;
+  access: 'course' | 'module' | 'none';
+  pricePaid: string | null;
+  isRefunded: boolean;
+  attendance: 'present' | 'late' | 'absent' | null;
+}
+
 interface EnrollmentsQueryParams {
   scopedCourseIds?: ScopedCourseIds;
   id?: number;
@@ -656,6 +671,7 @@ export class EnrollmentsService {
     T extends {
       studentId: string;
       courseId: number;
+      status: string;
       accessType: 'free' | 'partial' | 'full';
       pricePaid: string | null;
     },
@@ -664,17 +680,21 @@ export class EnrollmentsService {
       totalPaid: string;
       attendance: { present: number; total: number };
       modulesCompleted: { completed: number; total: number };
+      modules: EnrollmentModuleMeta[];
+      cells: EnrollmentModuleCell[];
     };
 
+    const empty = (row: T): WithStats => ({
+      ...row,
+      totalPaid: row.pricePaid ?? '0',
+      attendance: { present: 0, total: 0 },
+      modulesCompleted: { completed: 0, total: 0 },
+      modules: [],
+      cells: [],
+    });
+
     const relevant = rows.filter((r) => r.accessType !== 'free');
-    if (relevant.length === 0) {
-      return rows.map((row): WithStats => ({
-        ...row,
-        totalPaid: row.pricePaid ?? '0',
-        attendance: { present: 0, total: 0 },
-        modulesCompleted: { completed: 0, total: 0 },
-      }));
-    }
+    if (relevant.length === 0) return rows.map(empty);
 
     const courseIds = [...new Set(relevant.map((r) => r.courseId))];
 
@@ -682,15 +702,27 @@ export class EnrollmentsService {
       .select({
         id: schema.courseModules.id,
         courseId: schema.courseModules.courseId,
+        title: schema.courseModules.title,
+        order: schema.courseModules.order,
+        startTime: schema.courseModules.startTime,
       })
       .from(schema.courseModules)
-      .where(inArray(schema.courseModules.courseId, courseIds));
+      .where(
+        and(
+          inArray(schema.courseModules.courseId, courseIds),
+          eq(schema.courseModules.type, 'regular'),
+        ),
+      )
+      .orderBy(
+        asc(schema.courseModules.courseId),
+        asc(schema.courseModules.order),
+      );
 
     const moduleIds = modules.map((m) => m.id);
-    const modulesByCourse = new Map<number, number[]>();
+    const modulesByCourse = new Map<number, typeof modules>();
     for (const m of modules) {
       const list = modulesByCourse.get(m.courseId) ?? [];
-      list.push(m.id);
+      list.push(m);
       modulesByCourse.set(m.courseId, list);
     }
 
@@ -701,6 +733,7 @@ export class EnrollmentsService {
           moduleId: schema.moduleEnrollments.moduleId,
           courseId: schema.moduleEnrollments.courseId,
           pricePaid: schema.moduleEnrollments.pricePaid,
+          status: schema.moduleEnrollments.status,
         })
         .from(schema.moduleEnrollments)
         .where(inArray(schema.moduleEnrollments.courseId, courseIds)),
@@ -731,53 +764,59 @@ export class EnrollmentsService {
     const progressByKey = new Map(
       progress.map((p) => [`${p.studentId}:${p.moduleId}`, p]),
     );
+    const paidByPair = new Map<string, number>();
+    for (const e of moduleEnrollments) {
+      const key = `${e.studentId}:${e.courseId}`;
+      paidByPair.set(key, (paidByPair.get(key) ?? 0) + Number(e.pricePaid ?? 0));
+    }
 
     return rows.map((row): WithStats => {
-      if (row.accessType === 'free') {
+      if (row.accessType === 'free') return empty(row);
+
+      const courseModules = modulesByCourse.get(row.courseId) ?? [];
+      const isFullAccess = row.accessType === 'full';
+      const courseRefunded = row.status === 'refunded';
+
+      const cells = courseModules.map((courseModule): EnrollmentModuleCell => {
+        const key = `${row.studentId}:${courseModule.id}`;
+        const moduleEnrollment = moduleEnrollmentByKey.get(key);
+        const record = attendanceByKey.get(key);
+
+        const access = isFullAccess
+          ? ('course' as const)
+          : moduleEnrollment
+            ? ('module' as const)
+            : ('none' as const);
+
         return {
-          ...row,
-          totalPaid: row.pricePaid ?? '0',
-          attendance: { present: 0, total: 0 },
-          modulesCompleted: { completed: 0, total: 0 },
+          moduleId: courseModule.id,
+          access,
+          pricePaid: access === 'module' ? moduleEnrollment!.pricePaid : null,
+          isRefunded:
+            access === 'module'
+              ? moduleEnrollment!.status === 'refunded'
+              : access === 'course' && courseRefunded,
+          attendance: access === 'none' ? null : (record?.status ?? null),
         };
-      }
+      });
 
-      const courseModuleIds = modulesByCourse.get(row.courseId) ?? [];
-      const accessibleIds =
-        row.accessType === 'full'
-          ? courseModuleIds
-          : courseModuleIds.filter((id) =>
-              moduleEnrollmentByKey.has(`${row.studentId}:${id}`),
-            );
-
-      const present = accessibleIds.filter(
-        (id) =>
-          attendanceByKey.get(`${row.studentId}:${id}`)?.status === 'present',
+      const accessible = cells.filter((c) => c.access !== 'none');
+      const present = accessible.filter(
+        (c) => c.attendance === 'present',
       ).length;
-      const completed = accessibleIds.filter(
-        (id) => progressByKey.get(`${row.studentId}:${id}`)?.isCompleted,
+      const completed = accessible.filter(
+        (c) => progressByKey.get(`${row.studentId}:${c.moduleId}`)?.isCompleted,
       ).length;
-
-      const totalPaid =
-        row.accessType === 'full'
-          ? (row.pricePaid ?? '0')
-          : courseModuleIds
-              .reduce(
-                (sum, id) =>
-                  sum +
-                  Number(
-                    moduleEnrollmentByKey.get(`${row.studentId}:${id}`)
-                      ?.pricePaid ?? 0,
-                  ),
-                0,
-              )
-              .toFixed(2);
 
       return {
         ...row,
-        totalPaid,
-        attendance: { present, total: accessibleIds.length },
-        modulesCompleted: { completed, total: accessibleIds.length },
+        totalPaid: isFullAccess
+          ? (row.pricePaid ?? '0')
+          : (paidByPair.get(`${row.studentId}:${row.courseId}`) ?? 0).toFixed(2),
+        attendance: { present, total: accessible.length },
+        modulesCompleted: { completed, total: accessible.length },
+        modules: courseModules.map(({ courseId: _courseId, ...meta }) => meta),
+        cells,
       };
     });
   }
@@ -802,7 +841,12 @@ export class EnrollmentsService {
         order: schema.courseModules.order,
       })
       .from(schema.courseModules)
-      .where(eq(schema.courseModules.courseId, enrollment.courseId))
+      .where(
+        and(
+          eq(schema.courseModules.courseId, enrollment.courseId),
+          eq(schema.courseModules.type, 'regular'),
+        ),
+      )
       .orderBy(asc(schema.courseModules.order));
 
     if (modules.length === 0 || enrollment.accessType === 'free') {
@@ -969,6 +1013,7 @@ export class EnrollmentsService {
       .select({
         id: schema.enrollments.id,
         status: schema.enrollments.status,
+        accessType: schema.enrollments.accessType,
         pricePaid: schema.enrollments.pricePaid,
         enrolledAt: schema.enrollments.enrolledAt,
         completedAt: schema.enrollments.completedAt,
@@ -996,7 +1041,8 @@ export class EnrollmentsService {
       .offset(offset);
 
     const page_ = paginate(rows, limit, page);
-    return { ...page_, data: await this.attachTransactions(page_.data) };
+    const withTransactions = await this.attachTransactions(page_.data);
+    return { ...page_, data: await this.attachModuleStats(withTransactions) };
   }
 
   async findOne(id: number, session: UserSession) {

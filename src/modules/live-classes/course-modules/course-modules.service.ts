@@ -514,7 +514,12 @@ export class CourseModulesService {
         startTime: schema.courseModules.startTime,
       })
       .from(schema.courseModules)
-      .where(eq(schema.courseModules.courseId, courseId))
+      .where(
+        and(
+          eq(schema.courseModules.courseId, courseId),
+          eq(schema.courseModules.type, 'regular'),
+        ),
+      )
       .orderBy(asc(schema.courseModules.order));
 
     if (modules.length === 0) return { modules: [], students: [] };
