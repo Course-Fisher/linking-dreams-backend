@@ -3,7 +3,7 @@ import { createAccessControl } from 'better-auth/plugins/access';
 export const PLATFORM_ORG_SLUG = 'platform';
 export const PLATFORM_ORG_NAME = 'Platform';
 
-const statement = {
+export const statement = {
   dashboard: ['read', 'update'],
   courses: ['create', 'read', 'update', 'delete'],
   enrollments: ['create', 'read', 'update', 'delete'],

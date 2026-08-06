@@ -22,6 +22,7 @@ import {
   ownerRole,
   PLATFORM_ORG_NAME,
   PLATFORM_ORG_SLUG,
+  statement,
 } from '@config/auth';
 import { ResourceScopeDto } from './dto/resource-scope.dto';
 import { CreateMemberDto } from './dto/create-member.dto';
@@ -309,6 +310,8 @@ export class OrganizationService implements OnApplicationBootstrap {
       resources: hasFullAccess
         ? (ORG_KIND_RESOURCES[organization.kind] ?? [])
         : [],
+      scopedResources: SCOPED_RESOURCES,
+      resourceActions: hasFullAccess ? statement : {},
       permissions: await this.resolveCallerPermissions(
         session,
         organization.id,
