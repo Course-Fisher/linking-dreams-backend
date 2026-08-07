@@ -78,16 +78,15 @@ export const roleScope = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     role: text('role').notNull(),
-    resource: text('resource').notNull(),
     scopeType: text('scope_type').notNull(),
     categoryId: integer('category_id').references(() => categories.id, {
-      onDelete: 'cascade',
+      onDelete: 'set null',
     }),
     courseId: integer('course_id').references(() => courses.id, {
-      onDelete: 'cascade',
+      onDelete: 'set null',
     }),
     instructorId: text('instructor_id').references(() => user.id, {
-      onDelete: 'cascade',
+      onDelete: 'set null',
     }),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
@@ -96,19 +95,16 @@ export const roleScope = pgTable(
     uniqueIndex('uq_role_scope_category').on(
       table.organizationId,
       table.role,
-      table.resource,
       table.categoryId,
     ),
     uniqueIndex('uq_role_scope_course').on(
       table.organizationId,
       table.role,
-      table.resource,
       table.courseId,
     ),
     uniqueIndex('uq_role_scope_instructor').on(
       table.organizationId,
       table.role,
-      table.resource,
       table.instructorId,
     ),
   ],

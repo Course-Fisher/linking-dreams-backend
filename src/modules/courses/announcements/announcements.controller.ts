@@ -17,6 +17,7 @@ import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { AuthorizationService } from '@shared/authorization.service';
 import { AnnouncementsService } from './announcements.service';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
+import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiTags('Announcements')
 @ApiBearerAuth()
@@ -40,6 +41,10 @@ export class AnnouncementsController {
 
   @ApiExcludeEndpoint()
   @Patch(':id')
+  @AuditAction({
+    resource: 'announcements',
+    action: 'update',
+  })
   @MemberHasPermission({ permissions: { announcements: ['update'] } })
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -51,6 +56,10 @@ export class AnnouncementsController {
 
   @ApiExcludeEndpoint()
   @Delete(':id')
+  @AuditAction({
+    resource: 'announcements',
+    action: 'delete',
+  })
   @MemberHasPermission({ permissions: { announcements: ['delete'] } })
   remove(
     @Param('id', ParseIntPipe) id: number,

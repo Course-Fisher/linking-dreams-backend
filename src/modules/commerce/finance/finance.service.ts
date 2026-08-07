@@ -1,11 +1,13 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { UserSession } from '@thallesp/nestjs-better-auth';
+import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import {
   LedgerService,
@@ -81,11 +83,30 @@ export class FinanceService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly ledger: LedgerService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly memberScope: MemberScopeService,
   ) {}
 
-  async getInstructorBalances(query: PaginationQueryDto) {
+  private async scopedCourseFilter(session: UserSession, column: SQL) {
+    return this.memberScope.courseIdPredicate(
+      await this.memberScope.courseCondition(session),
+      column,
+    );
+  }
+
+  private async scopedInstructorFilter(session: UserSession, column: SQL) {
+    return this.memberScope.instructorIdPredicate(
+      await this.memberScope.courseCondition(session),
+      column,
+    );
+  }
+
+  async getInstructorBalances(session: UserSession, query: PaginationQueryDto) {
     const { page = 1, limit = 10 } = query;
     const offset = (page - 1) * limit;
+    const scopedInstructors = await this.scopedInstructorFilter(
+      session,
+      sql`i.instructor_id`,
+    );
 
     const result = await this.database.execute(sql`
       WITH instructors AS (
@@ -105,6 +126,7 @@ export class FinanceService {
       FROM instructors i
       INNER JOIN "user" u ON u.id = i.instructor_id
       LEFT JOIN ledger_entries l ON l.instructor_id = i.instructor_id
+      WHERE TRUE ${scopedInstructors ? sql`AND ${scopedInstructors}` : sql``}
       GROUP BY i.instructor_id, u.name, u.email
       ORDER BY
         (COALESCE(SUM(CASE WHEN l.type = 'sale' THEN l.amount END), 0)
@@ -245,19 +267,23 @@ export class FinanceService {
     return paginate(settlements, limit, page);
   }
 
-  async getDaybook(query: DaybookQueryDto) {
+  async getDaybook(session: UserSession, query: DaybookQueryDto) {
     const { page = 1, limit = 10 } = query;
     const offset = (page - 1) * limit;
-    const rows = await this.queryDaybook(query, limit + 1, offset);
+    const rows = await this.queryDaybook(session, query, limit + 1, offset);
     return paginate(rows, limit, page);
   }
 
-  exportDaybook(query: DaybookQueryDto) {
-    return this.queryDaybook(query, EXPORT_LIMIT, 0);
+  exportDaybook(session: UserSession, query: DaybookQueryDto) {
+    return this.queryDaybook(session, query, EXPORT_LIMIT, 0);
   }
 
-  async getDaybookSummary(query: DaybookQueryDto) {
+  async getDaybookSummary(session: UserSession, query: DaybookQueryDto) {
     const { from, to, instructorId, type, courseId } = query;
+    const scopedCourses = await this.scopedCourseFilter(
+      session,
+      sql`${schema.ledgerEntries.courseId}`,
+    );
     const fromTs = parseRangeStart(from);
     const toTs = parseRangeEnd(to);
 
@@ -277,6 +303,7 @@ export class FinanceService {
             ? eq(schema.ledgerEntries.instructorId, instructorId)
             : undefined,
           courseId ? eq(schema.ledgerEntries.courseId, courseId) : undefined,
+          scopedCourses,
           type ? eq(schema.ledgerEntries.type, type) : undefined,
           fromTs
             ? sql`${schema.ledgerEntries.occurredAt} >= ${fromTs}`
@@ -302,6 +329,7 @@ export class FinanceService {
   }
 
   private async queryDaybook(
+    session: UserSession,
     query: DaybookQueryDto,
     limit: number,
     offset: number,
@@ -309,6 +337,10 @@ export class FinanceService {
     const { from, to, instructorId, type, courseId } = query;
     const fromTs = parseRangeStart(from);
     const toTs = parseRangeEnd(to);
+    const scopedCourses = await this.scopedCourseFilter(
+      session,
+      sql`course_id`,
+    );
 
     const runningBalance = instructorId
       ? sql`SUM(CASE WHEN l.direction = 'credit' THEN l.amount ELSE -l.amount END)
@@ -349,6 +381,7 @@ export class FinanceService {
         ${toTs ? sql`AND occurred_at <= ${toTs}` : sql``}
         ${type ? sql`AND type = ${type}` : sql``}
         ${courseId ? sql`AND course_id = ${courseId}` : sql``}
+        ${scopedCourses ? sql`AND ${scopedCourses}` : sql``}
       ORDER BY occurred_at DESC, id DESC
       LIMIT ${limit} OFFSET ${offset}
     `);
@@ -375,11 +408,15 @@ export class FinanceService {
     }));
   }
 
-  async getLedger(query: FinanceRangeQueryDto) {
+  async getLedger(session: UserSession, query: FinanceRangeQueryDto) {
     const { page = 1, limit = 10, from, to, instructorId } = query;
     const offset = (page - 1) * limit;
     const fromTs = parseRangeStart(from);
     const toTs = parseRangeEnd(to);
+    const scopedInstructors = await this.scopedInstructorFilter(
+      session,
+      sql`u.id`,
+    );
 
     const result = await this.database.execute(sql`
       SELECT
@@ -409,7 +446,9 @@ export class FinanceService {
         SELECT DISTINCT instructor_id FROM ledger_entries
       ) i ON i.instructor_id = u.id
       LEFT JOIN ledger_entries l ON l.instructor_id = u.id
-      WHERE TRUE ${instructorId ? sql`AND u.id = ${instructorId}` : sql``}
+      WHERE TRUE
+        ${instructorId ? sql`AND u.id = ${instructorId}` : sql``}
+        ${scopedInstructors ? sql`AND ${scopedInstructors}` : sql``}
       GROUP BY u.id, u.name, u.email
       ORDER BY u.name ASC
       LIMIT ${limit + 1} OFFSET ${offset}

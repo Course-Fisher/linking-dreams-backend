@@ -316,6 +316,27 @@
       "when": 1784994631429,
       "tag": "0044_tiny_tyrannus",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1785131597104,
+      "tag": "0045_massive_strong_guy",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1785131675941,
+      "tag": "0046_regular_viper",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1785134460008,
+      "tag": "0047_black_vision",
+      "breakpoints": true
     }
   ]
 }

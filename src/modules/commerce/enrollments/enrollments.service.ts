@@ -767,7 +767,10 @@ export class EnrollmentsService {
     const paidByPair = new Map<string, number>();
     for (const e of moduleEnrollments) {
       const key = `${e.studentId}:${e.courseId}`;
-      paidByPair.set(key, (paidByPair.get(key) ?? 0) + Number(e.pricePaid ?? 0));
+      paidByPair.set(
+        key,
+        (paidByPair.get(key) ?? 0) + Number(e.pricePaid ?? 0),
+      );
     }
 
     return rows.map((row): WithStats => {
@@ -812,7 +815,9 @@ export class EnrollmentsService {
         ...row,
         totalPaid: isFullAccess
           ? (row.pricePaid ?? '0')
-          : (paidByPair.get(`${row.studentId}:${row.courseId}`) ?? 0).toFixed(2),
+          : (paidByPair.get(`${row.studentId}:${row.courseId}`) ?? 0).toFixed(
+              2,
+            ),
         attendance: { present, total: accessible.length },
         modulesCompleted: { completed, total: accessible.length },
         modules: courseModules.map(({ courseId: _courseId, ...meta }) => meta),
@@ -1271,7 +1276,7 @@ export class EnrollmentsService {
     }
 
     if (isAdmin) {
-      await this.memberScope.assertCoursesInScope(session, 'enrollments', [
+      await this.memberScope.assertCoursesInScope(session, [
         enrollment.courseId,
       ]);
     }
@@ -1344,9 +1349,7 @@ export class EnrollmentsService {
       throw new NotFoundException();
     }
 
-    await this.memberScope.assertCoursesInScope(session, 'enrollments', [
-      enrollment.courseId,
-    ]);
+    await this.memberScope.assertCoursesInScope(session, [enrollment.courseId]);
 
     await this.database
       .delete(schema.enrollments)

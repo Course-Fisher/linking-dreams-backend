@@ -9,8 +9,8 @@ import {
   OnApplicationBootstrap,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AuthService } from '@thallesp/nestjs-better-auth';
-import { and, count, eq, inArray } from 'drizzle-orm';
+import { AuthService, UserSession } from '@thallesp/nestjs-better-auth';
+import { and, count, eq, ilike, inArray, or, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 
@@ -24,7 +24,15 @@ import {
   PLATFORM_ORG_SLUG,
   statement,
 } from '@config/auth';
-import { ResourceScopeDto } from './dto/resource-scope.dto';
+import { MemberScopeService } from '@shared/member-scope.service';
+import { ActivityService } from '@modules/activity/activity.service';
+import { paginate } from '@utils/pagination.util';
+import { RoleScopeDto } from './dto/role-scope.dto';
+import {
+  ScopeCategoryOptionsQueryDto,
+  ScopeCourseOptionsQueryDto,
+  ScopeInstructorOptionsQueryDto,
+} from './dto/scope-options-query.dto';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberProfileDto } from './dto/update-member-profile.dto';
 import { InviteMemberDto } from './dto/invite-member.dto';
@@ -39,40 +47,46 @@ const STATIC_ROLES_BY_KIND: Record<
   instructor: { 'instructor-owner': instructorOwnerRole, member: memberRole },
 };
 
-export const SCOPED_RESOURCES = [
+export const SCOPE_AWARE_RESOURCES = [
   'courses',
   'enrollments',
   'transactions',
   'reviews',
+  'students',
+  'categories',
+  'announcements',
+  'forums',
+  'coupons',
+  'refunds',
+  'finance',
+  'finance_daybook',
+  'finance_ledger',
+  'module_offers',
+  'dashboard',
 ] as const;
-type ScopedResource = (typeof SCOPED_RESOURCES)[number];
 
-function groupScopes(
+function pageArgs(query: { page?: number; limit?: number }) {
+  return { page: query.page ?? 1, limit: query.limit ?? 20 };
+}
+
+function groupScope(
   rows: Array<{
-    resource: string;
     categoryId: number | null;
     courseId: number | null;
     instructorId: string | null;
   }>,
-): Record<
-  string,
-  { categoryIds: number[]; courseIds: number[]; instructorIds: string[] }
-> {
-  const grouped: Record<
-    string,
-    { categoryIds: number[]; courseIds: number[]; instructorIds: string[] }
-  > = {};
+): { categoryIds: number[]; courseIds: number[]; instructorIds: string[] } {
+  const scope = {
+    categoryIds: [] as number[],
+    courseIds: [] as number[],
+    instructorIds: [] as string[],
+  };
   for (const row of rows) {
-    const entry = (grouped[row.resource] ??= {
-      categoryIds: [],
-      courseIds: [],
-      instructorIds: [],
-    });
-    if (row.categoryId !== null) entry.categoryIds.push(row.categoryId);
-    if (row.courseId !== null) entry.courseIds.push(row.courseId);
-    if (row.instructorId !== null) entry.instructorIds.push(row.instructorId);
+    if (row.categoryId !== null) scope.categoryIds.push(row.categoryId);
+    if (row.courseId !== null) scope.courseIds.push(row.courseId);
+    if (row.instructorId !== null) scope.instructorIds.push(row.instructorId);
   }
-  return grouped;
+  return scope;
 }
 
 const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
@@ -98,17 +112,9 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
     'forums',
     'notifications',
     'settings',
+    'activity',
   ],
-  instructor: [
-    'dashboard',
-    'courses',
-    'enrollments',
-    'students',
-    'transactions',
-    'reviews',
-    'forums',
-    'announcements',
-  ],
+  instructor: [],
 };
 
 interface OrganizationApi {
@@ -198,6 +204,8 @@ export class OrganizationService implements OnApplicationBootstrap {
     private readonly configService: ConfigService,
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
+    private readonly memberScope: MemberScopeService,
+    private readonly activityService: ActivityService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -310,7 +318,11 @@ export class OrganizationService implements OnApplicationBootstrap {
       resources: hasFullAccess
         ? (ORG_KIND_RESOURCES[organization.kind] ?? [])
         : [],
-      scopedResources: SCOPED_RESOURCES,
+      scopeAwareResources: SCOPE_AWARE_RESOURCES,
+      scope: await this.memberScope.summaryForMember(
+        organization.id,
+        session.userId,
+      ),
       resourceActions: hasFullAccess ? statement : {},
       permissions: await this.resolveCallerPermissions(
         session,
@@ -531,53 +543,48 @@ export class OrganizationService implements OnApplicationBootstrap {
       .where(eq(schema.member.id, memberId));
   }
 
-  private async writeRoleScopes(
+  private async writeRoleScope(
     organizationId: string,
     role: string,
-    rawScopes: Record<string, ResourceScopeDto>,
+    rawScope: RoleScopeDto,
   ): Promise<void> {
-    this.assertScopableResources(Object.keys(rawScopes));
-    const scopes = await this.normaliseScopes(rawScopes);
+    const scope = await this.normaliseScope(rawScope);
+
+    const rows = [
+      ...scope.categoryIds.map((categoryId) => ({
+        scopeType: 'category',
+        categoryId,
+      })),
+      ...scope.instructorIds.map((instructorId) => ({
+        scopeType: 'instructor',
+        instructorId,
+      })),
+      ...scope.courseIds.map((courseId) => ({
+        scopeType: 'course',
+        courseId,
+      })),
+    ];
 
     await this.database.transaction(async (tx) => {
-      for (const [resource, scope] of Object.entries(scopes)) {
-        await tx
-          .delete(schema.roleScope)
-          .where(
-            and(
-              eq(schema.roleScope.organizationId, organizationId),
-              eq(schema.roleScope.role, role),
-              eq(schema.roleScope.resource, resource),
-            ),
-          );
-
-        const rows = [
-          ...(scope.categoryIds ?? []).map((categoryId) => ({
-            scopeType: 'category',
-            categoryId,
-          })),
-          ...(scope.courseIds ?? []).map((courseId) => ({
-            scopeType: 'course',
-            courseId,
-          })),
-          ...(scope.instructorIds ?? []).map((instructorId) => ({
-            scopeType: 'instructor',
-            instructorId,
-          })),
-        ];
-
-        if (rows.length === 0) continue;
-
-        await tx.insert(schema.roleScope).values(
-          rows.map((row) => ({
-            id: randomUUID(),
-            organizationId,
-            role,
-            resource,
-            ...row,
-          })),
+      await tx
+        .delete(schema.roleScope)
+        .where(
+          and(
+            eq(schema.roleScope.organizationId, organizationId),
+            eq(schema.roleScope.role, role),
+          ),
         );
-      }
+
+      if (rows.length === 0) return;
+
+      await tx.insert(schema.roleScope).values(
+        rows.map((row) => ({
+          id: randomUUID(),
+          organizationId,
+          role,
+          ...row,
+        })),
+      );
     });
   }
 
@@ -718,6 +725,139 @@ export class OrganizationService implements OnApplicationBootstrap {
     }
   }
 
+  async listScopeCategoryOptions(
+    session: UserSession,
+    query: ScopeCategoryOptionsQueryDto,
+  ) {
+    const { page, limit } = pageArgs(query);
+    const callerCondition = await this.memberScope.courseCondition(session);
+
+    const conditions: SQL[] = [];
+    if (query.search?.trim()) {
+      conditions.push(
+        ilike(schema.categories.title, `%${query.search.trim()}%`),
+      );
+    }
+    const reachable = this.memberScope.categoryIdsWhere(callerCondition);
+    if (reachable) {
+      conditions.push(inArray(schema.categories.id, reachable));
+    }
+
+    const rows = await this.database
+      .select({ id: schema.categories.id, title: schema.categories.title })
+      .from(schema.categories)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(schema.categories.title)
+      .limit(limit + 1)
+      .offset((page - 1) * limit);
+
+    return paginate(rows, limit, page);
+  }
+
+  async listScopeInstructorOptions(
+    session: UserSession,
+    query: ScopeInstructorOptionsQueryDto,
+  ) {
+    const { page, limit } = pageArgs(query);
+    const callerCondition = await this.memberScope.courseCondition(session);
+
+    const conditions: SQL[] = [];
+    if (query.search?.trim()) {
+      const term = `%${query.search.trim()}%`;
+      conditions.push(
+        or(
+          ilike(schema.user.name, term),
+          ilike(schema.user.email, term),
+        ) as SQL,
+      );
+    }
+
+    const teachingConditions: SQL[] = [];
+    if (query.categoryIds?.length) {
+      teachingConditions.push(
+        inArray(schema.courses.categoryId, query.categoryIds),
+      );
+    }
+    if (callerCondition) teachingConditions.push(callerCondition);
+    if (teachingConditions.length > 0) {
+      conditions.push(
+        inArray(
+          schema.user.id,
+          this.database
+            .selectDistinct({ id: schema.courses.teacherId })
+            .from(schema.courses)
+            .where(and(...teachingConditions)),
+        ),
+      );
+    } else {
+      conditions.push(
+        or(
+          inArray(
+            schema.user.id,
+            this.database
+              .selectDistinct({ id: schema.instructorProfiles.userId })
+              .from(schema.instructorProfiles),
+          ),
+          inArray(
+            schema.user.id,
+            this.database
+              .selectDistinct({ id: schema.courses.teacherId })
+              .from(schema.courses),
+          ),
+        ) as SQL,
+      );
+    }
+
+    const rows = await this.database
+      .select({
+        id: schema.user.id,
+        name: schema.user.name,
+        email: schema.user.email,
+      })
+      .from(schema.user)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(schema.user.name)
+      .limit(limit + 1)
+      .offset((page - 1) * limit);
+
+    return paginate(rows, limit, page);
+  }
+
+  async listScopeCourseOptions(
+    session: UserSession,
+    query: ScopeCourseOptionsQueryDto,
+  ) {
+    const { page, limit } = pageArgs(query);
+    const callerCondition = await this.memberScope.courseCondition(session);
+
+    const conditions: SQL[] = [];
+    if (query.search?.trim()) {
+      conditions.push(ilike(schema.courses.title, `%${query.search.trim()}%`));
+    }
+    if (query.categoryIds?.length) {
+      conditions.push(inArray(schema.courses.categoryId, query.categoryIds));
+    }
+    if (query.instructorIds?.length) {
+      conditions.push(inArray(schema.courses.teacherId, query.instructorIds));
+    }
+    if (callerCondition) conditions.push(callerCondition);
+
+    const rows = await this.database
+      .select({
+        id: schema.courses.id,
+        title: schema.courses.title,
+        categoryId: schema.courses.categoryId,
+        teacherId: schema.courses.teacherId,
+      })
+      .from(schema.courses)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(schema.courses.title)
+      .limit(limit + 1)
+      .offset((page - 1) * limit);
+
+    return paginate(rows, limit, page);
+  }
+
   async listRoles(
     headers: Headers,
     session: { activeOrganizationId?: string },
@@ -742,7 +882,6 @@ export class OrganizationService implements OnApplicationBootstrap {
     const scopeRows = await this.database
       .select({
         role: schema.roleScope.role,
-        resource: schema.roleScope.resource,
         categoryId: schema.roleScope.categoryId,
         courseId: schema.roleScope.courseId,
         instructorId: schema.roleScope.instructorId,
@@ -759,7 +898,9 @@ export class OrganizationService implements OnApplicationBootstrap {
 
     return [...staticRoles, ...dynamicRoles].map((role) => ({
       ...role,
-      scopes: groupScopes(scopesByRole.get(role.role) ?? []),
+      scope: scopesByRole.has(role.role)
+        ? groupScope(scopesByRole.get(role.role) ?? [])
+        : null,
     }));
   }
 
@@ -768,15 +909,16 @@ export class OrganizationService implements OnApplicationBootstrap {
     session: { activeOrganizationId?: string },
     name: string,
     permission: Record<string, string[]>,
-    scopes?: Record<string, ResourceScopeDto>,
+    scope?: RoleScopeDto,
   ) {
     const organization = await this.getActiveOrganization(session);
+    this.assertRolesAreManageable(organization.kind);
     const role = await this.authService.api.createOrgRole({
       headers,
       body: { organizationId: organization.id, role: name, permission },
     });
-    if (scopes) {
-      await this.writeRoleScopes(organization.id, name, scopes);
+    if (scope) {
+      await this.writeRoleScope(organization.id, name, scope);
     }
     return role;
   }
@@ -786,15 +928,16 @@ export class OrganizationService implements OnApplicationBootstrap {
     session: { activeOrganizationId?: string },
     roleId: string,
     permission: Record<string, string[]>,
-    scopes?: Record<string, ResourceScopeDto>,
+    scope?: RoleScopeDto,
   ) {
     const organization = await this.getActiveOrganization(session);
+    this.assertRolesAreManageable(organization.kind);
     const result = await this.authService.api.updateOrgRole({
       headers,
       body: { organizationId: organization.id, roleId, data: { permission } },
     });
 
-    if (scopes) {
+    if (scope) {
       const row = await this.database.query.organizationRole.findFirst({
         where: and(
           eq(schema.organizationRole.id, roleId),
@@ -802,7 +945,7 @@ export class OrganizationService implements OnApplicationBootstrap {
         ),
         columns: { role: true },
       });
-      if (row) await this.writeRoleScopes(organization.id, row.role, scopes);
+      if (row) await this.writeRoleScope(organization.id, row.role, scope);
     }
 
     return result;
@@ -814,6 +957,7 @@ export class OrganizationService implements OnApplicationBootstrap {
     roleId: string,
   ) {
     const organization = await this.getActiveOrganization(session);
+    this.assertRolesAreManageable(organization.kind);
 
     const row = await this.database.query.organizationRole.findFirst({
       where: and(
@@ -855,9 +999,9 @@ export class OrganizationService implements OnApplicationBootstrap {
     });
   }
 
-  private async normaliseScopes(
-    scopes: Record<string, ResourceScopeDto>,
-  ): Promise<Record<string, ResourceScopeDto>> {
+  private async normaliseScope(
+    scope: RoleScopeDto,
+  ): Promise<Required<RoleScopeDto>> {
     const ids = (values: unknown): number[] =>
       Array.isArray(values)
         ? [
@@ -880,45 +1024,90 @@ export class OrganizationService implements OnApplicationBootstrap {
           ]
         : [];
 
-    const cleaned: Record<string, ResourceScopeDto> = {};
-    const allCategoryIds = new Set<number>();
-    const allCourseIds = new Set<number>();
-    const allInstructorIds = new Set<string>();
-
-    for (const [resource, scope] of Object.entries(scopes)) {
-      const entry = {
-        categoryIds: ids(scope?.categoryIds),
-        courseIds: ids(scope?.courseIds),
-        instructorIds: strings(scope?.instructorIds),
-      };
-      for (const id of entry.categoryIds) allCategoryIds.add(id);
-      for (const id of entry.courseIds) allCourseIds.add(id);
-      for (const id of entry.instructorIds) allInstructorIds.add(id);
-      cleaned[resource] = entry;
-    }
+    const cleaned = {
+      categoryIds: ids(scope?.categoryIds),
+      courseIds: ids(scope?.courseIds),
+      instructorIds: strings(scope?.instructorIds),
+    };
 
     await Promise.all([
       this.assertAllExist(
-        [...allCategoryIds],
+        cleaned.categoryIds,
         schema.categories.id,
         schema.categories,
         'categories',
       ),
       this.assertAllExist(
-        [...allCourseIds],
+        cleaned.courseIds,
         schema.courses.id,
         schema.courses,
         'courses',
       ),
       this.assertAllExist(
-        [...allInstructorIds],
+        cleaned.instructorIds,
         schema.user.id,
         schema.user,
         'instructors',
       ),
     ]);
 
+    await this.assertScopeHierarchy(cleaned);
+
     return cleaned;
+  }
+
+  private async assertScopeHierarchy(scope: {
+    categoryIds: number[];
+    courseIds: number[];
+    instructorIds: string[];
+  }): Promise<void> {
+    if (scope.instructorIds.length > 0 && scope.categoryIds.length > 0) {
+      const teaching = await this.database
+        .selectDistinct({ id: schema.courses.teacherId })
+        .from(schema.courses)
+        .where(
+          and(
+            inArray(schema.courses.teacherId, scope.instructorIds),
+            inArray(schema.courses.categoryId, scope.categoryIds),
+          ),
+        );
+      if (teaching.length !== scope.instructorIds.length) {
+        throw new BadRequestException(
+          'Some selected instructors teach nothing in the selected categories',
+        );
+      }
+    }
+
+    if (
+      scope.courseIds.length > 0 &&
+      (scope.categoryIds.length > 0 || scope.instructorIds.length > 0)
+    ) {
+      const clauses: SQL[] = [inArray(schema.courses.id, scope.courseIds)];
+      if (scope.categoryIds.length > 0) {
+        clauses.push(inArray(schema.courses.categoryId, scope.categoryIds));
+      }
+      if (scope.instructorIds.length > 0) {
+        clauses.push(inArray(schema.courses.teacherId, scope.instructorIds));
+      }
+
+      const matching = await this.database
+        .select({ id: schema.courses.id })
+        .from(schema.courses)
+        .where(and(...clauses));
+      if (matching.length !== scope.courseIds.length) {
+        throw new BadRequestException(
+          'Some selected courses fall outside the selected categories or instructors',
+        );
+      }
+    }
+  }
+
+  private assertRolesAreManageable(kind: string): void {
+    if (kind !== 'platform') {
+      throw new ForbiddenException(
+        'Only the platform organization can define roles',
+      );
+    }
   }
 
   private async assertAllExist<T extends number | string>(
@@ -937,16 +1126,6 @@ export class OrganizationService implements OnApplicationBootstrap {
     }
   }
 
-  private assertScopableResources(resources: string[]): void {
-    for (const resource of resources) {
-      if (!SCOPED_RESOURCES.includes(resource as ScopedResource)) {
-        throw new BadRequestException(
-          `Resource '${resource}' does not support course scoping`,
-        );
-      }
-    }
-  }
-
   async listInvitations(
     headers: Headers,
     session: { activeOrganizationId?: string },
@@ -959,10 +1138,52 @@ export class OrganizationService implements OnApplicationBootstrap {
   }
 
   async acceptInvitation(headers: Headers, invitationId: string) {
-    return this.authService.api.acceptInvitation({
+    const invitation = await this.database.query.invitation.findFirst({
+      where: eq(schema.invitation.id, invitationId),
+      columns: { organizationId: true, email: true, role: true },
+    });
+
+    const result = await this.authService.api.acceptInvitation({
       headers,
       body: { invitationId },
     });
+
+    if (invitation) {
+      const joined = await this.database.query.member.findFirst({
+        where: and(
+          eq(schema.member.organizationId, invitation.organizationId),
+          inArray(
+            schema.member.userId,
+            this.database
+              .select({ id: schema.user.id })
+              .from(schema.user)
+              .where(eq(schema.user.email, invitation.email)),
+          ),
+        ),
+        columns: { id: true, userId: true, role: true },
+        with: { user: { columns: { name: true, email: true } } },
+      });
+
+      if (joined) {
+        await this.activityService.record({
+          organizationId: invitation.organizationId,
+          actorId: joined.userId,
+          actorName: joined.user?.name,
+          actorEmail: joined.user?.email,
+          actorRole: joined.role,
+          resource: 'invitations',
+          action: 'accepted',
+          entityId: joined.id,
+          isSecurityEvent: true,
+          method: 'POST',
+          path: '/organization/invitations/accept',
+          statusCode: 200,
+          metadata: { invitationId, role: invitation.role },
+        });
+      }
+    }
+
+    return result;
   }
 
   async cancelInvitation(headers: Headers, invitationId: string) {

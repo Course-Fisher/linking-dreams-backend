@@ -50,6 +50,11 @@ export class ActivityQueryDto {
   excludeSelf?: boolean;
 
   @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  securityOnly?: boolean;
+
+  @IsOptional()
   @IsIn(['createdAt', 'action', 'resource'])
   sortBy?: 'createdAt' | 'action' | 'resource';
 

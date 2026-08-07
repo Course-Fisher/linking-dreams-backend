@@ -1,5 +1,20 @@
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, gte, lte, ne, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  max,
+  ne,
+  or,
+  type SQL,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -15,8 +30,14 @@ export interface ActivityQuery {
   from?: string;
   to?: string;
   excludeSelf?: boolean;
+  securityOnly?: boolean;
   sortBy?: 'createdAt' | 'action' | 'resource';
   sortOrder?: 'asc' | 'desc';
+}
+
+export interface ActivityViewer {
+  id: string;
+  scopeCondition?: SQL;
 }
 
 @Injectable()
@@ -30,9 +51,24 @@ export class ActivityService {
     await this.database.insert(activityLogs).values(entry);
   }
 
+  async roleAtTheTime(
+    organizationId: string,
+    userId: string | undefined,
+  ): Promise<string | undefined> {
+    if (!userId) return undefined;
+    const member = await this.database.query.member.findFirst({
+      where: and(
+        eq(schema.member.organizationId, organizationId),
+        eq(schema.member.userId, userId),
+      ),
+      columns: { role: true },
+    });
+    return member?.role ?? undefined;
+  }
+
   async list(
     organizationId: string,
-    viewerId: string,
+    viewer: ActivityViewer,
     query: ActivityQuery = {},
   ) {
     const page = Math.max(1, query.page ?? 1);
@@ -43,10 +79,32 @@ export class ActivityService {
     if (query.actorId) filters.push(eq(activityLogs.actorId, query.actorId));
     if (query.resource) filters.push(eq(activityLogs.resource, query.resource));
     if (query.action) filters.push(eq(activityLogs.action, query.action));
-    if (query.excludeSelf) filters.push(ne(activityLogs.actorId, viewerId));
+    if (query.securityOnly)
+      filters.push(eq(activityLogs.isSecurityEvent, true));
+    if (query.excludeSelf) {
+      filters.push(
+        or(isNull(activityLogs.actorId), ne(activityLogs.actorId, viewer.id))!,
+      );
+    }
     if (query.from)
       filters.push(gte(activityLogs.createdAt, new Date(query.from)));
     if (query.to) filters.push(lte(activityLogs.createdAt, new Date(query.to)));
+
+    if (viewer.scopeCondition) {
+      filters.push(
+        or(
+          inArray(
+            activityLogs.courseId,
+            this.database
+              .select({ id: schema.courses.id })
+              .from(schema.courses)
+              .where(viewer.scopeCondition),
+          ),
+          eq(activityLogs.actorId, viewer.id),
+          eq(activityLogs.isSecurityEvent, true),
+        )!,
+      );
+    }
 
     const where = and(...filters);
 
@@ -80,23 +138,32 @@ export class ActivityService {
   }
 
   async filterOptions(organizationId: string) {
-    const rows = await this.database
-      .selectDistinct({
-        actorId: activityLogs.actorId,
-        actorName: activityLogs.actorName,
-        actorEmail: activityLogs.actorEmail,
-      })
-      .from(activityLogs)
-      .where(eq(activityLogs.organizationId, organizationId));
+    const org = eq(activityLogs.organizationId, organizationId);
 
-    const resources = await this.database
-      .selectDistinct({ resource: activityLogs.resource })
-      .from(activityLogs)
-      .where(eq(activityLogs.organizationId, organizationId));
+    const [actors, resources, actions] = await Promise.all([
+      this.database
+        .select({
+          actorId: activityLogs.actorId,
+          actorName: max(activityLogs.actorName),
+          actorEmail: max(activityLogs.actorEmail),
+        })
+        .from(activityLogs)
+        .where(and(org, isNotNull(activityLogs.actorId)))
+        .groupBy(activityLogs.actorId),
+      this.database
+        .selectDistinct({ resource: activityLogs.resource })
+        .from(activityLogs)
+        .where(org),
+      this.database
+        .selectDistinct({ action: activityLogs.action })
+        .from(activityLogs)
+        .where(org),
+    ]);
 
     return {
-      actors: rows.filter((row) => row.actorId),
+      actors,
       resources: resources.map((row) => row.resource).sort(),
+      actions: actions.map((row) => row.action).sort(),
     };
   }
 

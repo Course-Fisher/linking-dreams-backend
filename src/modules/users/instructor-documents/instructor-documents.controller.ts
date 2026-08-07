@@ -16,6 +16,7 @@ import { ApiExcludeController } from '@nestjs/swagger';
 
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { InstructorDocumentsService } from './instructor-documents.service';
+import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiExcludeController()
 @Controller('instructor-profiles/me/documents')
@@ -29,6 +30,11 @@ export class InstructorDocumentsController {
   }
 
   @Post()
+  @AuditAction({
+    resource: 'instructor_documents',
+    action: 'upload',
+    security: true,
+  })
   @UseInterceptors(FileInterceptor('file'))
   async create(
     @UploadedFile() file: Express.Multer.File,
@@ -58,6 +64,11 @@ export class InstructorDocumentsController {
   }
 
   @Delete(':id')
+  @AuditAction({
+    resource: 'instructor_documents',
+    action: 'delete',
+    security: true,
+  })
   async removeGroup(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -67,6 +78,12 @@ export class InstructorDocumentsController {
   }
 
   @Delete(':groupId/files/:fileId')
+  @AuditAction({
+    resource: 'instructor_documents',
+    action: 'delete_file',
+    idParam: 'fileId',
+    security: true,
+  })
   async removeFile(
     @Param('groupId', ParseIntPipe) groupId: number,
     @Param('fileId') fileId: string,

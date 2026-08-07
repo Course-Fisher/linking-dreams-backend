@@ -21,6 +21,7 @@ import { ReviewsService } from './reviews.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
 import { ReviewsQueryDto } from './dto/reviews-query.dto';
+import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiTags('Reviews')
 @ApiBearerAuth()
@@ -35,6 +36,7 @@ export class ReviewsController {
   ) {}
 
   @Post()
+  @AuditAction({ resource: 'reviews', action: 'create', table: 'reviews' })
   create(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() createReviewDto: CreateReviewDto,
@@ -50,9 +52,7 @@ export class ReviewsController {
     @Session() session: UserSession,
   ) {
     if (await this.isStaffForCourse(courseId, session)) {
-      await this.memberScope.assertCoursesInScope(session, 'reviews', [
-        courseId,
-      ]);
+      await this.memberScope.assertCoursesInScope(session, [courseId]);
       return this.reviewsService.findAllByCourseForStaff(courseId, {
         studentId: query.studentId ? String(query.studentId) : undefined,
         rating: query.rating,
@@ -94,6 +94,7 @@ export class ReviewsController {
   }
 
   @Patch(':id')
+  @AuditAction({ resource: 'reviews', action: 'update', table: 'reviews' })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateReviewDto: UpdateReviewDto,
@@ -103,6 +104,7 @@ export class ReviewsController {
   }
 
   @Delete(':id')
+  @AuditAction({ resource: 'reviews', action: 'delete', table: 'reviews' })
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,

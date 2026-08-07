@@ -28,6 +28,7 @@ import {
   CertificatesService,
 } from './certificates.service';
 import { UpsertCertificateTemplateDto } from './dto/upsert-certificate-template.dto';
+import { AuditAction } from '@decorators/audit-action.decorator';
 
 const DOWNLOAD_FORMATS: CertificateFormat[] = ['pdf', 'png', 'svg', 'docx'];
 
@@ -77,6 +78,12 @@ export class CertificatesController {
 
   @ApiExcludeEndpoint()
   @Put('courses/:courseId/template')
+  @AuditAction({
+    resource: 'certificates',
+    action: 'template_updated',
+    idParam: 'courseId',
+    courseFrom: 'params.courseId',
+  })
   @UseInterceptors(
     FileFieldsInterceptor([
       { name: 'logo', maxCount: 1 },
@@ -108,6 +115,12 @@ export class CertificatesController {
 
   @ApiExcludeEndpoint()
   @Post('courses/:courseId/students/:studentId/issue')
+  @AuditAction({
+    resource: 'certificates',
+    action: 'issue',
+    idParam: 'studentId',
+    courseFrom: 'params.courseId',
+  })
   issue(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Param('studentId') studentId: string,

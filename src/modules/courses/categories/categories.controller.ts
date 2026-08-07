@@ -12,9 +12,12 @@ import {
 import {
   MemberHasPermission,
   OptionalAuth,
+  Session,
+  type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { MemberScopeService } from '@shared/member-scope.service';
 import { CoursesQueryDto } from '../dto/courses-query.dto';
 import { CategoriesService } from './categories.service';
 import { CategoriesQueryDto } from './dto/categories-query.dto';
@@ -25,7 +28,10 @@ import { UpdateCategoryDto } from './dto/update-category.dto';
 @OptionalAuth()
 @Controller('categories')
 export class CategoriesController {
-  constructor(private readonly categoriesService: CategoriesService) {}
+  constructor(
+    private readonly categoriesService: CategoriesService,
+    private readonly memberScope: MemberScopeService,
+  ) {}
 
   @ApiExcludeEndpoint()
   @Post()
@@ -42,8 +48,16 @@ export class CategoriesController {
   @ApiExcludeEndpoint()
   @Get('manage')
   @MemberHasPermission({ permissions: { categories: ['read'] } })
-  async findAllForAdmin(@Query() query: CategoriesQueryDto) {
-    return this.categoriesService.findAllForAdmin(query);
+  async findAllForAdmin(
+    @Session() session: UserSession,
+    @Query() query: CategoriesQueryDto,
+  ) {
+    return this.categoriesService.findAllForAdmin({
+      ...query,
+      scopedCategoryIds: this.memberScope.categoryIdsWhere(
+        await this.memberScope.courseCondition(session),
+      ),
+    });
   }
 
   @Get(':id/courses')

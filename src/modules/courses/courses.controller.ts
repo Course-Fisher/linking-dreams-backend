@@ -20,7 +20,10 @@ import {
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { RequireCourseOwnership } from '@decorators/course-ownership.decorator';
+import { RequireCourseScope } from '@decorators/course-scope.decorator';
+import { AuditAction } from '@decorators/audit-action.decorator';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
+import { CourseScopeGuard } from '@shared/course-scope.guard';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { MemberScopeService } from '@shared/member-scope.service';
 import { AuthorizationService } from '@shared/authorization.service';
@@ -41,7 +44,7 @@ import { UpdateCourseDto } from './dto/update-course.dto';
 @ApiTags('Courses')
 @OptionalAuth()
 @Controller('courses')
-@UseGuards(CourseOwnershipGuard)
+@UseGuards(CourseOwnershipGuard, CourseScopeGuard)
 export class CoursesController {
   constructor(
     private readonly coursesService: CoursesService,
@@ -62,10 +65,7 @@ export class CoursesController {
   ) {
     if (session && this.authorizationService.isAdmin(session)) {
       return this.coursesService.findAllForAdmin({
-        scopeCondition: await this.memberScope.courseCondition(
-          session,
-          'courses',
-        ),
+        scopeCondition: await this.memberScope.courseCondition(session),
         search: query.search,
         isPublished: query.isPublished,
         status: query.status,
@@ -103,6 +103,12 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Post()
+  @AuditAction({
+    resource: 'courses',
+    action: 'create',
+    table: 'courses',
+    courseFrom: 'entity.id',
+  })
   @MemberHasPermission({ permissions: { courses: ['create'] } })
   create(
     @Body() createCourseDto: CreateCourseDto,
@@ -116,7 +122,11 @@ export class CoursesController {
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession | null,
   ) {
-    if (session && this.authorizationService.isAdmin(session)) {
+    if (
+      session &&
+      this.authorizationService.isAdmin(session) &&
+      (await this.isInScope(session, id))
+    ) {
       return this.coursesService.findOneForAdmin(id);
     }
     if (
@@ -143,6 +153,12 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Patch(':id')
+  @AuditAction({
+    resource: 'courses',
+    action: 'update',
+    table: 'courses',
+    courseFrom: 'params.id',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -154,6 +170,12 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Delete(':id')
+  @AuditAction({
+    resource: 'courses',
+    action: 'delete',
+    table: 'courses',
+    courseFrom: 'params.id',
+  })
   @MemberHasPermission({ permissions: { courses: ['delete'] } })
   remove(
     @Param('id', ParseIntPipe) id: number,
@@ -164,6 +186,12 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Post(':id/submit-for-review')
+  @AuditAction({
+    resource: 'courses',
+    action: 'submit_for_review',
+    table: 'courses',
+    courseFrom: 'params.id',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   @RequireCourseOwnership('id')
   submitForReview(@Param('id', ParseIntPipe) id: number) {
@@ -172,6 +200,12 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Post(':id/publish')
+  @AuditAction({
+    resource: 'courses',
+    action: 'publish',
+    table: 'courses',
+    courseFrom: 'params.id',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   publish(
     @Param('id', ParseIntPipe) id: number,
@@ -183,6 +217,12 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Post(':id/request-changes')
+  @AuditAction({
+    resource: 'courses',
+    action: 'request_changes',
+    table: 'courses',
+    courseFrom: 'params.id',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   requestChanges(
     @Param('id', ParseIntPipe) id: number,
@@ -199,6 +239,12 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Post(':id/reject')
+  @AuditAction({
+    resource: 'courses',
+    action: 'reject',
+    table: 'courses',
+    courseFrom: 'params.id',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   reject(
     @Param('id', ParseIntPipe) id: number,
@@ -219,6 +265,11 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Post(':id/review-events/feedback')
+  @AuditAction({
+    resource: 'courses',
+    action: 'review_feedback',
+    courseFrom: 'params.id',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   @RequireCourseOwnership('id')
   postFeedback(
@@ -236,6 +287,12 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Patch(':id/split')
+  @AuditAction({
+    resource: 'courses',
+    action: 'revenue_split_changed',
+    table: 'courses',
+    courseFrom: 'params.id',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   setSplit(
     @Param('id', ParseIntPipe) id: number,
@@ -253,14 +310,14 @@ export class CoursesController {
   @ApiExcludeEndpoint()
   @Get(':id/enrollments')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
-  async findEnrollments(
+  @RequireCourseScope('id')
+  findEnrollments(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
     @Query() query: PaginationQueryDto,
   ) {
     const params = { page: query.page ?? 1, limit: query.limit };
     if (this.authorizationService.isAdmin(session)) {
-      await this.memberScope.assertCoursesInScope(session, 'courses', [id]);
       return this.enrollmentsService.findAllForAdmin({
         courseId: id,
         ...params,
@@ -275,6 +332,7 @@ export class CoursesController {
   @ApiExcludeEndpoint()
   @Get(':id/wishlists')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequireCourseScope('id')
   findWishlists(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -290,6 +348,7 @@ export class CoursesController {
   @ApiExcludeEndpoint()
   @Get(':id/students')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequireCourseScope('id')
   findStudents(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -310,11 +369,24 @@ export class CoursesController {
   @ApiExcludeEndpoint()
   @Get(':id/attendance-summary')
   @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequireCourseScope('id')
   getAttendanceSummary(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
     return this.attendanceService.getCourseAttendanceSummary(id, session);
+  }
+
+  private async isInScope(
+    session: UserSession,
+    courseId: number,
+  ): Promise<boolean> {
+    try {
+      await this.memberScope.assertCoursesInScope(session, [courseId]);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private assertAdminOnly(session: UserSession, action: string) {

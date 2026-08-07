@@ -17,6 +17,7 @@ import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { AuthorizationService } from '@shared/authorization.service';
 import { UpdateResourceDto } from './dto/update-resource.dto';
 import { ResourcesService } from './resources.service';
+import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiTags('Resources')
 @ApiBearerAuth()
@@ -40,6 +41,10 @@ export class ResourcesController {
 
   @ApiExcludeEndpoint()
   @Patch(':id')
+  @AuditAction({
+    resource: 'resources',
+    action: 'update',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -51,6 +56,10 @@ export class ResourcesController {
 
   @ApiExcludeEndpoint()
   @Delete(':id')
+  @AuditAction({
+    resource: 'resources',
+    action: 'delete',
+  })
   @MemberHasPermission({ permissions: { courses: ['delete'] } })
   remove(
     @Param('id', ParseIntPipe) id: number,
