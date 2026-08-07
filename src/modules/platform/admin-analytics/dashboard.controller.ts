@@ -38,26 +38,37 @@ export class DashboardController {
   @Get('overview')
   getOverview(@Session() session: UserSession) {
     if (this.authorizationService.isAdmin(session)) {
-      return this.adminService.getOverview();
+      return this.adminService.getOverview(session);
     }
     return this.instructorDashboardService.getOverview(session);
   }
 
   @Get('courses')
-  getCourses(@Session() session: UserSession, @Query() query: CoursesQueryDto) {
+  async getCourses(
+    @Session() session: UserSession,
+    @Query() query: CoursesQueryDto,
+  ) {
     if (this.authorizationService.isAdmin(session)) {
-      return this.coursesService.findAllForAdmin(query);
+      return this.coursesService.findAllForAdmin({
+        ...query,
+        scopeCondition: await this.memberScope.courseCondition(session),
+      });
     }
     return this.coursesService.findAllForInstructor(session, query);
   }
 
   @Get('students')
-  getStudents(
+  async getStudents(
     @Session() session: UserSession,
     @Query() query: StudentsQueryDto,
   ) {
     if (this.authorizationService.isAdmin(session)) {
-      return this.studentsService.findAllForAdmin(query);
+      return this.studentsService.findAllForAdmin({
+        ...query,
+        scopedStudentIds: this.memberScope.studentIdsWhere(
+          await this.memberScope.courseCondition(session),
+        ),
+      });
     }
     return this.studentsService.findAllForInstructor(session, query);
   }
@@ -71,7 +82,7 @@ export class DashboardController {
       return this.enrollmentsService.findAllForAdmin({
         ...query,
         scopedCourseIds: this.memberScope.courseIdsWhere(
-          await this.memberScope.courseCondition(session, 'enrollments'),
+          await this.memberScope.courseCondition(session),
         ),
       });
     }
@@ -88,7 +99,7 @@ export class DashboardController {
       return this.transactionsService.findAllForAdmin({
         ...params,
         scopedCourseIds: this.memberScope.courseIdsWhere(
-          await this.memberScope.courseCondition(session, 'transactions'),
+          await this.memberScope.courseCondition(session),
         ),
       });
     }
@@ -98,7 +109,7 @@ export class DashboardController {
   @Get('revenue')
   getRevenue(@Session() session: UserSession, @Query() query: RevenueQueryDto) {
     if (this.authorizationService.isAdmin(session)) {
-      return this.adminService.getRevenue({
+      return this.adminService.getRevenue(session, {
         range: query.range,
         from: query.from,
         to: query.to,

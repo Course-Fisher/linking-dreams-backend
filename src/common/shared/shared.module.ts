@@ -4,6 +4,7 @@ import { AttachmentUploadService } from './attachment-upload.service';
 import { AuthorizationService } from './authorization.service';
 import { CourseOwnershipGuard } from './course-ownership.guard';
 import { CourseOwnershipService } from './course-ownership.service';
+import { CourseScopeGuard } from './course-scope.guard';
 import { DocumentsService } from './documents.service';
 import { InstructorContextService } from './instructor-context.service';
 import { MemberScopeService } from './member-scope.service';
@@ -17,6 +18,7 @@ import { StudentCourseAccessService } from './student-course-access.service';
     CourseOwnershipService,
     InstructorContextService,
     CourseOwnershipGuard,
+    CourseScopeGuard,
     StudentCourseAccessService,
     DocumentsService,
     AttachmentUploadService,
@@ -28,6 +30,7 @@ import { StudentCourseAccessService } from './student-course-access.service';
     CourseOwnershipService,
     InstructorContextService,
     CourseOwnershipGuard,
+    CourseScopeGuard,
     StudentCourseAccessService,
     DocumentsService,
     AttachmentUploadService,

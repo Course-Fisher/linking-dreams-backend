@@ -1,16 +1,25 @@
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, eq, inArray, or, SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, or, SQL, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 
+export interface RoleScope {
+  role: string;
+  categoryIds: number[] | null;
+  instructorIds: string[] | null;
+  courseIds: number[] | null;
+}
+
 export interface MemberScope {
   categoryIds: number[];
-  courseIds: number[];
   instructorIds: string[];
+  courseIds: number[];
 }
+
+const MATCHES_NOTHING = sql`false`;
 
 @Injectable()
 export class MemberScopeService {
@@ -19,17 +28,23 @@ export class MemberScopeService {
     private readonly database: NodePgDatabase<typeof schema>,
   ) {}
 
-  async scopeFor(
-    session: UserSession,
-    resource: string,
-  ): Promise<MemberScope | null> {
-    const organizationId = session.session.activeOrganizationId;
-    if (!organizationId) return null;
+  async scopesFor(session: UserSession): Promise<RoleScope[] | null> {
+    return this.scopesForMember(
+      session.session.activeOrganizationId,
+      session.user.id,
+    );
+  }
+
+  async scopesForMember(
+    organizationId: string | null | undefined,
+    userId: string | null | undefined,
+  ): Promise<RoleScope[] | null> {
+    if (!organizationId || !userId) return null;
 
     const member = await this.database.query.member.findFirst({
       where: and(
         eq(schema.member.organizationId, organizationId),
-        eq(schema.member.userId, session.user.id),
+        eq(schema.member.userId, userId),
       ),
       columns: { role: true },
     });
@@ -44,6 +59,7 @@ export class MemberScopeService {
     const rows = await this.database
       .select({
         role: schema.roleScope.role,
+        scopeType: schema.roleScope.scopeType,
         categoryId: schema.roleScope.categoryId,
         courseId: schema.roleScope.courseId,
         instructorId: schema.roleScope.instructorId,
@@ -52,7 +68,6 @@ export class MemberScopeService {
       .where(
         and(
           eq(schema.roleScope.organizationId, organizationId),
-          eq(schema.roleScope.resource, resource),
           inArray(schema.roleScope.role, roleNames),
         ),
       );
@@ -62,34 +77,76 @@ export class MemberScopeService {
     const scopedRoles = new Set(rows.map((row) => row.role));
     if (roleNames.some((role) => !scopedRoles.has(role))) return null;
 
+    return roleNames.map((role) => {
+      const own = rows.filter((row) => row.role === role);
+      return {
+        role,
+        categoryIds: dimension(own, 'category', (row) => row.categoryId),
+        instructorIds: dimension(own, 'instructor', (row) => row.instructorId),
+        courseIds: dimension(own, 'course', (row) => row.courseId),
+      };
+    });
+  }
+
+  async summaryFor(session: UserSession): Promise<MemberScope | null> {
+    return this.summarise(await this.scopesFor(session));
+  }
+
+  async summaryForMember(
+    organizationId: string | null | undefined,
+    userId: string | null | undefined,
+  ): Promise<MemberScope | null> {
+    return this.summarise(await this.scopesForMember(organizationId, userId));
+  }
+
+  private summarise(scopes: RoleScope[] | null): MemberScope | null {
+    if (!scopes) return null;
+
     return {
-      categoryIds: unique(rows.map((row) => row.categoryId)),
-      courseIds: unique(rows.map((row) => row.courseId)),
-      instructorIds: unique(rows.map((row) => row.instructorId)),
+      categoryIds: unique(scopes.flatMap((scope) => scope.categoryIds ?? [])),
+      instructorIds: unique(
+        scopes.flatMap((scope) => scope.instructorIds ?? []),
+      ),
+      courseIds: unique(scopes.flatMap((scope) => scope.courseIds ?? [])),
     };
   }
 
-  async courseCondition(
-    session: UserSession,
-    resource: string,
-  ): Promise<SQL | undefined> {
-    const scope = await this.scopeFor(session, resource);
-    if (!scope) return undefined;
+  async courseCondition(session: UserSession): Promise<SQL | undefined> {
+    const scopes = await this.scopesFor(session);
+    if (!scopes) return undefined;
 
+    const perRole = scopes.map((scope) => this.conditionForRole(scope));
+    return perRole.length === 1 ? perRole[0] : or(...perRole);
+  }
+
+  private conditionForRole(scope: RoleScope): SQL {
     const clauses: SQL[] = [];
-    if (scope.categoryIds.length > 0) {
-      clauses.push(inArray(schema.courses.categoryId, scope.categoryIds));
+
+    if (scope.categoryIds !== null) {
+      clauses.push(
+        scope.categoryIds.length > 0
+          ? inArray(schema.courses.categoryId, scope.categoryIds)
+          : MATCHES_NOTHING,
+      );
     }
-    if (scope.courseIds.length > 0) {
-      clauses.push(inArray(schema.courses.id, scope.courseIds));
+    if (scope.instructorIds !== null) {
+      clauses.push(
+        scope.instructorIds.length > 0
+          ? inArray(schema.courses.teacherId, scope.instructorIds)
+          : MATCHES_NOTHING,
+      );
     }
-    if (scope.instructorIds.length > 0) {
-      clauses.push(inArray(schema.courses.teacherId, scope.instructorIds));
+    if (scope.courseIds !== null) {
+      clauses.push(
+        scope.courseIds.length > 0
+          ? inArray(schema.courses.id, scope.courseIds)
+          : MATCHES_NOTHING,
+      );
     }
 
-    if (clauses.length === 0) return undefined;
+    if (clauses.length === 0) return MATCHES_NOTHING;
 
-    return clauses.length === 1 ? clauses[0] : or(...clauses);
+    return clauses.length === 1 ? clauses[0] : and(...clauses)!;
   }
 
   courseIdsWhere(condition: SQL | undefined) {
@@ -100,15 +157,89 @@ export class MemberScopeService {
       .where(condition);
   }
 
+  studentIdsWhere(condition: SQL | undefined) {
+    if (!condition) return undefined;
+    return this.database
+      .selectDistinct({ id: schema.enrollments.studentId })
+      .from(schema.enrollments)
+      .innerJoin(
+        schema.courses,
+        eq(schema.enrollments.courseId, schema.courses.id),
+      )
+      .where(condition);
+  }
+
+  instructorIdsWhere(condition: SQL | undefined) {
+    if (!condition) return undefined;
+    return this.database
+      .selectDistinct({ id: schema.courses.teacherId })
+      .from(schema.courses)
+      .where(condition);
+  }
+
+  courseIdPredicate(condition: SQL | undefined, column: SQL): SQL | undefined {
+    if (!condition) return undefined;
+    return sql`${column} IN (SELECT ${schema.courses.id} FROM ${schema.courses} WHERE ${condition})`;
+  }
+
+  instructorIdPredicate(
+    condition: SQL | undefined,
+    column: SQL,
+  ): SQL | undefined {
+    if (!condition) return undefined;
+    return sql`${column} IN (SELECT DISTINCT ${schema.courses.teacherId} FROM ${schema.courses} WHERE ${condition})`;
+  }
+
+  transactionIdsWhere(condition: SQL | undefined) {
+    if (!condition) return undefined;
+    return this.database
+      .select({ id: schema.transactions.id })
+      .from(schema.transactions)
+      .innerJoin(
+        schema.courses,
+        eq(schema.transactions.courseId, schema.courses.id),
+      )
+      .where(condition);
+  }
+
+  categoryIdsWhere(condition: SQL | undefined) {
+    if (!condition) return undefined;
+    return this.database
+      .selectDistinct({ id: schema.courses.categoryId })
+      .from(schema.courses)
+      .where(and(condition, isNotNull(schema.courses.categoryId)));
+  }
+
+  async resolveCourseId(
+    kind: 'course' | 'section' | 'lesson',
+    id: number,
+  ): Promise<number | null> {
+    if (kind === 'course') return id;
+
+    if (kind === 'section') {
+      const section = await this.database.query.sections.findFirst({
+        where: eq(schema.sections.id, id),
+        columns: { courseId: true },
+      });
+      return section?.courseId ?? null;
+    }
+
+    const lesson = await this.database.query.lessons.findFirst({
+      where: eq(schema.lessons.id, id),
+      columns: {},
+      with: { section: { columns: { courseId: true } } },
+    });
+    return lesson?.section?.courseId ?? null;
+  }
+
   async assertCoursesInScope(
     session: UserSession,
-    resource: string,
     courseIds: number[],
   ): Promise<void> {
     const wanted = unique(courseIds);
     if (wanted.length === 0) return;
 
-    const condition = await this.courseCondition(session, resource);
+    const condition = await this.courseCondition(session);
     if (!condition) return;
 
     const matched = await this.database
@@ -120,6 +251,16 @@ export class MemberScopeService {
       throw new ForbiddenException('errors.forbidden');
     }
   }
+}
+
+function dimension<Row extends { scopeType: string }, T>(
+  rows: Row[],
+  scopeType: string,
+  pick: (row: Row) => T | null,
+): T[] | null {
+  const own = rows.filter((row) => row.scopeType === scopeType);
+  if (own.length === 0) return null;
+  return unique(own.map(pick));
 }
 
 function unique<T>(values: (T | null)[]): T[] {

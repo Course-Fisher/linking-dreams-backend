@@ -28,6 +28,7 @@ import { CloudinaryService } from '@cloudinary/cloudinary.service';
 import { paginate } from '@utils/pagination.util';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { StudentsQueryDto } from './dto/students-query.dto';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { PLATFORM_ORG_SLUG } from '@config/auth';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
@@ -36,6 +37,12 @@ import { SetStudentPreferencesDto } from './dto/set-student-preferences.dto';
 import { AttendanceService } from '@modules/learning/attendance/attendance.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { AssignmentSubmissionsService } from '@modules/courses/assignments/assignment-submissions.service';
+
+type ScopedStudentIds = ReturnType<MemberScopeService['studentIdsWhere']>;
+
+interface AdminStudentsQueryParams extends StudentsQueryDto {
+  scopedStudentIds?: ScopedStudentIds;
+}
 
 const MY_PROFILE_FIELDS = {
   id: schema.user.id,
@@ -211,7 +218,7 @@ export class StudentsService {
       .where(eq(schema.organization.slug, PLATFORM_ORG_SLUG));
   }
 
-  async findAllForAdmin(params: StudentsQueryDto) {
+  async findAllForAdmin(params: AdminStudentsQueryParams) {
     const { search, sortBy, sortOrder, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
@@ -220,6 +227,9 @@ export class StudentsService {
       this.isNotInstructorCondition(),
       notInArray(schema.user.id, this.nonStudentUserIdsSubquery()),
     ];
+    if (params.scopedStudentIds) {
+      conditions.push(inArray(schema.user.id, params.scopedStudentIds));
+    }
     const searchCondition = this.buildStudentSearchCondition(search);
     if (searchCondition) conditions.push(searchCondition);
 

@@ -17,22 +17,32 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequireCourseScope } from '@decorators/course-scope.decorator';
+import { CourseScopeGuard } from '@shared/course-scope.guard';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
 import { SearchQueryDto } from '@dto/pagination.dto';
 import { ReorderDto } from '@dto/reorder.dto';
 import { CreateSectionDto } from './dto/create-section.dto';
 import { UpdateSectionDto } from './dto/update-section.dto';
 import { SectionsService } from './sections.service';
+import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiTags('Sections')
 @ApiBearerAuth()
 @Controller('courses/:courseId/sections')
-@UseGuards(CourseOwnershipGuard)
+@UseGuards(CourseOwnershipGuard, CourseScopeGuard)
+@RequireCourseScope('courseId')
 export class SectionsController {
   constructor(private readonly sectionsService: SectionsService) {}
 
   @ApiExcludeEndpoint()
   @Post()
+  @AuditAction({
+    resource: 'sections',
+    action: 'create',
+    table: 'sections',
+    courseFrom: 'params.courseId',
+  })
   @MemberHasPermission({ permissions: { courses: ['create'] } })
   create(
     @Param('courseId', ParseIntPipe) courseId: number,
@@ -74,6 +84,12 @@ export class SectionsController {
 
   @ApiExcludeEndpoint()
   @Patch('reorder')
+  @AuditAction({
+    resource: 'sections',
+    action: 'update',
+    table: 'sections',
+    courseFrom: 'params.courseId',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   reorder(
     @Param('courseId', ParseIntPipe) courseId: number,
@@ -85,6 +101,12 @@ export class SectionsController {
 
   @ApiExcludeEndpoint()
   @Patch(':id')
+  @AuditAction({
+    resource: 'sections',
+    action: 'update',
+    table: 'sections',
+    courseFrom: 'params.courseId',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   update(
     @Param('courseId', ParseIntPipe) courseId: number,
@@ -97,6 +119,12 @@ export class SectionsController {
 
   @ApiExcludeEndpoint()
   @Delete(':id')
+  @AuditAction({
+    resource: 'sections',
+    action: 'delete',
+    table: 'sections',
+    courseFrom: 'params.courseId',
+  })
   @MemberHasPermission({ permissions: { courses: ['delete'] } })
   remove(
     @Param('courseId', ParseIntPipe) courseId: number,

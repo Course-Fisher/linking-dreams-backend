@@ -63,7 +63,7 @@ export class TransactionsController {
       return this.transactionsService.findAllForAdmin({
         ...params,
         scopedCourseIds: this.memberScope.courseIdsWhere(
-          await this.memberScope.courseCondition(session, 'transactions'),
+          await this.memberScope.courseCondition(session),
         ),
       });
     }

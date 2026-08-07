@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { type SQL, and, asc, count, desc, eq, sql } from 'drizzle-orm';
+import { type SQL, and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 
@@ -8,6 +8,13 @@ import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { CoursesService } from '../courses.service';
 import { CategoriesQueryDto } from './dto/categories-query.dto';
+import { MemberScopeService } from '@shared/member-scope.service';
+
+type ScopedCategoryIds = ReturnType<MemberScopeService['categoryIdsWhere']>;
+
+interface AdminCategoriesQueryParams extends CategoriesQueryDto {
+  scopedCategoryIds?: ScopedCategoryIds;
+}
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
@@ -75,13 +82,18 @@ export class CategoriesService {
     return rows;
   }
 
-  async findAllForAdmin(params: CategoriesQueryDto) {
+  async findAllForAdmin(params: AdminCategoriesQueryParams) {
     const { search, sortBy, sortOrder, page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
 
-    const where = search
-      ? sql`${schema.categories.title} ILIKE ${'%' + search + '%'}`
-      : undefined;
+    const where = and(
+      search
+        ? sql`${schema.categories.title} ILIKE ${'%' + search + '%'}`
+        : undefined,
+      params.scopedCategoryIds
+        ? inArray(schema.categories.id, params.scopedCategoryIds)
+        : undefined,
+    );
 
     const column =
       sortBy === 'createdAt'

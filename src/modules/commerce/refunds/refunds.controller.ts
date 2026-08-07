@@ -16,6 +16,7 @@ import {
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { RefundsService } from './refunds.service';
 import { CreateRefundRequestDto } from './dto/create-refund-request.dto';
 import { RefundsQueryDto } from './dto/refunds-query.dto';
@@ -28,6 +29,7 @@ export class RefundsController {
   constructor(
     private readonly refundsService: RefundsService,
     private readonly authorizationService: AuthorizationService,
+    private readonly memberScope: MemberScopeService,
   ) {}
 
   @Post()
@@ -38,9 +40,17 @@ export class RefundsController {
   @ApiExcludeEndpoint()
   @Get()
   @MemberHasPermission({ permissions: { refunds: ['read'] } })
-  findAll(@Session() session: UserSession, @Query() query: RefundsQueryDto) {
+  async findAll(
+    @Session() session: UserSession,
+    @Query() query: RefundsQueryDto,
+  ) {
     if (this.authorizationService.isAdmin(session)) {
-      return this.refundsService.findAllForAdmin(query);
+      return this.refundsService.findAllForAdmin({
+        ...query,
+        scopedTransactionIds: this.memberScope.transactionIdsWhere(
+          await this.memberScope.courseCondition(session),
+        ),
+      });
     }
     return this.refundsService.findAllForInstructor(session, query);
   }

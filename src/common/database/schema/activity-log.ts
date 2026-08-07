@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -28,11 +29,19 @@ export const activityLogs = pgTable(
 
     entityId: varchar('entity_id', { length: 128 }),
 
+    courseId: integer('course_id'),
+
+    isSecurityEvent: boolean('is_security_event').default(false).notNull(),
+
     method: varchar({ length: 10 }).notNull(),
     path: text().notNull(),
     statusCode: integer('status_code'),
     ipAddress: varchar('ip_address', { length: 64 }),
     userAgent: text('user_agent'),
+
+    before: jsonb().$type<Record<string, unknown>>(),
+    after: jsonb().$type<Record<string, unknown>>(),
+    changedFields: text('changed_fields').array(),
 
     metadata: jsonb().$type<Record<string, unknown>>(),
 
@@ -50,6 +59,15 @@ export const activityLogs = pgTable(
     index('activity_logs_org_resource_idx').on(
       table.organizationId,
       table.resource,
+    ),
+    index('activity_logs_org_action_idx').on(
+      table.organizationId,
+      table.action,
+    ),
+    index('activity_logs_entity_idx').on(table.resource, table.entityId),
+    index('activity_logs_org_course_idx').on(
+      table.organizationId,
+      table.courseId,
     ),
   ],
 );

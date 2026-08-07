@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Get,
   Header,
+  Inject,
   Param,
   Post,
   Query,
@@ -14,9 +15,14 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
+import { and, eq } from 'drizzle-orm';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { FinanceService } from './finance.service';
 import {
@@ -47,6 +53,9 @@ export class FinanceController {
     private readonly financeService: FinanceService,
     private readonly instructorContext: InstructorContextService,
     private readonly authorizationService: AuthorizationService,
+    private readonly memberScope: MemberScopeService,
+    @Inject(DATABASE_CONNECTION)
+    private readonly database: NodePgDatabase<typeof schema>,
   ) {}
 
   @Get('overview')
@@ -82,7 +91,10 @@ export class FinanceController {
     @Session() session: UserSession,
     @Query() query: DaybookQueryDto,
   ) {
-    return this.financeService.getDaybook(await this.ownScope(session, query));
+    return this.financeService.getDaybook(
+      session,
+      await this.ownScope(session, query),
+    );
   }
 
   @Get('statement/summary')
@@ -92,6 +104,7 @@ export class FinanceController {
     @Query() query: DaybookQueryDto,
   ) {
     return this.financeService.getDaybookSummary(
+      session,
       await this.ownScope(session, query),
     );
   }
@@ -105,6 +118,7 @@ export class FinanceController {
     @Query() query: DaybookQueryDto,
   ) {
     const rows = await this.financeService.exportDaybook(
+      session,
       await this.ownScope(session, query),
     );
     return toCsv(rows, INSTRUCTOR_EXPORT_COLUMNS);
@@ -114,7 +128,7 @@ export class FinanceController {
   @MemberHasPermission({ permissions: { finance_daybook: ['read'] } })
   getDaybook(@Session() session: UserSession, @Query() query: DaybookQueryDto) {
     this.assertAdmin(session);
-    return this.financeService.getDaybook(query);
+    return this.financeService.getDaybook(session, query);
   }
 
   @Get('daybook/summary')
@@ -124,7 +138,7 @@ export class FinanceController {
     @Query() query: DaybookQueryDto,
   ) {
     this.assertAdmin(session);
-    return this.financeService.getDaybookSummary(query);
+    return this.financeService.getDaybookSummary(session, query);
   }
 
   @Get('daybook/export')
@@ -136,7 +150,7 @@ export class FinanceController {
     @Query() query: DaybookQueryDto,
   ) {
     this.assertAdmin(session);
-    const rows = await this.financeService.exportDaybook(query);
+    const rows = await this.financeService.exportDaybook(session, query);
     return toCsv(rows, ADMIN_EXPORT_COLUMNS);
   }
 
@@ -147,7 +161,7 @@ export class FinanceController {
     @Query() query: FinanceRangeQueryDto,
   ) {
     this.assertAdmin(session);
-    return this.financeService.getLedger(query);
+    return this.financeService.getLedger(session, query);
   }
 
   @Get('instructors')
@@ -157,56 +171,57 @@ export class FinanceController {
     @Query() query: PaginationQueryDto,
   ) {
     this.assertAdmin(session);
-    return this.financeService.getInstructorBalances(query);
+    return this.financeService.getInstructorBalances(session, query);
   }
 
   @Get('instructors/:instructorId')
   @MemberHasPermission({ permissions: { finance: ['read'] } })
-  getInstructorBalance(
+  async getInstructorBalance(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
   ) {
-    this.assertAdmin(session);
+    await this.assertInstructorInScope(session, instructorId);
     return this.financeService.getInstructorBalance(instructorId);
   }
 
   @Get('instructors/:instructorId/settlements')
   @MemberHasPermission({ permissions: { finance: ['read'] } })
-  getSettlementsForInstructor(
+  async getSettlementsForInstructor(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
     @Query() query: PaginationQueryDto,
   ) {
-    this.assertAdmin(session);
+    await this.assertInstructorInScope(session, instructorId);
     return this.financeService.getSettlementHistory(instructorId, query);
   }
 
   @Get('instructors/:instructorId/next-payout')
   @MemberHasPermission({ permissions: { finance: ['read'] } })
-  getPayoutPreview(
+  async getPayoutPreview(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
   ) {
-    this.assertAdmin(session);
+    await this.assertInstructorInScope(session, instructorId);
     return this.financeService.getPayoutPreview(instructorId);
   }
 
   @Post('instructors/:instructorId/release')
   @MemberHasPermission({ permissions: { finance: ['update'] } })
-  releasePayment(
+  async releasePayment(
     @Param('instructorId') instructorId: string,
     @Session() session: UserSession,
   ) {
+    await this.assertInstructorInScope(session, instructorId);
     return this.financeService.releasePayment(instructorId, session.user.id);
   }
 
   @Post('adjustments')
   @MemberHasPermission({ permissions: { finance: ['update'] } })
-  createAdjustment(
+  async createAdjustment(
     @Session() session: UserSession,
     @Body() dto: CreateAdjustmentDto,
   ) {
-    this.assertAdmin(session);
+    await this.assertInstructorInScope(session, dto.instructorId);
     return this.financeService.createAdjustment(dto, session.user.id);
   }
 
@@ -217,6 +232,23 @@ export class FinanceController {
     const instructorId =
       await this.instructorContext.resolveInstructorId(session);
     return { ...query, instructorId };
+  }
+
+  private async assertInstructorInScope(
+    session: UserSession,
+    instructorId: string,
+  ) {
+    this.assertAdmin(session);
+
+    const condition = await this.memberScope.courseCondition(session);
+    if (!condition) return;
+
+    const [taught] = await this.database
+      .select({ id: schema.courses.id })
+      .from(schema.courses)
+      .where(and(eq(schema.courses.teacherId, instructorId), condition))
+      .limit(1);
+    if (!taught) throw new ForbiddenException('errors.forbidden');
   }
 
   private assertAdmin(session: UserSession) {

@@ -25,10 +25,14 @@ import { ReorderDto } from '@dto/reorder.dto';
 import { CreateLessonDto } from './dto/create-lesson.dto';
 import { UpdateLessonDto } from './dto/update-lesson.dto';
 import { LessonsService } from './lessons.service';
+import { RequireSectionScope } from '@decorators/course-scope.decorator';
+import { CourseScopeGuard } from '@shared/course-scope.guard';
+import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiExcludeController()
 @Controller('sections/:sectionId/lessons')
-@UseGuards(CourseOwnershipGuard)
+@UseGuards(CourseOwnershipGuard, CourseScopeGuard)
+@RequireSectionScope('sectionId')
 export class LessonsController {
   constructor(
     private readonly lessonsService: LessonsService,
@@ -36,6 +40,11 @@ export class LessonsController {
   ) {}
 
   @Post()
+  @AuditAction({
+    resource: 'lessons',
+    action: 'create',
+    table: 'lessons',
+  })
   @MemberHasPermission({ permissions: { courses: ['create'] } })
   create(
     @Param('sectionId', ParseIntPipe) sectionId: number,
@@ -73,6 +82,11 @@ export class LessonsController {
   }
 
   @Patch('reorder')
+  @AuditAction({
+    resource: 'lessons',
+    action: 'update',
+    table: 'lessons',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   reorder(
     @Param('sectionId', ParseIntPipe) sectionId: number,
@@ -83,6 +97,11 @@ export class LessonsController {
   }
 
   @Patch(':id')
+  @AuditAction({
+    resource: 'lessons',
+    action: 'update',
+    table: 'lessons',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   update(
     @Param('sectionId', ParseIntPipe) sectionId: number,
@@ -94,6 +113,11 @@ export class LessonsController {
   }
 
   @Delete(':id')
+  @AuditAction({
+    resource: 'lessons',
+    action: 'delete',
+    table: 'lessons',
+  })
   @MemberHasPermission({ permissions: { courses: ['delete'] } })
   remove(
     @Param('sectionId', ParseIntPipe) sectionId: number,

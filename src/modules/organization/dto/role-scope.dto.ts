@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsArray, IsInt, IsOptional, IsString } from 'class-validator';
 
-export class ResourceScopeDto {
+export class RoleScopeDto {
   @IsOptional()
   @IsArray()
   @IsInt({ each: true })
@@ -10,12 +10,12 @@ export class ResourceScopeDto {
 
   @IsOptional()
   @IsArray()
-  @IsInt({ each: true })
-  @Type(() => Number)
-  courseIds?: number[];
+  @IsString({ each: true })
+  instructorIds?: string[];
 
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
-  instructorIds?: string[];
+  @IsInt({ each: true })
+  @Type(() => Number)
+  courseIds?: number[];
 }

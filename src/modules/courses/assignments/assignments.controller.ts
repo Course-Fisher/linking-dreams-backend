@@ -24,6 +24,7 @@ import { SubmitAssignmentDto } from './dto/submit-assignment.dto';
 import { UpdateAssignmentDto } from './dto/update-assignment.dto';
 import { AssignmentSubmissionsService } from './assignment-submissions.service';
 import { AssignmentsService } from './assignments.service';
+import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiTags('Assignments')
 @ApiBearerAuth()
@@ -47,6 +48,10 @@ export class AssignmentsController {
   }
 
   @Post(':id/submissions')
+  @AuditAction({
+    resource: 'assignments',
+    action: 'create',
+  })
   @UseInterceptors(FilesInterceptor('files', 10))
   submit(
     @Param('id', ParseIntPipe) id: number,
@@ -59,6 +64,10 @@ export class AssignmentsController {
 
   @ApiExcludeEndpoint()
   @Patch(':id')
+  @AuditAction({
+    resource: 'assignments',
+    action: 'update',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -70,6 +79,10 @@ export class AssignmentsController {
 
   @ApiExcludeEndpoint()
   @Delete(':id')
+  @AuditAction({
+    resource: 'assignments',
+    action: 'delete',
+  })
   @MemberHasPermission({ permissions: { courses: ['delete'] } })
   remove(
     @Param('id', ParseIntPipe) id: number,
@@ -90,6 +103,10 @@ export class AssignmentsController {
 
   @ApiExcludeEndpoint()
   @Patch('submissions/:submissionId')
+  @AuditAction({
+    resource: 'assignments',
+    action: 'update',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   gradeSubmission(
     @Param('submissionId', ParseIntPipe) submissionId: number,

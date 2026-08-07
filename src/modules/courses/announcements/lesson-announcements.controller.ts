@@ -6,6 +6,7 @@ import {
   ParseIntPipe,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -17,9 +18,14 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import { AnnouncementsQueryDto } from './dto/announcements-query.dto';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { AnnouncementsService } from './announcements.service';
+import { RequireLessonScope } from '@decorators/course-scope.decorator';
+import { CourseScopeGuard } from '@shared/course-scope.guard';
+import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiExcludeController()
 @Controller('lessons/:lessonId/announcements')
+@UseGuards(CourseScopeGuard)
+@RequireLessonScope('lessonId')
 export class LessonAnnouncementsController {
   constructor(private readonly announcementsService: AnnouncementsService) {}
 
@@ -38,6 +44,10 @@ export class LessonAnnouncementsController {
   }
 
   @Post()
+  @AuditAction({
+    resource: 'announcements',
+    action: 'create',
+  })
   @MemberHasPermission({ permissions: { announcements: ['create'] } })
   create(
     @Param('lessonId', ParseIntPipe) lessonId: number,

@@ -17,6 +17,7 @@ import {
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { CouponsService } from './coupons.service';
 import { CreateCouponDto } from './dto/create-coupon.dto';
@@ -29,6 +30,7 @@ export class CouponsController {
   constructor(
     private readonly couponsService: CouponsService,
     private readonly authorizationService: AuthorizationService,
+    private readonly memberScope: MemberScopeService,
     private readonly instructorContext: InstructorContextService,
   ) {}
 
@@ -45,7 +47,12 @@ export class CouponsController {
     @Query() query: CouponsQueryDto,
   ) {
     if (this.authorizationService.isAdmin(session)) {
-      return this.couponsService.findAllForAdmin(query);
+      return this.couponsService.findAllForAdmin({
+        ...query,
+        scopedCourseIds: this.memberScope.courseIdsWhere(
+          await this.memberScope.courseCondition(session),
+        ),
+      });
     }
     const instructorId =
       await this.instructorContext.resolveInstructorId(session);

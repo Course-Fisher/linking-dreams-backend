@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -14,6 +14,13 @@ import { paginate } from '@utils/pagination.util';
 import { CreateCouponDto } from './dto/create-coupon.dto';
 import { UpdateCouponDto } from './dto/update-coupon.dto';
 import { CouponsQueryDto } from './dto/coupons-query.dto';
+import { MemberScopeService } from '@shared/member-scope.service';
+
+type ScopedCourseIds = ReturnType<MemberScopeService['courseIdsWhere']>;
+
+interface AdminCouponsQueryParams extends CouponsQueryDto {
+  scopedCourseIds?: ScopedCourseIds;
+}
 
 @Injectable()
 export class CouponsService {
@@ -108,7 +115,7 @@ export class CouponsService {
     return { success: true };
   }
 
-  async findAllForAdmin(query: CouponsQueryDto) {
+  async findAllForAdmin(query: AdminCouponsQueryParams) {
     const { limit = 10, page = 1, search, isActive } = query;
     const offset = (page - 1) * limit;
 
@@ -117,6 +124,17 @@ export class CouponsService {
         ? eq(schema.coupons.isActive, isActive)
         : undefined,
       search ? eq(schema.coupons.code, search.toUpperCase()) : undefined,
+      query.scopedCourseIds
+        ? inArray(
+            schema.coupons.id,
+            this.database
+              .selectDistinct({ id: schema.couponCourses.couponId })
+              .from(schema.couponCourses)
+              .where(
+                inArray(schema.couponCourses.courseId, query.scopedCourseIds),
+              ),
+          )
+        : undefined,
     );
 
     const rows = await this.database.query.coupons.findMany({

@@ -73,7 +73,7 @@ export class EnrollmentsController {
     if (this.authorizationService.isAdmin(session)) {
       return this.enrollmentsService.findAllForAdmin({
         scopedCourseIds: this.memberScope.courseIdsWhere(
-          await this.memberScope.courseCondition(session, 'enrollments'),
+          await this.memberScope.courseCondition(session),
         ),
         studentId: query.studentId,
         status: query.status,

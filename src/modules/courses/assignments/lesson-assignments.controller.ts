@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -19,9 +20,14 @@ import { ReorderDto } from '@dto/reorder.dto';
 import { AssignmentsQueryDto } from './dto/assignments-query.dto';
 import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { AssignmentsService } from './assignments.service';
+import { RequireLessonScope } from '@decorators/course-scope.decorator';
+import { CourseScopeGuard } from '@shared/course-scope.guard';
+import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiExcludeController()
 @Controller('lessons/:lessonId/assignments')
+@UseGuards(CourseScopeGuard)
+@RequireLessonScope('lessonId')
 export class LessonAssignmentsController {
   constructor(private readonly assignmentsService: AssignmentsService) {}
 
@@ -40,6 +46,10 @@ export class LessonAssignmentsController {
   }
 
   @Post()
+  @AuditAction({
+    resource: 'assignments',
+    action: 'create',
+  })
   @MemberHasPermission({ permissions: { courses: ['create'] } })
   create(
     @Param('lessonId', ParseIntPipe) lessonId: number,
@@ -50,6 +60,10 @@ export class LessonAssignmentsController {
   }
 
   @Patch('reorder')
+  @AuditAction({
+    resource: 'assignments',
+    action: 'update',
+  })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   reorder(
     @Param('lessonId', ParseIntPipe) lessonId: number,

@@ -19,6 +19,15 @@ import { LedgerService } from '@modules/commerce/ledger/ledger.service';
 import { CreateRefundRequestDto } from './dto/create-refund-request.dto';
 import { ReviewRefundDto } from './dto/review-refund.dto';
 import { RefundsQueryDto } from './dto/refunds-query.dto';
+import { MemberScopeService } from '@shared/member-scope.service';
+
+type ScopedTransactionIds = ReturnType<
+  MemberScopeService['transactionIdsWhere']
+>;
+
+interface AdminRefundsQueryParams extends RefundsQueryDto {
+  scopedTransactionIds?: ScopedTransactionIds;
+}
 
 @Injectable()
 export class RefundsService {
@@ -79,13 +88,19 @@ export class RefundsService {
     return refundRequest;
   }
 
-  async findAllForAdmin(params: RefundsQueryDto) {
+  async findAllForAdmin(params: AdminRefundsQueryParams) {
     const { id, status, page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
 
     const conditions = [
       id !== undefined ? eq(schema.refundRequests.id, id) : undefined,
       status ? eq(schema.refundRequests.status, status) : undefined,
+      params.scopedTransactionIds
+        ? inArray(
+            schema.refundRequests.transactionId,
+            params.scopedTransactionIds,
+          )
+        : undefined,
     ].filter((c) => c !== undefined);
     const where = conditions.length > 0 ? and(...conditions) : undefined;
 

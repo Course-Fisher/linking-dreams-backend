@@ -136,9 +136,7 @@ export class CoursesService {
     courseId: number,
   ): Promise<void> {
     try {
-      await this.memberScope.assertCoursesInScope(session, 'courses', [
-        courseId,
-      ]);
+      await this.memberScope.assertCoursesInScope(session, [courseId]);
     } catch {
       throw new NotFoundException();
     }

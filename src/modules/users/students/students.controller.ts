@@ -20,6 +20,7 @@ import {
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { StudentsQueryDto } from './dto/students-query.dto';
 import { AttendanceService } from '@modules/learning/attendance/attendance.service';
@@ -41,6 +42,7 @@ export class StudentsController {
     private readonly resourcesService: ResourcesService,
     private readonly performanceRecordsService: PerformanceRecordsService,
     private readonly authorizationService: AuthorizationService,
+    private readonly memberScope: MemberScopeService,
   ) {}
 
   @Get('me')
@@ -81,9 +83,17 @@ export class StudentsController {
   @ApiExcludeEndpoint()
   @Get()
   @MemberHasPermission({ permissions: { students: ['read'] } })
-  findAll(@Session() session: UserSession, @Query() query: StudentsQueryDto) {
+  async findAll(
+    @Session() session: UserSession,
+    @Query() query: StudentsQueryDto,
+  ) {
     if (this.authorizationService.isAdmin(session)) {
-      return this.studentsService.findAllForAdmin(query);
+      return this.studentsService.findAllForAdmin({
+        ...query,
+        scopedStudentIds: this.memberScope.studentIdsWhere(
+          await this.memberScope.courseCondition(session),
+        ),
+      });
     }
     return this.studentsService.findAllForInstructor(session, query);
   }

@@ -1,9 +1,11 @@
 import { createAccessControl } from 'better-auth/plugins/access';
+import { defaultStatements } from 'better-auth/plugins/organization/access';
 
 export const PLATFORM_ORG_SLUG = 'platform';
 export const PLATFORM_ORG_NAME = 'Platform';
 
 export const statement = {
+  ...defaultStatements,
   dashboard: ['read', 'update'],
   courses: ['create', 'read', 'update', 'delete'],
   enrollments: ['create', 'read', 'update', 'delete'],
@@ -17,7 +19,7 @@ export const statement = {
   students: ['create', 'read', 'update', 'delete'],
   reviews: ['create', 'read', 'update', 'delete'],
   forums: ['create', 'read', 'update', 'delete'],
-  organization: ['read', 'manage'],
+  organization: ['read', 'manage', 'update', 'delete'],
   notifications: ['create', 'update', 'delete'],
   coupons: ['create', 'read', 'update', 'delete'],
   refunds: ['read', 'update'],
@@ -30,9 +32,16 @@ export const statement = {
   module_offers: ['create', 'read', 'update', 'delete'],
 } as const;
 
+const ORG_ADMIN_GRANTS = {
+  member: ['create', 'update', 'delete'],
+  invitation: ['create', 'cancel'],
+  team: ['create', 'update', 'delete'],
+} as const;
+
 export const ac = createAccessControl(statement);
 
 export const ownerRole = ac.newRole({
+  ...ORG_ADMIN_GRANTS,
   dashboard: ['read', 'update'],
   courses: ['create', 'read', 'update', 'delete'],
   enrollments: ['create', 'read', 'update', 'delete'],
@@ -46,7 +55,7 @@ export const ownerRole = ac.newRole({
   students: ['create', 'read', 'update', 'delete'],
   reviews: ['create', 'read', 'update', 'delete'],
   forums: ['create', 'read', 'update', 'delete'],
-  organization: ['read', 'manage'],
+  organization: ['read', 'manage', 'update', 'delete'],
   notifications: ['create', 'update', 'delete'],
   coupons: ['create', 'read', 'update', 'delete'],
   refunds: ['read', 'update'],
@@ -60,6 +69,7 @@ export const ownerRole = ac.newRole({
 });
 
 export const instructorOwnerRole = ac.newRole({
+  ...ORG_ADMIN_GRANTS,
   dashboard: ['read'],
   courses: ['create', 'read', 'update', 'delete'],
   categories: ['create', 'read'],
@@ -71,12 +81,12 @@ export const instructorOwnerRole = ac.newRole({
   forums: ['create', 'read', 'update', 'delete'],
   banners: ['read'],
   faqs: ['read'],
-  organization: ['read', 'manage'],
+  organization: ['read', 'manage', 'update'],
   notifications: ['create', 'update', 'delete'],
   coupons: ['read'],
   refunds: ['read', 'update'],
   finance: ['read'],
-  ac: ['create', 'read', 'update', 'delete'],
+  ac: ['read'],
 });
 
 export const memberRole = ac.newRole({

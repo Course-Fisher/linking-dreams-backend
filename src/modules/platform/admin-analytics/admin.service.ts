@@ -1,9 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { count, eq, isNotNull, ne, sql, and, type SQL } from 'drizzle-orm';
+import { UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  ne,
+  sql,
+  and,
+  type SQL,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { MemberScopeService } from '@shared/member-scope.service';
 
 interface RevenueQueryParams {
   range?: 'day' | 'weekly' | 'monthly' | '3month';
@@ -16,9 +27,44 @@ export class AdminService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
+    private readonly memberScope: MemberScopeService,
   ) {}
 
-  async getOverview() {
+  private async scopeFilters(session: UserSession) {
+    const condition = await this.memberScope.courseCondition(session);
+    const courseIds = () => this.memberScope.courseIdsWhere(condition);
+    const studentIds = () => this.memberScope.studentIdsWhere(condition);
+
+    const instructorIds = this.memberScope.instructorIdsWhere(condition);
+    const transactionIds = this.memberScope.transactionIdsWhere(condition);
+
+    const enrollmentCourseIds = courseIds();
+    const transactionCourseIds = courseIds();
+    const studentUserIds = studentIds();
+
+    return {
+      courses: condition,
+      enrollments: enrollmentCourseIds
+        ? inArray(schema.enrollments.courseId, enrollmentCourseIds)
+        : undefined,
+      transactions: transactionCourseIds
+        ? inArray(schema.transactions.courseId, transactionCourseIds)
+        : undefined,
+      students: studentUserIds
+        ? inArray(schema.user.id, studentUserIds)
+        : undefined,
+      instructors: instructorIds
+        ? inArray(schema.instructorProfiles.userId, instructorIds)
+        : undefined,
+      refunds: transactionIds
+        ? inArray(schema.refundRequests.transactionId, transactionIds)
+        : undefined,
+    };
+  }
+
+  async getOverview(session: UserSession) {
+    const scope = await this.scopeFilters(session);
+
     const [
       totalCourses,
       totalStudents,
@@ -33,25 +79,32 @@ export class AdminService {
       pendingRefunds,
       pendingCourseReviews,
     ] = await Promise.all([
-      this.database.select({ count: count() }).from(schema.courses),
+      this.database
+        .select({ count: count() })
+        .from(schema.courses)
+        .where(scope.courses),
       this.database
         .select({ count: count() })
         .from(schema.user)
-        .where(eq(schema.user.role, 'user')),
+        .where(and(eq(schema.user.role, 'user'), scope.students)),
       this.database
         .select({ count: count() })
         .from(schema.enrollments)
-        .where(ne(schema.enrollments.accessType, 'free')),
+        .where(
+          and(ne(schema.enrollments.accessType, 'free'), scope.enrollments),
+        ),
       this.database
         .select({
           total: sql<string>`COALESCE(SUM(${schema.enrollments.pricePaid}::numeric), '0')`,
         })
         .from(schema.enrollments)
-        .where(ne(schema.enrollments.accessType, 'free')),
+        .where(
+          and(ne(schema.enrollments.accessType, 'free'), scope.enrollments),
+        ),
       this.database
         .select({ count: count() })
         .from(schema.courses)
-        .where(eq(schema.courses.isPublished, true)),
+        .where(and(eq(schema.courses.isPublished, true), scope.courses)),
       this.database
         .select({ count: count() })
         .from(schema.enrollments)
@@ -59,6 +112,7 @@ export class AdminService {
           and(
             eq(schema.enrollments.status, 'active'),
             ne(schema.enrollments.accessType, 'free'),
+            scope.enrollments,
           ),
         ),
       this.database
@@ -68,12 +122,15 @@ export class AdminService {
           and(
             eq(schema.enrollments.status, 'completed'),
             ne(schema.enrollments.accessType, 'free'),
+            scope.enrollments,
           ),
         ),
       this.database
         .select({ count: count() })
         .from(schema.transactions)
-        .where(eq(schema.transactions.status, 'pending')),
+        .where(
+          and(eq(schema.transactions.status, 'pending'), scope.transactions),
+        ),
       this.database
         .select({ count: count() })
         .from(schema.transactions)
@@ -81,20 +138,26 @@ export class AdminService {
           and(
             eq(schema.transactions.status, 'pending'),
             isNotNull(schema.transactions.paymentProofUrl),
+            scope.transactions,
           ),
         ),
       this.database
         .select({ count: count() })
         .from(schema.instructorProfiles)
-        .where(eq(schema.instructorProfiles.verificationStatus, 'pending')),
+        .where(
+          and(
+            eq(schema.instructorProfiles.verificationStatus, 'pending'),
+            scope.instructors,
+          ),
+        ),
       this.database
         .select({ count: count() })
         .from(schema.refundRequests)
-        .where(eq(schema.refundRequests.status, 'pending')),
+        .where(and(eq(schema.refundRequests.status, 'pending'), scope.refunds)),
       this.database
         .select({ count: count() })
         .from(schema.courses)
-        .where(eq(schema.courses.status, 'pending')),
+        .where(and(eq(schema.courses.status, 'pending'), scope.courses)),
     ]);
 
     return {
@@ -117,7 +180,8 @@ export class AdminService {
     };
   }
 
-  async getRevenue(params: RevenueQueryParams) {
+  async getRevenue(session: UserSession, params: RevenueQueryParams) {
+    const scope = await this.scopeFilters(session);
     const { range, from, to } = params;
 
     let dateFilter: SQL | undefined = undefined;
@@ -150,9 +214,11 @@ export class AdminService {
     }
 
     const accessFilter = ne(schema.enrollments.accessType, 'free');
-    const whereCondition: SQL | undefined = dateFilter
-      ? and(dateFilter, accessFilter)
-      : accessFilter;
+    const whereCondition: SQL | undefined = and(
+      dateFilter,
+      accessFilter,
+      scope.enrollments,
+    );
 
     const totalRevenue = await this.database
       .select({
