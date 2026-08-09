@@ -417,6 +417,14 @@ export class EnrollmentsService {
       courseTitle: course.title,
     });
 
+    if (Number(amount) === 0) {
+      const completed = await this.transactionsService.completeFromGateway(
+        transaction.id,
+        {},
+      );
+      return { transaction: completed, status: 'completed', isFree: true };
+    }
+
     if (dto.provider === 'manual') {
       return { transaction, status: 'pending', isFree: false };
     }
@@ -938,6 +946,7 @@ export class EnrollmentsService {
       columns: {
         id: true,
         status: true,
+        accessType: true,
         pricePaid: true,
         enrolledAt: true,
         completedAt: true,
