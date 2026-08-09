@@ -12,6 +12,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { DocumentsService } from '@shared/documents.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CourseModulesService } from '../course-modules/course-modules.service';
 import { CreateModuleAnnouncementDto } from './dto/create-module-announcement.dto';
@@ -25,6 +26,7 @@ export class ModuleAnnouncementsService {
     private readonly courseOwnership: CourseOwnershipService,
     private readonly studentAccess: StudentCourseAccessService,
     private readonly courseModulesService: CourseModulesService,
+    private readonly documentsService: DocumentsService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
@@ -85,6 +87,26 @@ export class ModuleAnnouncementsService {
     }));
   }
 
+  private async withFiles<T extends { id: number }>(row: T) {
+    const doc = await this.documentsService.findByOwner(
+      'module_announcement',
+      row.id,
+    );
+    return { ...row, files: doc?.files ?? [] };
+  }
+
+  private async withFilesMany<T extends { id: number }>(rows: T[]) {
+    if (rows.length === 0) return [];
+    const docs = await this.documentsService.findByOwners(
+      'module_announcement',
+      rows.map((r) => r.id),
+    );
+    const filesByOwner = new Map(
+      docs.map((d) => [d.ownerId, d.files] as const),
+    );
+    return rows.map((r) => ({ ...r, files: filesByOwner.get(r.id) ?? [] }));
+  }
+
   private async isRecipient(announcementId: number, studentId: string) {
     const row =
       await this.database.query.moduleAnnouncementRecipients.findFirst({
@@ -109,7 +131,7 @@ export class ModuleAnnouncementsService {
       await this.courseModulesService.resolveModuleCourseId(moduleId);
     await this.courseOwnership.assertCourseOwnership(courseId, session);
 
-    const { studentIds = [], isPublished, expiresAt, ...rest } = dto;
+    const { studentIds = [], isPublished, expiresAt, files, ...rest } = dto;
     const scope = studentIds.length ? 'student' : 'module';
 
     if (scope === 'student') {
@@ -147,6 +169,14 @@ export class ModuleAnnouncementsService {
       );
     }
 
+    if (files?.length) {
+      await this.documentsService.upsertForOwner(
+        'module_announcement',
+        announcement.id,
+        { files },
+      );
+    }
+
     this.eventEmitter.emit('module.announcement.created', {
       announcementId: announcement.id,
       moduleId,
@@ -161,7 +191,7 @@ export class ModuleAnnouncementsService {
             ),
     });
 
-    return { ...announcement, recipientIds: studentIds };
+    return { ...announcement, recipientIds: studentIds, files: files ?? [] };
   }
 
   async findAllForInstructor(moduleId: number, session: UserSession) {
@@ -173,7 +203,7 @@ export class ModuleAnnouncementsService {
       where: eq(schema.moduleAnnouncements.moduleId, moduleId),
       orderBy: asc(schema.moduleAnnouncements.createdAt),
     });
-    return this.withRecipientsMany(rows);
+    return this.withFilesMany(await this.withRecipientsMany(rows));
   }
 
   async findAllForStudent(moduleId: number, session: UserSession) {
@@ -188,7 +218,7 @@ export class ModuleAnnouncementsService {
       throw new ForbiddenException('You do not have access to this module');
     }
 
-    return this.database
+    const rows = await this.database
       .select()
       .from(schema.moduleAnnouncements)
       .where(
@@ -200,6 +230,8 @@ export class ModuleAnnouncementsService {
         ),
       )
       .orderBy(asc(schema.moduleAnnouncements.createdAt));
+
+    return this.withFilesMany(rows);
   }
 
   async findOne(announcementId: number, session: UserSession) {
@@ -216,7 +248,7 @@ export class ModuleAnnouncementsService {
       )
     ) {
       const [withRecipients] = await this.withRecipientsMany([announcement]);
-      return withRecipients;
+      return this.withFiles(withRecipients);
     }
 
     if (!announcement.isPublished)
@@ -235,7 +267,7 @@ export class ModuleAnnouncementsService {
     ) {
       throw new NotFoundException('Announcement not found');
     }
-    return announcement;
+    return this.withFiles(announcement);
   }
 
   async update(
@@ -249,7 +281,7 @@ export class ModuleAnnouncementsService {
     if (!current) throw new NotFoundException('Announcement not found');
     await this.courseOwnership.assertCourseOwnership(current.courseId, session);
 
-    const { studentIds, isPublished, expiresAt, ...rest } = dto;
+    const { studentIds, isPublished, expiresAt, files, ...rest } = dto;
     const targetingChanged = studentIds !== undefined;
     const newScope = targetingChanged
       ? studentIds.length
@@ -283,8 +315,16 @@ export class ModuleAnnouncementsService {
       );
     }
 
+    if (files !== undefined) {
+      await this.documentsService.upsertForOwner(
+        'module_announcement',
+        announcementId,
+        { files },
+      );
+    }
+
     const [withRecipients] = await this.withRecipientsMany([updated]);
-    return withRecipients;
+    return this.withFiles(withRecipients);
   }
 
   async remove(announcementId: number, session: UserSession) {
@@ -297,6 +337,11 @@ export class ModuleAnnouncementsService {
     await this.database
       .delete(schema.moduleAnnouncements)
       .where(eq(schema.moduleAnnouncements.id, announcementId));
+
+    await this.documentsService.deleteForOwner(
+      'module_announcement',
+      announcementId,
+    );
 
     return { success: true };
   }
