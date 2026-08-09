@@ -145,6 +145,8 @@ export class ModuleProgressService {
         totalModules: number;
         completedModules: number;
         progressPercent: number;
+        unlockedModules: number;
+        hasLockedModules: boolean;
       }
     >
   > {
@@ -154,62 +156,89 @@ export class ModuleProgressService {
         totalModules: number;
         completedModules: number;
         progressPercent: number;
+        unlockedModules: number;
+        hasLockedModules: boolean;
       }
     >();
     if (courseIds.length === 0) return summary;
 
-    const [totalsRows, completedRows] = await Promise.all([
-      this.database
-        .select({
-          courseId: schema.courseModules.courseId,
-          total: sql<number>`count(*)::int`,
-        })
-        .from(schema.courseModules)
-        .where(
-          and(
-            inArray(schema.courseModules.courseId, courseIds),
-            eq(schema.courseModules.isPublished, true),
+    const [publishedRows, completedRows, accessibleByCourse] =
+      await Promise.all([
+        this.database
+          .select({
+            courseId: schema.courseModules.courseId,
+            id: schema.courseModules.id,
+          })
+          .from(schema.courseModules)
+          .where(
+            and(
+              inArray(schema.courseModules.courseId, courseIds),
+              eq(schema.courseModules.isPublished, true),
+            ),
           ),
-        )
-        .groupBy(schema.courseModules.courseId),
-      this.database
-        .select({
-          courseId: schema.courseModules.courseId,
-          completed: sql<number>`count(*)::int`,
-        })
-        .from(schema.moduleProgress)
-        .innerJoin(
-          schema.courseModules,
-          eq(schema.moduleProgress.moduleId, schema.courseModules.id),
-        )
-        .where(
-          and(
-            eq(schema.moduleProgress.studentId, studentId),
-            eq(schema.moduleProgress.isCompleted, true),
-            inArray(schema.courseModules.courseId, courseIds),
+        this.database
+          .select({
+            courseId: schema.courseModules.courseId,
+            completed: sql<number>`count(*)::int`,
+          })
+          .from(schema.moduleProgress)
+          .innerJoin(
+            schema.courseModules,
+            eq(schema.moduleProgress.moduleId, schema.courseModules.id),
+          )
+          .where(
+            and(
+              eq(schema.moduleProgress.studentId, studentId),
+              eq(schema.moduleProgress.isCompleted, true),
+              inArray(schema.courseModules.courseId, courseIds),
+            ),
+          )
+          .groupBy(schema.courseModules.courseId),
+        Promise.all(
+          courseIds.map(
+            async (courseId) =>
+              [
+                courseId,
+                new Set(
+                  await this.studentAccess.getAccessibleModuleIds(
+                    courseId,
+                    studentId,
+                  ),
+                ),
+              ] as const,
           ),
-        )
-        .groupBy(schema.courseModules.courseId),
-    ]);
+        ),
+      ]);
 
-    const totalsByCourse = new Map(
-      totalsRows.map((r) => [r.courseId, r.total]),
-    );
+    const publishedIdsByCourse = new Map<number, number[]>();
+    for (const row of publishedRows) {
+      const ids = publishedIdsByCourse.get(row.courseId) ?? [];
+      ids.push(row.id);
+      publishedIdsByCourse.set(row.courseId, ids);
+    }
     const completedByCourse = new Map(
       completedRows.map((r) => [r.courseId, r.completed]),
     );
+    const accessibleByCourseMap = new Map(accessibleByCourse);
 
     for (const courseId of courseIds) {
-      const totalModules = totalsByCourse.get(courseId) ?? 0;
+      const publishedIds = publishedIdsByCourse.get(courseId) ?? [];
+      const totalModules = publishedIds.length;
       const completedModules = completedByCourse.get(courseId) ?? 0;
       const progressPercent =
         totalModules > 0
           ? Math.round((completedModules / totalModules) * 100)
           : 0;
+      const accessibleIds = accessibleByCourseMap.get(courseId) ?? new Set();
+      const unlockedModules = publishedIds.filter((id) =>
+        accessibleIds.has(id),
+      ).length;
       summary.set(courseId, {
         totalModules,
         completedModules,
         progressPercent,
+        unlockedModules,
+        hasLockedModules: unlockedModules < totalModules,
       });
     }
 
