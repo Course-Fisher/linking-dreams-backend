@@ -122,7 +122,13 @@ function buildSocialProviders(config: ConfigService) {
                 otpLength: 6,
                 expiresIn: 60 * 10,
                 sendVerificationOnSignUp: true,
-                sendVerificationOTP: async ({ email, otp, type }) => {
+                sendVerificationOTP: async ({ email, otp, type }, ctx) => {
+                  if (
+                    type === 'email-verification' &&
+                    ctx?.request?.headers.get('origin') === frontendUrl
+                  ) {
+                    return;
+                  }
                   const subject =
                     type === 'forget-password'
                       ? 'Reset your Linking Dreams password'
