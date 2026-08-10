@@ -109,21 +109,44 @@ export class CourseModulesService {
   }
 
   async findAllForStudent(courseId: number, session: UserSession) {
-    const accessibleIds = await this.studentAccess.getAccessibleModuleIds(
-      courseId,
-      session.user.id,
-    );
-
-    const rows = await this.database.query.courseModules.findMany({
-      where: and(
-        eq(schema.courseModules.courseId, courseId),
-        eq(schema.courseModules.isPublished, true),
-      ),
-      orderBy: asc(schema.courseModules.order),
-    });
+    const [accessibleIds, rows, responses] = await Promise.all([
+      this.studentAccess.getAccessibleModuleIds(courseId, session.user.id),
+      this.database.query.courseModules.findMany({
+        where: and(
+          eq(schema.courseModules.courseId, courseId),
+          eq(schema.courseModules.isPublished, true),
+        ),
+        orderBy: asc(schema.courseModules.order),
+      }),
+      this.database.query.moduleOfferResponses.findMany({
+        where: and(
+          eq(schema.moduleOfferResponses.courseId, courseId),
+          eq(schema.moduleOfferResponses.studentId, session.user.id),
+        ),
+        columns: { moduleId: true },
+      }),
+    ]);
 
     const accessible = new Set(accessibleIds);
-    return rows.map((m) => ({ ...m, isUnlocked: accessible.has(m.id) }));
+    const responded = new Set(responses.map((r) => r.moduleId));
+
+    return rows.map((m) => {
+      const isUnlocked = accessible.has(m.id);
+      return {
+        ...m,
+        ...(isUnlocked
+          ? null
+          : {
+              joinClassUrl: null,
+              recordedClassUrl: null,
+              offerData: null,
+              liveStartedAt: null,
+              liveEndedAt: null,
+            }),
+        isUnlocked,
+        hasResponded: m.type === 'offer' ? responded.has(m.id) : undefined,
+      };
+    });
   }
 
   async findOneForInstructor(moduleId: number, session: UserSession) {
@@ -147,7 +170,17 @@ export class CourseModulesService {
     if (!hasAccess) {
       throw new ForbiddenException('You do not have access to this module');
     }
-    return courseModule;
+
+    if (courseModule.type !== 'offer') return courseModule;
+
+    const response = await this.database.query.moduleOfferResponses.findFirst({
+      where: and(
+        eq(schema.moduleOfferResponses.moduleId, moduleId),
+        eq(schema.moduleOfferResponses.studentId, session.user.id),
+      ),
+      columns: { id: true },
+    });
+    return { ...courseModule, hasResponded: !!response };
   }
 
   async update(

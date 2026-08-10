@@ -79,6 +79,19 @@ const ENROLLMENT_INTENT_COLUMNS = {
   enrolledAt: schema.enrollments.enrolledAt,
 } as const;
 
+function publicTransaction(
+  transaction: Pick<
+    typeof schema.transactions.$inferSelect,
+    'id' | 'amount' | 'status'
+  >,
+) {
+  return {
+    id: transaction.id,
+    amount: transaction.amount,
+    status: transaction.status,
+  };
+}
+
 @Injectable()
 export class EnrollmentsService {
   constructor(
@@ -310,7 +323,11 @@ export class EnrollmentsService {
     if (pending) {
       if (await this.pendingMatchesRequest(pending, dto)) {
         if (dto.provider === 'manual') {
-          return { transaction: pending, status: 'pending', isFree: false };
+          return {
+            transaction: publicTransaction(pending),
+            status: 'pending',
+            isFree: false,
+          };
         }
         const payment = await this.paymentsService.initiate(
           pending.id,
@@ -422,11 +439,19 @@ export class EnrollmentsService {
         transaction.id,
         {},
       );
-      return { transaction: completed, status: 'completed', isFree: true };
+      return {
+        transaction: publicTransaction(completed),
+        status: 'completed',
+        isFree: true,
+      };
     }
 
     if (dto.provider === 'manual') {
-      return { transaction, status: 'pending', isFree: false };
+      return {
+        transaction: publicTransaction(transaction),
+        status: 'pending',
+        isFree: false,
+      };
     }
 
     const payment = await this.paymentsService.initiate(
