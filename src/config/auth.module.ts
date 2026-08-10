@@ -12,10 +12,13 @@ import { emailOTP } from 'better-auth/plugins/email-otp';
 import { lastLoginMethod } from 'better-auth/plugins';
 import { organization } from 'better-auth/plugins/organization';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { createElement } from 'react';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import type { schema } from '@db/schema';
 import { EmailService } from '@email/email.service';
+import { ActionEmail } from '@email/templates/action-email';
+import { OtpEmail } from '@email/templates/otp-email';
 import { ac, instructorOwnerRole, memberRole, ownerRole } from './auth';
 
 function buildSocialProviders(config: ConfigService) {
@@ -61,11 +64,17 @@ function buildSocialProviders(config: ConfigService) {
               enabled: true,
               requireEmailVerification: true,
               sendResetPassword: async ({ user, url }) => {
+                const subject = 'Reset your Linking Dreams password';
                 await emailService.send(
                   user.email,
-                  'Reset your Linking Dreams password',
-                  `<p>Click the link below to reset your password. This link expires in 1 hour.</p>
-                 <p><a href="${url}">${url}</a></p>`,
+                  subject,
+                  createElement(ActionEmail, {
+                    preview: subject,
+                    intro:
+                      'Click the button below to reset your password. This link expires in 1 hour.',
+                    buttonLabel: 'Reset password',
+                    url,
+                  }),
                 );
               },
             },
@@ -73,11 +82,16 @@ function buildSocialProviders(config: ConfigService) {
               sendOnSignUp: false,
               autoSignInAfterVerification: true,
               sendVerificationEmail: async ({ user, url }) => {
+                const subject = 'Verify your Linking Dreams email address';
                 await emailService.send(
                   user.email,
-                  'Verify your Linking Dreams email address',
-                  `<p>Click the link below to verify your email address.</p>
-                 <p><a href="${url}">${url}</a></p>`,
+                  subject,
+                  createElement(ActionEmail, {
+                    preview: subject,
+                    intro: 'Click the button below to verify your email address.',
+                    buttonLabel: 'Verify email',
+                    url,
+                  }),
                 );
               },
             },
@@ -144,9 +158,7 @@ function buildSocialProviders(config: ConfigService) {
                   await emailService.send(
                     email,
                     subject,
-                    `<p>${intro}</p>
-                     <p style="font-size:24px;font-weight:bold;letter-spacing:4px;">${otp}</p>
-                     <p>This code expires in 10 minutes. If you didn't request it, you can safely ignore this email.</p>`,
+                    createElement(OtpEmail, { preview: subject, intro, otp }),
                   );
                 },
               }),
@@ -188,11 +200,16 @@ function buildSocialProviders(config: ConfigService) {
                 },
                 sendInvitationEmail: async (data) => {
                   const inviteUrl = `${dashboardUrl}/accept-invite?id=${data.invitation.id}`;
+                  const subject = `You're invited to join ${data.organization.name} on Linking Dreams`;
                   await emailService.send(
                     data.email,
-                    `You're invited to join ${data.organization.name} on Linking Dreams`,
-                    `<p>${data.inviter.user.name} invited you to join ${data.organization.name}.</p>
-                   <p><a href="${inviteUrl}">Accept the invitation</a></p>`,
+                    subject,
+                    createElement(ActionEmail, {
+                      preview: subject,
+                      intro: `${data.inviter.user.name} invited you to join ${data.organization.name}.`,
+                      buttonLabel: 'Accept the invitation',
+                      url: inviteUrl,
+                    }),
                   );
                 },
               }),
@@ -200,7 +217,6 @@ function buildSocialProviders(config: ConfigService) {
             databaseHooks: {},
             trustedOrigins: [
               ...trustedOrigins,
-
               'linkingdreams://',
               'linkingdreams://*',
               'exp://',

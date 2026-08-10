@@ -23,6 +23,17 @@ export const en = {
   'common.notFound':
     "Page not found, it doesn't exist or may have been moved.",
 
+  'site.nav.categories': 'Categories',
+  'site.nav.myLearning': 'My Learning',
+  'site.nav.profile': 'Profile',
+  'site.nav.logIn': 'Log in',
+  'site.nav.signUp': 'Sign up',
+  'site.nav.browseAllCourses': 'Browse all courses',
+  'site.nav.menu': 'Menu',
+  'site.footer.copyright': '© {year} Linking Dreams. All rights reserved.',
+  'site.footer.browseCourses': 'Browse courses',
+  'site.footer.myLearning': 'My learning',
+
   'nav.group.overview': 'Overview',
   'nav.group.learning': 'Learning',
   'nav.group.teaching': 'Courses',

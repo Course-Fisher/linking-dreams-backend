@@ -24,6 +24,17 @@ export const ne: Record<TranslationKey, string> = {
     'केही गडबड भयो। कृपया आफ्नो इन्टरनेट जाँच गरी फेरि प्रयास गर्नुहोस्।',
   'common.notFound': 'पृष्ठ फेला परेन, यो छैन वा अन्यत्र सारिएको हुन सक्छ।',
 
+  'site.nav.categories': 'श्रेणीहरू',
+  'site.nav.myLearning': 'मेरो सिकाइ',
+  'site.nav.profile': 'प्रोफाइल',
+  'site.nav.logIn': 'लग इन',
+  'site.nav.signUp': 'साइन अप',
+  'site.nav.browseAllCourses': 'सबै पाठ्यक्रम हेर्नुहोस्',
+  'site.nav.menu': 'मेनु',
+  'site.footer.copyright': '© {year} लिंकिङ ड्रिम्स। सर्वाधिकार सुरक्षित।',
+  'site.footer.browseCourses': 'पाठ्यक्रम हेर्नुहोस्',
+  'site.footer.myLearning': 'मेरो सिकाइ',
+
   'nav.group.overview': 'सिंहावलोकन',
   'nav.group.learning': 'सिकाइ',
   'nav.group.teaching': 'पाठ्यक्रम',
