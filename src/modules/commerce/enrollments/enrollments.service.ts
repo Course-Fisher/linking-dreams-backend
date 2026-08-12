@@ -1304,8 +1304,9 @@ export class EnrollmentsService {
     }
 
     const isAdmin = this.authorizationService.isAdmin(session);
+    const isInstructor = this.authorizationService.isInstructor(session);
 
-    if (!isAdmin && enrollment.studentId !== session.user.id) {
+    if (!isAdmin && !isInstructor && enrollment.studentId !== session.user.id) {
       throw new ForbiddenException();
     }
 
@@ -1313,9 +1314,14 @@ export class EnrollmentsService {
       await this.memberScope.assertCoursesInScope(session, [
         enrollment.courseId,
       ]);
+    } else if (isInstructor) {
+      await this.courseOwnershipService.assertCourseOwnership(
+        enrollment.courseId,
+        session,
+      );
     }
 
-    if (!isAdmin) {
+    if (!isAdmin && !isInstructor) {
       if (
         updateEnrollmentDto.status !== 'cancelled' ||
         enrollment.status !== 'active'
