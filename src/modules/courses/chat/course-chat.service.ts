@@ -316,10 +316,7 @@ export class CourseChatService {
         image: schema.user.image,
       })
       .from(schema.enrollments)
-      .innerJoin(
-        schema.user,
-        eq(schema.user.id, schema.enrollments.studentId),
-      )
+      .innerJoin(schema.user, eq(schema.user.id, schema.enrollments.studentId))
       .where(
         and(
           eq(schema.enrollments.courseId, courseId),
@@ -360,9 +357,7 @@ export class CourseChatService {
           .where(eq(schema.courses.teacherId, instructorId))
       : [];
 
-    return [
-      ...new Set([...enrolled, ...taught].map((row) => row.courseId)),
-    ];
+    return [...new Set([...enrolled, ...taught].map((row) => row.courseId))];
   }
 
   private async requireMessage(courseId: number, id: number) {
