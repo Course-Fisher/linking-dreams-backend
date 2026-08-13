@@ -65,8 +65,11 @@ export const instructorDocumentTypeEnum = pgEnum('instructor_document_type', [
   'personal',
   'academics',
   'experience',
+  'teaching',
   'certificates',
   'awards',
+  'resume',
+  'portfolio',
   'other',
 ]);
 
