@@ -1,4 +1,10 @@
-import { IsIn, IsNotEmpty, IsString, ValidateIf } from 'class-validator';
+import {
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  ValidateIf,
+} from 'class-validator';
 
 export class ReviewTransactionDto {
   @IsIn(['approve', 'reject'])
@@ -8,4 +14,12 @@ export class ReviewTransactionDto {
   @IsNotEmpty({ message: 'reason is required when rejecting a transaction' })
   @IsString()
   reason?: string;
+
+  @IsOptional()
+  @IsString()
+  invoiceImage?: string;
+
+  @IsOptional()
+  @IsString()
+  invoiceImagePublicId?: string;
 }

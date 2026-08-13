@@ -70,6 +70,8 @@ export const transactions = pgTable(
     billImagePublicId: text('bill_image_public_id'),
     systemImage: text('system_image'),
     systemImagePublicId: text('system_image_public_id'),
+    invoiceImage: text('invoice_image'),
+    invoiceImagePublicId: text('invoice_image_public_id'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')
       .defaultNow()
