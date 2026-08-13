@@ -68,6 +68,7 @@ function buildSocialProviders(config: ConfigService) {
           .getOrThrow<string>('BETTER_AUTH_URL')
           .startsWith('https://');
         const passkeyRpId = new URL(dashboardUrl).hostname;
+        const frontendHostname = new URL(frontendUrl).hostname;
 
         return {
           disableTrustedOriginsCors: true,
@@ -123,11 +124,6 @@ function buildSocialProviders(config: ConfigService) {
                   required: false,
                   input: true,
                 },
-                bio: {
-                  type: 'string',
-                  required: false,
-                  input: true,
-                },
               },
             },
             socialProviders: buildSocialProviders(config),
@@ -153,9 +149,13 @@ function buildSocialProviders(config: ConfigService) {
                 expiresIn: 60 * 10,
                 sendVerificationOnSignUp: true,
                 sendVerificationOTP: async ({ email, otp, type }, ctx) => {
+                  const requestOrigin = ctx?.request?.headers.get('origin');
+                  const requestHostname = requestOrigin
+                    ? URL.parse(requestOrigin)?.hostname
+                    : undefined;
                   if (
                     type === 'email-verification' &&
-                    ctx?.request?.headers.get('origin') === frontendUrl
+                    requestHostname === frontendHostname
                   ) {
                     return;
                   }

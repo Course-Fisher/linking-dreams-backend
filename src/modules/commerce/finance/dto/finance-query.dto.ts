@@ -43,6 +43,22 @@ export class DaybookQueryDto extends FinanceRangeQueryDto {
   @IsNumber()
   @IsPositive()
   courseId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @IsPositive()
+  settlementId?: number;
+}
+
+export class ReleasePaymentDto {
+  @IsOptional()
+  @IsString()
+  invoiceImage?: string;
+
+  @IsOptional()
+  @IsString()
+  invoiceImagePublicId?: string;
 }
 
 export class CreateAdjustmentDto {

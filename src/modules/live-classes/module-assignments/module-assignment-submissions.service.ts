@@ -11,6 +11,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { AttachmentUploadService } from '@shared/attachment-upload.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { DocumentsService } from '@shared/documents.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
@@ -27,6 +28,7 @@ export class ModuleAssignmentSubmissionsService {
     private readonly studentAccess: StudentCourseAccessService,
     private readonly documentsService: DocumentsService,
     private readonly assignmentsService: ModuleAssignmentsService,
+    private readonly attachmentUpload: AttachmentUploadService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
@@ -48,6 +50,7 @@ export class ModuleAssignmentSubmissionsService {
     assignmentId: number,
     studentId: string,
     dto: SubmitModuleAssignmentDto,
+    uploadedFiles?: Express.Multer.File[],
   ) {
     const assignment =
       await this.assignmentsService.getAssignmentOrThrow(assignmentId);
@@ -88,10 +91,14 @@ export class ModuleAssignmentSubmissionsService {
         .returning();
     }
 
+    const uploaded = await this.attachmentUpload.uploadBatch(
+      uploadedFiles,
+      'module-assignment-submissions',
+    );
     const doc = await this.documentsService.upsertForOwner(
       'module_assignment_submission',
       submission.id,
-      { files: dto.files, metadata: dto.metadata },
+      { files: uploaded.length ? uploaded : dto.files, metadata: dto.metadata },
     );
 
     if (submission.documentId !== doc.id) {

@@ -124,6 +124,8 @@ const FULL_TRANSACTION_COLUMNS = {
   billImagePublicId: schema.transactions.billImagePublicId,
   systemImage: schema.transactions.systemImage,
   systemImagePublicId: schema.transactions.systemImagePublicId,
+  invoiceImage: schema.transactions.invoiceImage,
+  invoiceImagePublicId: schema.transactions.invoiceImagePublicId,
   createdAt: schema.transactions.createdAt,
   updatedAt: schema.transactions.updatedAt,
   studentName: schema.user.name,
@@ -176,6 +178,8 @@ export class TransactionsService {
       billImagePublicId: string | null;
       systemImage: string | null;
       systemImagePublicId: string | null;
+      invoiceImage: string | null;
+      invoiceImagePublicId: string | null;
     },
   >(row: T): T {
     return {
@@ -189,6 +193,9 @@ export class TransactionsService {
       systemImage: row.systemImagePublicId
         ? this.cloudinary.signUrl(row.systemImagePublicId)
         : row.systemImage,
+      invoiceImage: row.invoiceImagePublicId
+        ? this.cloudinary.signUrl(row.invoiceImagePublicId)
+        : row.invoiceImage,
     };
   }
 
@@ -359,6 +366,8 @@ export class TransactionsService {
         billImagePublicId: true,
         systemImage: true,
         systemImagePublicId: true,
+        invoiceImage: true,
+        invoiceImagePublicId: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -446,6 +455,7 @@ export class TransactionsService {
         adminRemarks: true,
         reviewedAt: true,
         billImage: true,
+        invoiceImage: true,
         createdAt: true,
       },
       with: {
@@ -471,6 +481,7 @@ export class TransactionsService {
         adminRemarks: true,
         reviewedAt: true,
         billImage: true,
+        invoiceImage: true,
         createdAt: true,
       },
       with: {
@@ -635,6 +646,8 @@ export class TransactionsService {
         billImagePublicId: true,
         systemImage: true,
         systemImagePublicId: true,
+        invoiceImage: true,
+        invoiceImagePublicId: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -659,7 +672,12 @@ export class TransactionsService {
       courseId: number;
       amount: string;
     },
-    options: { adminRemarks: string | null; reviewedById?: string },
+    options: {
+      adminRemarks: string | null;
+      reviewedById?: string;
+      invoiceImage?: string;
+      invoiceImagePublicId?: string;
+    },
   ) {
     const [updated] = await this.database.transaction(async (tx) => {
       await this.createEnrollment(transaction, tx);
@@ -671,6 +689,12 @@ export class TransactionsService {
           adminRemarks: options.adminRemarks,
           reviewedById: options.reviewedById,
           reviewedAt: new Date(),
+          ...(options.invoiceImage !== undefined && {
+            invoiceImage: options.invoiceImage,
+          }),
+          ...(options.invoiceImagePublicId !== undefined && {
+            invoiceImagePublicId: options.invoiceImagePublicId,
+          }),
         })
         .where(eq(schema.transactions.id, transaction.id))
         .returning();
@@ -773,6 +797,8 @@ export class TransactionsService {
         ...(dto.systemImagePublicId !== undefined && {
           systemImagePublicId: dto.systemImagePublicId,
         }),
+        ...(dto.invoiceImage !== undefined && { invoiceImage: dto.invoiceImage }),
+        ...(dto.invoiceImagePublicId !== undefined && { invoiceImagePublicId: dto.invoiceImagePublicId }),
       })
       .where(eq(schema.transactions.id, id))
       .returning();
@@ -818,6 +844,8 @@ export class TransactionsService {
         ? await this.grantAccess(transaction, {
             adminRemarks: dto.reason ?? null,
             reviewedById: session.user.id,
+            invoiceImage: dto.invoiceImage,
+            invoiceImagePublicId: dto.invoiceImagePublicId,
           })
         : (
             await this.database
@@ -827,6 +855,12 @@ export class TransactionsService {
                 adminRemarks: dto.reason ?? null,
                 reviewedById: session.user.id,
                 reviewedAt: new Date(),
+                ...(dto.invoiceImage !== undefined && {
+                  invoiceImage: dto.invoiceImage,
+                }),
+                ...(dto.invoiceImagePublicId !== undefined && {
+                  invoiceImagePublicId: dto.invoiceImagePublicId,
+                }),
               })
               .where(eq(schema.transactions.id, id))
               .returning()

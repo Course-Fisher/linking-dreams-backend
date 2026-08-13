@@ -22,6 +22,8 @@ export const settlements = pgTable(
     releasedById: text('released_by_id')
       .notNull()
       .references(() => user.id, { onDelete: 'set null' }),
+    invoiceImage: text('invoice_image'),
+    invoiceImagePublicId: text('invoice_image_public_id'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (t) => [index('idx_settlements_instructor').on(t.instructorId)],
