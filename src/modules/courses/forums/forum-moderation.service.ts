@@ -58,7 +58,14 @@ export class ForumModerationService {
       .where(eq(schema.forumThreads.id, id))
       .returning();
 
-    this.emitHidden(dto, 'thread', id, thread.courseId, thread.authorId, session);
+    this.emitHidden(
+      dto,
+      'thread',
+      id,
+      thread.courseId,
+      thread.authorId,
+      session,
+    );
     return updated;
   }
 
@@ -121,11 +128,7 @@ export class ForumModerationService {
     return paginate(withTargets, limit, page);
   }
 
-  async resolveReport(
-    id: number,
-    dto: ResolveReportDto,
-    session: UserSession,
-  ) {
+  async resolveReport(id: number, dto: ResolveReportDto, session: UserSession) {
     const report = await this.database.query.forumReports.findFirst({
       where: eq(schema.forumReports.id, id),
     });

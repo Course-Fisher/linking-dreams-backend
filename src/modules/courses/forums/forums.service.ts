@@ -100,11 +100,9 @@ export class ForumsService {
   ) {
     const uploaded = await this.attachmentUpload.uploadBatch(files, 'forums');
     if (!uploaded.length) return { ...row, files: [] };
-    const doc = await this.documentsService.upsertForOwner(
-      ownerType,
-      row.id,
-      { files: uploaded },
-    );
+    const doc = await this.documentsService.upsertForOwner(ownerType, row.id, {
+      files: uploaded,
+    });
     return { ...row, files: doc.files };
   }
 
@@ -146,10 +144,7 @@ export class ForumsService {
     canManage: boolean,
   ): SQL | undefined {
     if (canManage) return undefined;
-    return or(
-      eq(table.isHidden, false),
-      eq(table.authorId, session.user.id),
-    );
+    return or(eq(table.isHidden, false), eq(table.authorId, session.user.id));
   }
 
   async createThread(
@@ -183,7 +178,11 @@ export class ForumsService {
       })
       .returning();
 
-    const threadWithFiles = await this.storeFiles('forum_thread', thread, files);
+    const threadWithFiles = await this.storeFiles(
+      'forum_thread',
+      thread,
+      files,
+    );
 
     this.eventEmitter.emit('forum.thread.created', {
       threadId: thread.id,
@@ -548,19 +547,25 @@ export class ForumsService {
     const allIds = [postId, ...descendants];
 
     await this.database.transaction(async (tx) => {
-      await tx.delete(schema.forumVotes).where(
-        and(
-          eq(schema.forumVotes.targetType, 'post'),
-          inArray(schema.forumVotes.targetId, allIds),
-        ),
-      );
-      await tx.delete(schema.forumReports).where(
-        and(
-          eq(schema.forumReports.targetType, 'post'),
-          inArray(schema.forumReports.targetId, allIds),
-        ),
-      );
-      await tx.delete(schema.forumPosts).where(eq(schema.forumPosts.id, postId));
+      await tx
+        .delete(schema.forumVotes)
+        .where(
+          and(
+            eq(schema.forumVotes.targetType, 'post'),
+            inArray(schema.forumVotes.targetId, allIds),
+          ),
+        );
+      await tx
+        .delete(schema.forumReports)
+        .where(
+          and(
+            eq(schema.forumReports.targetType, 'post'),
+            inArray(schema.forumReports.targetId, allIds),
+          ),
+        );
+      await tx
+        .delete(schema.forumPosts)
+        .where(eq(schema.forumPosts.id, postId));
       await tx
         .update(schema.forumThreads)
         .set({
