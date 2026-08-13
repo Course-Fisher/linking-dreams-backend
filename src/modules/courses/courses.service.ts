@@ -756,7 +756,7 @@ export class CoursesService {
               eq(schema.enrollments.courseId, id),
               eq(schema.enrollments.studentId, studentId),
             ),
-            columns: { status: true },
+            columns: { status: true, accessType: true },
           })
         : Promise.resolve(undefined),
     ]);
@@ -792,6 +792,7 @@ export class CoursesService {
     ) {
       myEnrollmentStatus = PENDING_VERIFICATION;
     }
+    const myEnrollmentAccessType = myEnrollment?.accessType ?? null;
 
     return {
       ...course,
@@ -818,6 +819,7 @@ export class CoursesService {
       hasCertificate: course.hasCertificate,
       instructors,
       myEnrollmentStatus,
+      myEnrollmentAccessType,
     };
   }
 

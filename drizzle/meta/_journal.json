@@ -337,6 +337,13 @@
       "when": 1785134460008,
       "tag": "0047_black_vision",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1785290672537,
+      "tag": "0048_thin_brother_voodoo",
+      "breakpoints": true
     }
   ]
 }

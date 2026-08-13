@@ -261,6 +261,7 @@ export class FinanceService {
         saleCount: breakdown?.saleCount ?? 0,
         sales: breakdown?.sales ?? '0.00',
         clawback: breakdown?.clawback ?? '0.00',
+        invoiceImage: row.invoiceImage,
       };
     });
 
@@ -334,7 +335,7 @@ export class FinanceService {
     limit: number,
     offset: number,
   ) {
-    const { from, to, instructorId, type, courseId } = query;
+    const { from, to, instructorId, type, courseId, settlementId } = query;
     const fromTs = parseRangeStart(from);
     const toTs = parseRangeEnd(to);
     const scopedCourses = await this.scopedCourseFilter(
@@ -381,6 +382,7 @@ export class FinanceService {
         ${toTs ? sql`AND occurred_at <= ${toTs}` : sql``}
         ${type ? sql`AND type = ${type}` : sql``}
         ${courseId ? sql`AND course_id = ${courseId}` : sql``}
+        ${settlementId ? sql`AND settlement_id = ${settlementId}` : sql``}
         ${scopedCourses ? sql`AND ${scopedCourses}` : sql``}
       ORDER BY occurred_at DESC, id DESC
       LIMIT ${limit} OFFSET ${offset}
@@ -475,7 +477,11 @@ export class FinanceService {
     return paginate(accounts, limit, page);
   }
 
-  async releasePayment(instructorId: string, releasedById: string) {
+  async releasePayment(
+    instructorId: string,
+    releasedById: string,
+    invoice?: { invoiceImage?: string; invoiceImagePublicId?: string },
+  ) {
     const settlement = await this.database.transaction(async (tx) => {
       const outstanding = await this.ledger.getOutstandingEntries(
         instructorId,
@@ -500,6 +506,8 @@ export class FinanceService {
           instructorId,
           amount: payable.toFixed(2),
           releasedById,
+          invoiceImage: invoice?.invoiceImage,
+          invoiceImagePublicId: invoice?.invoiceImagePublicId,
         })
         .returning();
 
