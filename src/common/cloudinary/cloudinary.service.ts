@@ -79,18 +79,15 @@ export class CloudinaryService {
     publicId: string,
     options?: { expiresIn?: number; resourceType?: CloudinaryResourceType },
   ): string {
-    const expiresIn = options?.expiresIn ?? 3600;
-    const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
     const resourceType = options?.resourceType ?? inferResourceType(publicId);
-    const signature = this.cloudinary.utils.api_sign_request(
-      {
-        public_id: publicId,
-        timestamp: expiresAt,
-      },
-      this.cloudinary.config().api_secret!,
-    );
+    const expiresAt = options?.expiresIn
+      ? Math.floor(Date.now() / 1000) + options.expiresIn
+      : undefined;
 
-    const transformed = `https://res.cloudinary.com/${this.cloudinary.config().cloud_name}/${resourceType}/authenticated/v1/${publicId}`;
-    return `${transformed}?signature=${signature}&timestamp=${expiresAt}&expires_at=${expiresAt}`;
+    return this.cloudinary.utils.private_download_url(publicId, '', {
+      resource_type: resourceType,
+      type: 'authenticated',
+      expires_at: expiresAt,
+    });
   }
 }

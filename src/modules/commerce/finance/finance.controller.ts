@@ -6,6 +6,7 @@ import {
   Header,
   Inject,
   Param,
+  ParseIntPipe,
   Post,
   Query,
 } from '@nestjs/common';
@@ -29,6 +30,7 @@ import {
   CreateAdjustmentDto,
   DaybookQueryDto,
   FinanceRangeQueryDto,
+  ReleasePaymentDto,
 } from './dto/finance-query.dto';
 
 type CsvValue = string | number | boolean | Date | null | undefined;
@@ -195,6 +197,35 @@ export class FinanceController {
     return this.financeService.getSettlementHistory(instructorId, query);
   }
 
+  @Get('instructors/:instructorId/settlements/:settlementId/entries')
+  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  async getSettlementEntriesForInstructor(
+    @Session() session: UserSession,
+    @Param('instructorId') instructorId: string,
+    @Param('settlementId', ParseIntPipe) settlementId: number,
+    @Query() query: PaginationQueryDto,
+  ) {
+    await this.assertInstructorInScope(session, instructorId);
+    return this.financeService.getDaybook(session, {
+      ...query,
+      instructorId,
+      settlementId,
+    });
+  }
+
+  @Get('settlements/:settlementId/entries')
+  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  async getOwnSettlementEntries(
+    @Session() session: UserSession,
+    @Param('settlementId', ParseIntPipe) settlementId: number,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.financeService.getDaybook(
+      session,
+      await this.ownScope(session, { ...query, settlementId }),
+    );
+  }
+
   @Get('instructors/:instructorId/next-payout')
   @MemberHasPermission({ permissions: { finance: ['read'] } })
   async getPayoutPreview(
@@ -209,10 +240,15 @@ export class FinanceController {
   @MemberHasPermission({ permissions: { finance: ['update'] } })
   async releasePayment(
     @Param('instructorId') instructorId: string,
+    @Body() dto: ReleasePaymentDto,
     @Session() session: UserSession,
   ) {
     await this.assertInstructorInScope(session, instructorId);
-    return this.financeService.releasePayment(instructorId, session.user.id);
+    return this.financeService.releasePayment(
+      instructorId,
+      session.user.id,
+      dto,
+    );
   }
 
   @Post('adjustments')
