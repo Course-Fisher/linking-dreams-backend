@@ -144,11 +144,7 @@ export const forumVotes = pgTable(
       t.targetId,
       t.userId,
     ),
-    index('idx_forum_votes_user_target').on(
-      t.userId,
-      t.targetType,
-      t.targetId,
-    ),
+    index('idx_forum_votes_user_target').on(t.userId, t.targetType, t.targetId),
   ],
 );
 

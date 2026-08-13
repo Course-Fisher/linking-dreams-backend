@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Session,
   UploadedFile,
@@ -15,6 +16,7 @@ import { type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { CreateDocumentDto } from './dto/create-document.dto';
+import { UpdateDocumentDto } from './dto/update-document.dto';
 import { InstructorDocumentsService } from './instructor-documents.service';
 import { AuditAction } from '@decorators/audit-action.decorator';
 
@@ -37,7 +39,7 @@ export class InstructorDocumentsController {
   })
   @UseInterceptors(FileInterceptor('file'))
   async create(
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile() file: Express.Multer.File | undefined,
     @Body() dto: CreateDocumentDto,
     @Session() session: UserSession,
   ) {
@@ -61,6 +63,21 @@ export class InstructorDocumentsController {
   ) {
     const profileId = await this.documentsService.resolveProfileId(session);
     return this.documentsService.findSignedGroup(id, profileId);
+  }
+
+  @Patch(':id')
+  @AuditAction({
+    resource: 'instructor_documents',
+    action: 'update',
+    security: true,
+  })
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateDocumentDto,
+    @Session() session: UserSession,
+  ) {
+    const profileId = await this.documentsService.resolveProfileId(session);
+    return this.documentsService.updateGroup(id, profileId, dto);
   }
 
   @Delete(':id')

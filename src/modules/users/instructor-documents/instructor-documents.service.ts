@@ -19,6 +19,7 @@ import {
   isAcceptedDocument,
   MAX_DOCUMENT_SIZE_BYTES,
 } from '@shared/upload-file-types';
+import { findDocumentTypeSpec } from '../instructor-profiles/onboarding-fields';
 import { CreateDocumentDto, DocumentType } from './dto/create-document.dto';
 
 const SIGNED_URL_TTL_SECONDS = 3600;
@@ -153,15 +154,17 @@ export class InstructorDocumentsService {
       size?: number;
     },
   ) {
-    const newFile: DocumentFile = {
-      id: randomUUID(),
-      url: input.url,
-      cloudinaryPublicId: input.cloudinaryPublicId ?? null,
-      resourceType: input.resourceType ?? null,
-      name: input.fileName ?? null,
-      mimeType: input.mimeType ?? null,
-      size: input.size ?? null,
-    };
+    const newFile: DocumentFile | null = input.url
+      ? {
+          id: randomUUID(),
+          url: input.url,
+          cloudinaryPublicId: input.cloudinaryPublicId ?? null,
+          resourceType: input.resourceType ?? null,
+          name: input.fileName ?? null,
+          mimeType: input.mimeType ?? null,
+          size: input.size ?? null,
+        }
+      : null;
 
     const existing = await this.findGroupByProfileAndName(
       profileId,
@@ -176,10 +179,22 @@ export class InstructorDocumentsService {
           name: input.name,
           documentType: input.documentType,
           metadata: input.metadata ?? {},
-          files: [newFile],
+          files: newFile ? [newFile] : [],
         })
         .returning();
       return { group: created, file: newFile };
+    }
+
+    if (!newFile) {
+      const [updated] = await this.database
+        .update(schema.instructorDocuments)
+        .set({
+          metadata: input.metadata ?? existing.metadata,
+          documentType: input.documentType ?? existing.documentType,
+        })
+        .where(eq(schema.instructorDocuments.id, existing.id))
+        .returning();
+      return { group: updated, file: null };
     }
 
     if (existing.files.length >= MAX_FILES_PER_GROUP) {
@@ -195,6 +210,25 @@ export class InstructorDocumentsService {
       .returning();
 
     return { group: updated, file: newFile };
+  }
+
+  async updateGroup(
+    groupId: number,
+    profileId: number,
+    dto: { name?: string; metadata?: Record<string, unknown> },
+  ) {
+    const existing = await this.findGroupById(groupId, profileId);
+
+    const [updated] = await this.database
+      .update(schema.instructorDocuments)
+      .set({
+        name: dto.name ?? existing.name,
+        metadata: dto.metadata ?? existing.metadata,
+      })
+      .where(eq(schema.instructorDocuments.id, groupId))
+      .returning();
+
+    return this.signGroup(updated);
   }
 
   async getDownloadUrl(fileId: string, profileId: number) {
@@ -247,8 +281,9 @@ export class InstructorDocumentsService {
     const file = group.files.find((f) => f.id === fileId);
     if (!file) throw new NotFoundException('File not found in this document');
 
+    const spec = findDocumentTypeSpec(group.documentType);
     const remaining = group.files.filter((f) => f.id !== fileId);
-    if (remaining.length === 0) {
+    if (remaining.length === 0 && !spec?.allowsFileless) {
       await this.database
         .delete(schema.instructorDocuments)
         .where(eq(schema.instructorDocuments.id, groupId));

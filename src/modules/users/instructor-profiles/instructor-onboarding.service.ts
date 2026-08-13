@@ -19,6 +19,7 @@ import {
 } from '@shared/upload-file-types';
 import { InstructorReviewService } from '../instructor-review/instructor-review.service';
 import { findKycIdType } from './kyc-fields';
+import { missingDocumentFields } from './onboarding-fields';
 import { CloudinaryService } from '@cloudinary/cloudinary.service';
 import { InstructorDocumentsService } from '../../users/instructor-documents/instructor-documents.service';
 import { CreateProfileDto } from './dto/create-profile.dto';
@@ -42,6 +43,24 @@ const REQUIRED_FOR_SUBMISSION = [
   { field: 'bio', label: 'bio' },
   { field: 'expertiseAreas', label: 'areas of expertise' },
   { field: 'phoneNumber', label: 'phone number' },
+  { field: 'subjects', label: 'subjects you want to teach' },
+  { field: 'timeCommitment', label: 'how much time you can give' },
+] as const satisfies ReadonlyArray<{
+  field: keyof typeof schema.instructorProfiles.$inferSelect;
+  label: string;
+}>;
+
+const REQUIRED_NULLABLE_FOR_SUBMISSION = [
+  { field: 'yearsOfExperience', label: 'years of teaching experience' },
+  { field: 'hasTaughtBefore', label: 'whether you have taught before' },
+] as const satisfies ReadonlyArray<{
+  field: keyof typeof schema.instructorProfiles.$inferSelect;
+  label: string;
+}>;
+
+const REQUIRED_LISTS_FOR_SUBMISSION = [
+  { field: 'teachingLevels', label: 'teaching levels' },
+  { field: 'teachingLanguages', label: 'languages you can teach in' },
 ] as const satisfies ReadonlyArray<{
   field: keyof typeof schema.instructorProfiles.$inferSelect;
   label: string;
@@ -81,6 +100,37 @@ function collectMissingKyc(
     if (field.required && !metadata[field.key]) {
       missing.push(field.label.toLowerCase());
     }
+  }
+
+  return missing;
+}
+
+function collectMissingDocumentEntries(
+  profile: typeof schema.instructorProfiles.$inferSelect,
+  documents: Array<typeof schema.instructorDocuments.$inferSelect>,
+): string[] {
+  const missing: string[] = [];
+
+  const check = (documentType: string, absentLabel: string) => {
+    const rows = documents.filter((d) => d.documentType === documentType);
+    if (rows.length === 0) {
+      missing.push(absentLabel);
+      return;
+    }
+    for (const row of rows) {
+      const gaps = missingDocumentFields(
+        row.documentType,
+        row.metadata,
+        (row.files ?? []).length,
+      );
+      for (const gap of gaps) missing.push(`${gap} for “${row.name}”`);
+    }
+  };
+
+  check('academics', 'at least one qualification');
+
+  if (profile.hasTaughtBefore) {
+    check('teaching', 'at least one previous teaching role');
   }
 
   return missing;
@@ -157,21 +207,16 @@ export class InstructorOnboardingService {
       where: eq(schema.member.userId, userId),
     });
 
+    const { documentLabels: _labels, onboardingStep, ...profileFields } = dto;
+
     const [profile] = await this.database
       .insert(schema.instructorProfiles)
       .values({
+        ...profileFields,
         userId,
         organizationId: membership?.organizationId,
         verificationStatus: 'draft',
-        onboardingStep: dto.onboardingStep ?? 0,
-        headline: dto.headline,
-        bio: dto.bio,
-        qualifications: dto.qualifications,
-        expertiseAreas: dto.expertiseAreas,
-        yearsOfExperience: dto.yearsOfExperience,
-        socialLinks: dto.socialLinks,
-        phoneNumber: dto.phoneNumber,
-        profileImage: dto.profileImage,
+        onboardingStep: onboardingStep ?? 0,
       })
       .returning();
 
@@ -200,19 +245,30 @@ export class InstructorOnboardingService {
       );
     }
 
-    const identityDocument =
-      await this.database.query.instructorDocuments.findFirst({
-        where: and(
-          eq(schema.instructorDocuments.profileId, profile.id),
-          eq(schema.instructorDocuments.documentType, 'personal'),
-        ),
-      });
+    const documents = await this.database.query.instructorDocuments.findMany({
+      where: eq(schema.instructorDocuments.profileId, profile.id),
+    });
+    const identityDocument = documents.find(
+      (d) => d.documentType === 'personal',
+    );
 
     const missing = [
       ...REQUIRED_FOR_SUBMISSION.filter(({ field }) => !profile[field]).map(
         ({ label }) => label,
       ),
+      ...REQUIRED_NULLABLE_FOR_SUBMISSION.filter(
+        ({ field }) => profile[field] === null || profile[field] === undefined,
+      ).map(({ label }) => label),
+      ...REQUIRED_LISTS_FOR_SUBMISSION.filter(
+        ({ field }) =>
+          ((profile[field] as unknown[] | null) ?? []).length === 0,
+      ).map(({ label }) => label),
+      ...((profile.teachingCategoryIds ?? []).length === 0 &&
+      !profile.customCategories
+        ? ['teaching categories']
+        : []),
       ...collectMissingKyc(profile, identityDocument),
+      ...collectMissingDocumentEntries(profile, documents),
     ];
     if (missing.length > 0) {
       throw new BadRequestException(
