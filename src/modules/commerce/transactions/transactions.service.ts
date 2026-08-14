@@ -790,9 +790,13 @@ export class TransactionsService {
       .update(schema.transactions)
       .set({
         ...(dto.billImage !== undefined && { billImage: dto.billImage }),
-        ...(dto.billImagePublicId !== undefined && { billImagePublicId: dto.billImagePublicId }),
+        ...(dto.billImagePublicId !== undefined && {
+          billImagePublicId: dto.billImagePublicId,
+        }),
         ...(dto.systemImage !== undefined && { systemImage: dto.systemImage }),
-        ...(dto.systemImagePublicId !== undefined && { systemImagePublicId: dto.systemImagePublicId }),
+        ...(dto.systemImagePublicId !== undefined && {
+          systemImagePublicId: dto.systemImagePublicId,
+        }),
         ...(dto.invoiceImage !== undefined && { invoiceImage: dto.invoiceImage }),
         ...(dto.invoiceImagePublicId !== undefined && { invoiceImagePublicId: dto.invoiceImagePublicId }),
       })

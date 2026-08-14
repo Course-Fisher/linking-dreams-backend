@@ -5,11 +5,11 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { betterAuth } from 'better-auth';
-import { admin } from 'better-auth/plugins/admin';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { lastLoginMethod } from 'better-auth/plugins';
+import { admin } from 'better-auth/plugins/admin';
 import { bearer } from 'better-auth/plugins/bearer';
 import { emailOTP } from 'better-auth/plugins/email-otp';
-import { lastLoginMethod } from 'better-auth/plugins';
 import { organization } from 'better-auth/plugins/organization';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { createElement } from 'react';
@@ -26,6 +26,12 @@ function buildSocialProviders(config: ConfigService) {
     google: {
       clientId: config.getOrThrow<string>('GOOGLE_CLIENT_ID'),
       clientSecret: config.getOrThrow<string>('GOOGLE_CLIENT_SECRET'),
+      idTokenVerification: {
+        audience: [
+          config.getOrThrow<string>('GOOGLE_CLIENT_ID'),
+          '881310562687-qnro9uh0vsqqseqt3q11141jj0ij435d.apps.googleusercontent.com',
+        ],
+      },
     },
     facebook: {
       clientId: config.getOrThrow<string>('FACEBOOK_CLIENT_ID'),
@@ -34,6 +40,15 @@ function buildSocialProviders(config: ConfigService) {
     apple: {
       clientId: config.getOrThrow<string>('APPLE_CLIENT_ID'),
       clientSecret: config.getOrThrow<string>('APPLE_CLIENT_SECRET'),
+      idTokenVerification: {
+        audience: [
+          config.getOrThrow<string>('APPLE_CLIENT_ID'),
+          config.get<string>(
+            'APPLE_BUNDLE_ID',
+            'com.placeholder.linkingdreams',
+          ),
+        ],
+      },
     },
   };
 }
@@ -89,7 +104,8 @@ function buildSocialProviders(config: ConfigService) {
                   subject,
                   createElement(ActionEmail, {
                     preview: subject,
-                    intro: 'Click the button below to verify your email address.',
+                    intro:
+                      'Click the button below to verify your email address.',
                     buttonLabel: 'Verify email',
                     url,
                   }),
