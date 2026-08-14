@@ -797,8 +797,12 @@ export class TransactionsService {
         ...(dto.systemImagePublicId !== undefined && {
           systemImagePublicId: dto.systemImagePublicId,
         }),
-        ...(dto.invoiceImage !== undefined && { invoiceImage: dto.invoiceImage }),
-        ...(dto.invoiceImagePublicId !== undefined && { invoiceImagePublicId: dto.invoiceImagePublicId }),
+        ...(dto.invoiceImage !== undefined && {
+          invoiceImage: dto.invoiceImage,
+        }),
+        ...(dto.invoiceImagePublicId !== undefined && {
+          invoiceImagePublicId: dto.invoiceImagePublicId,
+        }),
       })
       .where(eq(schema.transactions.id, id))
       .returning();

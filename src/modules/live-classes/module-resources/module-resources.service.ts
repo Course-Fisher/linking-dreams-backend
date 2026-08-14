@@ -11,6 +11,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { DocumentsService } from '@shared/documents.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
@@ -27,6 +28,7 @@ export class ModuleResourcesService {
     private readonly studentAccess: StudentCourseAccessService,
     private readonly documentsService: DocumentsService,
     private readonly courseModulesService: CourseModulesService,
+    private readonly authorizationService: AuthorizationService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
@@ -159,6 +161,8 @@ export class ModuleResourcesService {
         scope,
         type: dto.type ?? 'link',
         order: maxOrder + 1,
+        createdBy: session.user.id,
+        isAdminCreated: this.authorizationService.isAdmin(session),
       })
       .returning();
 

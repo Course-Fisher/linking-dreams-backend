@@ -83,6 +83,10 @@ export const PUBLIC_COURSE_CARD_COLUMNS = {
   thumbnail: true,
   discountedPrice: true,
   promotionalVideo: true,
+  startTime: true,
+  endTime: true,
+  startHour: true,
+  endHour: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -159,7 +163,8 @@ export class CoursesService {
       createCourseDto.discountedPrice,
     );
 
-    const { discountEndsAt, ...createRest } = createCourseDto;
+    const { discountEndsAt, startTime, endTime, ...createRest } =
+      createCourseDto;
 
     const [newCourse] = await this.database
       .insert(schema.courses)
@@ -171,6 +176,8 @@ export class CoursesService {
         price: pricing.price.toString(),
         discountedPrice: pricing.discountedPrice.toString(),
         ...(discountEndsAt && { discountEndsAt: new Date(discountEndsAt) }),
+        ...(startTime && { startTime: new Date(startTime) }),
+        ...(endTime && { endTime: new Date(endTime) }),
         isPublished: false,
         status: 'draft',
       })
@@ -899,6 +906,10 @@ export class CoursesService {
       discountedPrice,
       isPublished,
       discountEndsAt,
+      startTime,
+      endTime,
+      startHour,
+      endHour,
       ...rest
     } = updateCourseDto;
 
@@ -992,6 +1003,18 @@ export class CoursesService {
       ...(title && { title, slug: newSlug }),
       ...pricingPayload,
       ...(discountEndsAt && { discountEndsAt: new Date(discountEndsAt) }),
+      ...(startTime !== undefined && {
+        startTime: startTime ? new Date(startTime) : null,
+      }),
+      ...(endTime !== undefined && {
+        endTime: endTime ? new Date(endTime) : null,
+      }),
+      ...(startHour !== undefined && {
+        startHour: startHour ? startHour : null,
+      }),
+      ...(endHour !== undefined && {
+        endHour: endHour ? endHour : null,
+      }),
       isPublished,
     };
 

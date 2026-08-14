@@ -81,8 +81,6 @@ export const courseModules = pgTable(
 
     joinClassUrl: text('join_class_url'),
     recordedClassUrl: text('recorded_class_url'),
-    startTime: timestamp('start_time'),
-    endTime: timestamp('end_time'),
 
     liveStartedAt: timestamp('live_started_at'),
     liveEndedAt: timestamp('live_ended_at'),
@@ -96,6 +94,8 @@ export const courseModules = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
+    createdBy: text('created_by'),
+    isAdminCreated: boolean('is_admin_created').default(false).notNull(),
   },
   (t) => [
     index('idx_course_modules_course').on(t.courseId),
@@ -122,6 +122,8 @@ export const moduleNotes = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
+    createdBy: text('created_by'),
+    isAdminCreated: boolean('is_admin_created').default(false).notNull(),
   },
   (t) => [
     index('idx_module_notes_module').on(t.moduleId),
@@ -172,6 +174,8 @@ export const moduleResources = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
+    createdBy: text('created_by'),
+    isAdminCreated: boolean('is_admin_created').default(false).notNull(),
   },
   (t) => [
     index('idx_module_resources_module').on(t.moduleId),
@@ -220,6 +224,8 @@ export const moduleAssignments = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
+    createdBy: text('created_by'),
+    isAdminCreated: boolean('is_admin_created').default(false).notNull(),
   },
   (t) => [
     index('idx_module_assignments_module').on(t.moduleId),
@@ -304,6 +310,8 @@ export const moduleAnnouncements = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
+    createdBy: text('created_by'),
+    isAdminCreated: boolean('is_admin_created').default(false).notNull(),
   },
   (t) => [
     index('idx_module_announcements_module').on(t.moduleId),

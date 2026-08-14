@@ -1,7 +1,6 @@
 import {
   IsArray,
   IsBoolean,
-  IsDateString,
   IsIn,
   IsNumber,
   IsObject,
@@ -11,7 +10,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 
 const MODULE_STATUSES = [
   'draft',
@@ -78,16 +77,6 @@ export class CreateCourseModuleDto {
   @IsOptional()
   @IsString()
   recordedClassUrl?: string;
-
-  @IsOptional()
-  @Transform(({ value }: { value: unknown }) => value || undefined)
-  @IsDateString()
-  startTime?: string;
-
-  @IsOptional()
-  @Transform(({ value }: { value: unknown }) => value || undefined)
-  @IsDateString()
-  endTime?: string;
 
   @IsOptional()
   @IsBoolean()

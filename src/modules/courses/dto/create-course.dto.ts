@@ -1,6 +1,7 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsDateString,
   IsNumber,
   IsOptional,
   IsString,
@@ -85,4 +86,22 @@ export class CreateCourseDto {
   @IsBoolean()
   @IsOptional()
   hasCertificate?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => value || undefined)
+  @IsDateString()
+  startTime?: string;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => value || undefined)
+  @IsDateString()
+  endTime?: string;
+
+  @IsOptional()
+  @IsString()
+  startHour?: string;
+
+  @IsOptional()
+  @IsString()
+  endHour?: string;
 }
