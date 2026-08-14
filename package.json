@@ -119,6 +119,18 @@
       "**/*.(t|j)s"
     ],
     "coverageDirectory": "../coverage",
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "moduleNameMapper": {
+      "^@db/(.*)$": "<rootDir>/common/database/$1",
+      "^@shared/(.*)$": "<rootDir>/common/shared/$1",
+      "^@cloudinary/(.*)$": "<rootDir>/common/cloudinary/$1",
+      "^@email/(.*)$": "<rootDir>/common/email/$1",
+      "^@decorators/(.*)$": "<rootDir>/common/decorators/$1",
+      "^@dto/(.*)$": "<rootDir>/common/dto/$1",
+      "^@filters/(.*)$": "<rootDir>/common/filters/$1",
+      "^@utils/(.*)$": "<rootDir>/common/utils/$1",
+      "^@config/(.*)$": "<rootDir>/config/$1",
+      "^@modules/(.*)$": "<rootDir>/modules/$1"
+    }
   }
 }

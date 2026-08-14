@@ -13,6 +13,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CreateCourseModuleDto } from './dto/create-course-module.dto';
@@ -29,6 +30,7 @@ export class CourseModulesService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnership: CourseOwnershipService,
     private readonly studentAccess: StudentCourseAccessService,
+    private readonly authorizationService: AuthorizationService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
@@ -58,14 +60,7 @@ export class CourseModulesService {
       .where(eq(schema.courseModules.courseId, courseId))
       .limit(1);
 
-    const {
-      startTime,
-      endTime,
-      price,
-      type: _ignoredType,
-      offerData,
-      ...rest
-    } = dto;
+    const { price, type: _ignoredType, offerData, ...rest } = dto;
 
     const [created] = await this.database
       .insert(schema.courseModules)
@@ -75,9 +70,9 @@ export class CourseModulesService {
         type,
         offerData: type === 'offer' ? (offerData ?? null) : null,
         order: maxOrder + 1,
-        startTime: startTime ? new Date(startTime) : null,
-        endTime: endTime ? new Date(endTime) : null,
         price: price !== undefined ? String(price) : null,
+        createdBy: session.user.id,
+        isAdminCreated: this.authorizationService.isAdmin(session),
       })
       .returning();
 
@@ -192,8 +187,6 @@ export class CourseModulesService {
     await this.courseOwnership.assertCourseOwnership(current.courseId, session);
 
     const {
-      startTime,
-      endTime,
       price,
       type: _ignoredType,
       offerData: _ignoredOfferData,
@@ -208,12 +201,6 @@ export class CourseModulesService {
       .update(schema.courseModules)
       .set({
         ...rest,
-        ...(startTime !== undefined && {
-          startTime: startTime ? new Date(startTime) : null,
-        }),
-        ...(endTime !== undefined && {
-          endTime: endTime ? new Date(endTime) : null,
-        }),
         ...(price !== undefined && { price: String(price) }),
         ...(enteringLive && { liveStartedAt: new Date(), liveEndedAt: null }),
         ...(enteringCompleted && { liveEndedAt: new Date() }),
@@ -544,7 +531,6 @@ export class CourseModulesService {
         order: schema.courseModules.order,
         price: schema.courseModules.price,
         status: schema.courseModules.status,
-        startTime: schema.courseModules.startTime,
       })
       .from(schema.courseModules)
       .where(

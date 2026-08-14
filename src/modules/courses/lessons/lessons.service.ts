@@ -12,6 +12,7 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { ResourcesService } from '../resources/resources.service';
@@ -37,6 +38,7 @@ export class LessonsService {
     private readonly resourcesService: ResourcesService,
     private readonly assignmentsService: AssignmentsService,
     private readonly announcementsService: AnnouncementsService,
+    private readonly authorizationService: AuthorizationService,
   ) {}
 
   async create(
@@ -91,6 +93,8 @@ export class LessonsService {
         order: maxOrder + 1,
         isFreePreview: isFreePreview ?? false,
         isPublished: isPublished ?? false,
+        createdBy: session.user.id,
+        isAdminCreated: this.authorizationService.isAdmin(session),
       })
       .returning();
 

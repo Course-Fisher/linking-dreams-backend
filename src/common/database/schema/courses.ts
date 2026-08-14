@@ -8,6 +8,7 @@ import {
   pgEnum,
   pgTable,
   text,
+  time,
   timestamp,
   uniqueIndex,
   varchar,
@@ -106,6 +107,11 @@ export const courses = pgTable(
     discountEndsAt: timestamp('discount_ends_at'),
     hasCertificate: boolean('has_certificate').default(false).notNull(),
 
+    startTime: timestamp('start_time'),
+    endTime: timestamp('end_time'),
+    startHour: time('start_hour'),
+    endHour: time('end_hour'),
+
     teacherId: text('teacher_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -144,6 +150,9 @@ export const sections = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
+
+    createdBy: text('created_by'),
+    isAdminCreated: boolean('is_admin_created').default(false).notNull(),
   },
   (t) => [uniqueIndex('uq_section_slug_course').on(t.courseId, t.slug)],
 );
@@ -173,6 +182,9 @@ export const lessons = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
+
+    createdBy: text('created_by'),
+    isAdminCreated: boolean('is_admin_created').default(false).notNull(),
   },
   (t) => [uniqueIndex('uq_lesson_slug_section').on(t.sectionId, t.slug)],
 );

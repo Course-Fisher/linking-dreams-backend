@@ -737,9 +737,13 @@ export class EnrollmentsService {
         courseId: schema.courseModules.courseId,
         title: schema.courseModules.title,
         order: schema.courseModules.order,
-        startTime: schema.courseModules.startTime,
+        startTime: schema.courses.startTime,
       })
       .from(schema.courseModules)
+      .innerJoin(
+        schema.courses,
+        eq(schema.courses.id, schema.courseModules.courseId),
+      )
       .where(
         and(
           inArray(schema.courseModules.courseId, courseIds),
@@ -875,10 +879,14 @@ export class EnrollmentsService {
       .select({
         id: schema.courseModules.id,
         title: schema.courseModules.title,
-        startTime: schema.courseModules.startTime,
+        startTime: schema.courses.startTime,
         order: schema.courseModules.order,
       })
       .from(schema.courseModules)
+      .innerJoin(
+        schema.courses,
+        eq(schema.courses.id, schema.courseModules.courseId),
+      )
       .where(
         and(
           eq(schema.courseModules.courseId, enrollment.courseId),

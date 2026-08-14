@@ -13,6 +13,7 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CreateSectionDto } from './dto/create-section.dto';
@@ -57,6 +58,7 @@ export class SectionsService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly courseOwnershipService: CourseOwnershipService,
     private readonly studentAccess: StudentCourseAccessService,
+    private readonly authorizationService: AuthorizationService,
   ) {}
 
   async create(
@@ -107,6 +109,8 @@ export class SectionsService {
         }),
         price:
           sectionPricing.price == null ? null : sectionPricing.price.toString(),
+        createdBy: session.user.id,
+        isAdminCreated: this.authorizationService.isAdmin(session),
       })
       .returning();
 
