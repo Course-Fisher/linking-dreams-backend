@@ -22,6 +22,7 @@ export const TYPES_BY_CATEGORY: Record<
     'course_unpublished',
     'course_rejected',
     'course_review_reply',
+    'course_review_submitted',
   ],
   commerce: [
     'enrollment',
@@ -65,6 +66,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   course_unpublished: 'Course unpublished',
   course_rejected: 'Course rejected',
   course_review_reply: 'Review thread reply',
+  course_review_submitted: 'Review submitted',
   course_completed: 'Course completed',
   transaction_initiated: 'Payment started',
   transaction_completed: 'Payment completed',

@@ -17,7 +17,7 @@ export class CourseReviewService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
-  ) {}
+  ) { }
 
   async getThread(courseId: number) {
     return this.database.query.courseReviewEvents.findMany({
@@ -32,7 +32,7 @@ export class CourseReviewService {
   async submitForReview(courseId: number) {
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, courseId),
-      columns: { status: true },
+      columns: { status: true, title: true, teacherId: true },
     });
     if (!course) throw new NotFoundException('Course not found');
     if (course.status === 'pending') {
@@ -43,6 +43,12 @@ export class CourseReviewService {
       .update(schema.courses)
       .set({ status: 'pending' })
       .where(eq(schema.courses.id, courseId));
+
+    this.eventEmitter.emit('course.review.submitted', {
+      courseId,
+      title: course.title,
+      teacherId: course.teacherId,
+    });
 
     return { message: 'Course submitted for review' };
   }
@@ -126,6 +132,14 @@ export class CourseReviewService {
         authorRole: 'admin',
         message,
       });
+    });
+
+    this.eventEmitter.emit('course.review.replied', {
+      courseId,
+      title: course.title,
+      teacherId: course.teacherId,
+      authorRole: 'admin',
+      message,
     });
 
     return { message: 'Changes requested' };

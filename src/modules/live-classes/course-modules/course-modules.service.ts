@@ -531,6 +531,7 @@ export class CourseModulesService {
         order: schema.courseModules.order,
         price: schema.courseModules.price,
         status: schema.courseModules.status,
+        isAdminCreated: schema.courseModules.isAdminCreated,
       })
       .from(schema.courseModules)
       .where(

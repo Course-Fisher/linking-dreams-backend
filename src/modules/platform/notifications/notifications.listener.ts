@@ -6,7 +6,7 @@ import { NotificationsService } from './notifications.service';
 export class NotificationsListener {
   private readonly logger = new Logger(NotificationsListener.name);
 
-  constructor(private readonly notificationsService: NotificationsService) {}
+  constructor(private readonly notificationsService: NotificationsService) { }
 
   @OnEvent('user.signed_up')
   async handleUserSignedUp(payload: {
@@ -92,11 +92,11 @@ export class NotificationsListener {
 
       const instructorNotification = payload.teacherId
         ? this.notificationsService.create({
-            userId: payload.teacherId,
-            type: 'course_published',
-            relatedId: payload.courseId,
-            message: `Your course "${payload.title}" is now published.`,
-          })
+          userId: payload.teacherId,
+          type: 'course_published',
+          relatedId: payload.courseId,
+          message: `Your course "${payload.title}" is now published.`,
+        })
         : Promise.resolve();
 
       await Promise.all([studentNotifications, instructorNotification]);
@@ -124,11 +124,11 @@ export class NotificationsListener {
 
       const instructorNotification = payload.teacherId
         ? this.notificationsService.create({
-            userId: payload.teacherId,
-            type: 'course_unpublished',
-            relatedId: payload.courseId,
-            message: `Your course "${payload.title}" was unpublished.`,
-          })
+          userId: payload.teacherId,
+          type: 'course_unpublished',
+          relatedId: payload.courseId,
+          message: `Your course "${payload.title}" was unpublished.`,
+        })
         : Promise.resolve();
 
       await Promise.all([studentNotifications, instructorNotification]);
@@ -155,6 +155,23 @@ export class NotificationsListener {
       });
     } catch (error) {
       this.logger.error('Failed to handle course.rejected', error);
+    }
+  }
+
+  @OnEvent('course.review.submitted')
+  async handleCourseReviewSubmitted(payload: {
+    courseId: number;
+    title: string;
+    teacherId: string;
+  }) {
+    try {
+      await this.notificationsService.notifyAdmins({
+        type: 'course_review_submitted',
+        relatedId: payload.courseId,
+        message: `"${payload.title}" was submitted for review.`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle course.review.submitted', error);
     }
   }
 
@@ -230,11 +247,11 @@ export class NotificationsListener {
 
       const instructorNotification = payload.teacherId
         ? this.notificationsService.create({
-            userId: payload.teacherId,
-            type: 'enrollment',
-            relatedId: payload.enrollmentId,
-            message: `${payload.studentName} just enrolled in your course "${payload.courseTitle}".`,
-          })
+          userId: payload.teacherId,
+          type: 'enrollment',
+          relatedId: payload.enrollmentId,
+          message: `${payload.studentName} just enrolled in your course "${payload.courseTitle}".`,
+        })
         : Promise.resolve();
 
       await Promise.all([studentNotification, instructorNotification]);
@@ -261,11 +278,11 @@ export class NotificationsListener {
 
       const instructorNotification = payload.teacherId
         ? this.notificationsService.create({
-            userId: payload.teacherId,
-            type: 'transaction_initiated',
-            relatedId: payload.transactionId,
-            message: `${payload.studentName} started enrolling in your course "${payload.courseTitle}".`,
-          })
+          userId: payload.teacherId,
+          type: 'transaction_initiated',
+          relatedId: payload.transactionId,
+          message: `${payload.studentName} started enrolling in your course "${payload.courseTitle}".`,
+        })
         : Promise.resolve();
 
       const adminNotification = this.notificationsService.notifyAdmins({
@@ -310,11 +327,11 @@ export class NotificationsListener {
       const instructorNotification =
         approved && payload.teacherId
           ? this.notificationsService.create({
-              userId: payload.teacherId,
-              type: 'transaction_completed',
-              relatedId: payload.transactionId,
-              message: `${payload.studentName} successfully enrolled in your course "${payload.courseTitle}".`,
-            })
+            userId: payload.teacherId,
+            type: 'transaction_completed',
+            relatedId: payload.transactionId,
+            message: `${payload.studentName} successfully enrolled in your course "${payload.courseTitle}".`,
+          })
           : Promise.resolve();
 
       const adminNotification = this.notificationsService.notifyAdmins({
@@ -345,11 +362,11 @@ export class NotificationsListener {
     try {
       const instructorNotification = payload.teacherId
         ? this.notificationsService.create({
-            userId: payload.teacherId,
-            type: 'refund_requested',
-            relatedId: payload.refundRequestId,
-            message: `${payload.studentName} requested a refund for "${payload.courseTitle}".`,
-          })
+          userId: payload.teacherId,
+          type: 'refund_requested',
+          relatedId: payload.refundRequestId,
+          message: `${payload.studentName} requested a refund for "${payload.courseTitle}".`,
+        })
         : Promise.resolve();
 
       const adminNotification = this.notificationsService.notifyAdmins({
@@ -405,11 +422,11 @@ export class NotificationsListener {
 
       const instructorNotification = payload.teacherId
         ? this.notificationsService.create({
-            userId: payload.teacherId,
-            type: 'review',
-            relatedId: payload.reviewId,
-            message,
-          })
+          userId: payload.teacherId,
+          type: 'review',
+          relatedId: payload.reviewId,
+          message,
+        })
         : Promise.resolve();
 
       await instructorNotification;
@@ -435,11 +452,11 @@ export class NotificationsListener {
 
       const instructorNotification = payload.teacherId
         ? this.notificationsService.create({
-            userId: payload.teacherId,
-            type: 'course_completed',
-            relatedId: payload.enrollmentId,
-            message: `A student just completed your course "${payload.courseTitle}".`,
-          })
+          userId: payload.teacherId,
+          type: 'course_completed',
+          relatedId: payload.enrollmentId,
+          message: `A student just completed your course "${payload.courseTitle}".`,
+        })
         : Promise.resolve();
 
       await Promise.all([studentNotification, instructorNotification]);
@@ -504,11 +521,11 @@ export class NotificationsListener {
       const instructorNotification =
         payload.teacherId && payload.teacherId !== payload.authorId
           ? this.notificationsService.create({
-              userId: payload.teacherId,
-              type: 'qa_question',
-              relatedId: payload.questionId,
-              message: `${payload.authorName} asked a question in "${payload.courseTitle}": ${payload.title}`,
-            })
+            userId: payload.teacherId,
+            type: 'qa_question',
+            relatedId: payload.questionId,
+            message: `${payload.authorName} asked a question in "${payload.courseTitle}": ${payload.title}`,
+          })
           : Promise.resolve();
 
       await instructorNotification;
