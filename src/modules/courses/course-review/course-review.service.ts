@@ -113,7 +113,7 @@ export class CourseReviewService {
   async requestChanges(courseId: number, authorId: string, message: string) {
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, courseId),
-      columns: { status: true },
+      columns: { status: true, title: true, teacherId: true },
     });
     if (!course) throw new NotFoundException('Course not found');
     if (course.status !== 'pending') {
