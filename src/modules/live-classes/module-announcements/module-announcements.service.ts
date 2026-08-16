@@ -235,7 +235,9 @@ export class ModuleAnnouncementsService {
       )
       .orderBy(asc(schema.moduleAnnouncements.createdAt));
 
-    return this.withFilesMany(rows);
+    return this.withFilesMany(
+      rows.map(({ createdBy, ...publicAnnouncement }) => publicAnnouncement),
+    );
   }
 
   async findOne(announcementId: number, session: UserSession) {
@@ -271,7 +273,8 @@ export class ModuleAnnouncementsService {
     ) {
       throw new NotFoundException('Announcement not found');
     }
-    return this.withFiles(announcement);
+    const { createdBy, ...publicAnnouncement } = announcement;
+    return this.withFiles(publicAnnouncement);
   }
 
   async update(

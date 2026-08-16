@@ -127,8 +127,9 @@ export class CourseModulesService {
 
     return rows.map((m) => {
       const isUnlocked = accessible.has(m.id);
+      const { createdBy, ...publicModule } = m;
       return {
-        ...m,
+        ...publicModule,
         ...(isUnlocked
           ? null
           : {
@@ -166,7 +167,10 @@ export class CourseModulesService {
       throw new ForbiddenException('You do not have access to this module');
     }
 
-    if (courseModule.type !== 'offer') return courseModule;
+    if (courseModule.type !== 'offer') {
+      const { createdBy, ...publicModule } = courseModule;
+      return publicModule;
+    }
 
     const response = await this.database.query.moduleOfferResponses.findFirst({
       where: and(
@@ -175,7 +179,8 @@ export class CourseModulesService {
       ),
       columns: { id: true },
     });
-    return { ...courseModule, hasResponded: !!response };
+    const { createdBy, ...publicModule } = courseModule;
+    return { ...publicModule, hasResponded: !!response };
   }
 
   async update(

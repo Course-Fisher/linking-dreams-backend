@@ -624,6 +624,7 @@ export class CoursesService {
             description: true,
             order: true,
             isFree: true,
+            isAdminCreated: true,
           },
           with: {
             lessons: {
@@ -636,6 +637,7 @@ export class CoursesService {
                 order: true,
                 type: true,
                 isFreePreview: true,
+                isAdminCreated: true,
                 videoUrl: true,
                 videoDuration: true,
               },

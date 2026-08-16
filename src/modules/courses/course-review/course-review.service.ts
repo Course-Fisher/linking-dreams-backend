@@ -17,7 +17,7 @@ export class CourseReviewService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
-  ) { }
+  ) {}
 
   async getThread(courseId: number) {
     return this.database.query.courseReviewEvents.findMany({

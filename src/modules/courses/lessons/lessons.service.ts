@@ -205,7 +205,7 @@ export class LessonsService {
       this.announcementsService.findByLessonsForStudent([lessonId], userId),
     ]);
 
-    const { section, ...lessonFields } = lesson;
+    const { createdBy, section, ...lessonFields } = lesson;
 
     return {
       ...(unlocked
