@@ -36,6 +36,7 @@ const SECTION_PUBLIC_COLUMNS = {
   description: true,
   order: true,
   isFree: true,
+  isAdminCreated: true,
 } as const;
 
 const LESSON_PREVIEW_COLUMNS = {
@@ -49,6 +50,7 @@ const LESSON_PREVIEW_COLUMNS = {
   content: true,
   order: true,
   isFreePreview: true,
+  isAdminCreated: true,
 } as const;
 
 @Injectable()

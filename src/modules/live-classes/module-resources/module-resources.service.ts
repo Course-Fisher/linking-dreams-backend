@@ -235,7 +235,9 @@ export class ModuleResourcesService {
       )
       .orderBy(asc(schema.moduleResources.order));
 
-    return this.withFilesMany(rows);
+    return this.withFilesMany(
+      rows.map(({ createdBy, ...publicResource }) => publicResource),
+    );
   }
 
   async findOne(resourceId: number, session: UserSession) {
@@ -271,7 +273,8 @@ export class ModuleResourcesService {
     ) {
       throw new NotFoundException('Resource not found');
     }
-    return this.withFiles(resource);
+    const { createdBy, ...publicResource } = resource;
+    return this.withFiles(publicResource);
   }
 
   async update(

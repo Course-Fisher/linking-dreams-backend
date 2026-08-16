@@ -217,7 +217,9 @@ export class ModuleNotesService {
       )
       .orderBy(asc(schema.moduleNotes.createdAt));
 
-    return this.withFilesMany(rows);
+    return this.withFilesMany(
+      rows.map(({ createdBy, ...publicNote }) => publicNote),
+    );
   }
 
   async findOne(noteId: number, session: UserSession) {
@@ -251,7 +253,8 @@ export class ModuleNotesService {
     ) {
       throw new NotFoundException('Note not found');
     }
-    return this.withFiles(note);
+    const { createdBy, ...publicNote } = note;
+    return this.withFiles(publicNote);
   }
 
   async update(noteId: number, dto: UpdateModuleNoteDto, session: UserSession) {

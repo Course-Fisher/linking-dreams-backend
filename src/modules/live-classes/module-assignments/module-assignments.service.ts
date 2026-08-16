@@ -242,7 +242,9 @@ export class ModuleAssignmentsService {
       )
       .orderBy(asc(schema.moduleAssignments.order));
 
-    return this.withFilesMany(rows);
+    return this.withFilesMany(
+      rows.map(({ createdBy, ...publicAssignment }) => publicAssignment),
+    );
   }
 
   async findOne(assignmentId: number, session: UserSession) {
@@ -276,7 +278,8 @@ export class ModuleAssignmentsService {
         'You must have access to this module to view this assignment',
       );
     }
-    return this.withFiles(assignment);
+    const { createdBy, ...publicAssignment } = assignment;
+    return this.withFiles(publicAssignment);
   }
 
   async update(
