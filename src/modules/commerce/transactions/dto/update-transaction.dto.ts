@@ -1,4 +1,4 @@
-import { IsOptional, IsString } from 'class-validator';
+import { IsIn, IsOptional, IsString } from 'class-validator';
 
 export class UpdateTransactionDto {
   @IsOptional()
@@ -24,4 +24,13 @@ export class UpdateTransactionDto {
   @IsOptional()
   @IsString()
   invoiceImagePublicId?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['pending', 'completed', 'failed', 'refunded'])
+  status?: string;
+
+  @IsOptional()
+  @IsString()
+  adminRemarks?: string;
 }
