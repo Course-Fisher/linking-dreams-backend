@@ -118,8 +118,9 @@ export class TransactionsController {
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateTransactionDto,
+    @Session() session: UserSession,
   ) {
-    return this.transactionsService.update(id, dto);
+    return this.transactionsService.update(id, dto, session);
   }
 
   @ApiExcludeEndpoint()
