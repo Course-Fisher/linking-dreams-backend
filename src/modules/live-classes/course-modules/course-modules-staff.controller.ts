@@ -9,7 +9,6 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -18,7 +17,6 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
-import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
 import { AuthorizationService } from '@shared/authorization.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { ReorderDto } from '@dto/reorder.dto';
@@ -32,7 +30,6 @@ import { UpdateModuleOfferDto } from './dto/update-module-offer.dto';
 @ApiTags('Course Modules')
 @ApiBearerAuth()
 @Controller('courses/:courseId/manage-modules')
-@UseGuards(CourseOwnershipGuard)
 export class CourseModulesStaffController {
   constructor(
     private readonly courseModulesService: CourseModulesService,
