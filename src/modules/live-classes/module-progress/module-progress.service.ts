@@ -97,7 +97,16 @@ export class ModuleProgressService {
       }
     }
 
-    return { progress, courseCompleted };
+    return {
+      progress: {
+        moduleId: progress.moduleId,
+        isCompleted: progress.isCompleted,
+        watchedSeconds: progress.watchedSeconds,
+        lastWatchedAt: progress.lastWatchedAt,
+        completedAt: progress.completedAt,
+      },
+      courseCompleted,
+    };
   }
 
   async getCourseProgress(courseId: number, session: UserSession) {
