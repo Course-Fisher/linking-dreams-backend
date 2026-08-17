@@ -112,6 +112,15 @@ export class CourseModulesService {
           eq(schema.courseModules.isPublished, true),
         ),
         orderBy: asc(schema.courseModules.order),
+        columns: {
+          id: true,
+          title: true,
+          description: true,
+          type: true,
+          offerData: true,
+          status: true,
+          isAdminCreated: true,
+        },
       }),
       this.database.query.moduleOfferResponses.findMany({
         where: and(
@@ -125,24 +134,17 @@ export class CourseModulesService {
     const accessible = new Set(accessibleIds);
     const responded = new Set(responses.map((r) => r.moduleId));
 
-    return rows.map((m) => {
-      const isUnlocked = accessible.has(m.id);
-      const { createdBy, ...publicModule } = m;
-      return {
-        ...publicModule,
-        ...(isUnlocked
-          ? null
-          : {
-              joinClassUrl: null,
-              recordedClassUrl: null,
-              offerData: null,
-              liveStartedAt: null,
-              liveEndedAt: null,
-            }),
-        isUnlocked,
-        hasResponded: m.type === 'offer' ? responded.has(m.id) : undefined,
-      };
-    });
+    return rows.map((m) => ({
+      id: m.id,
+      title: m.title,
+      description: m.description,
+      type: m.type,
+      offerData: accessible.has(m.id) ? m.offerData : null,
+      status: m.status,
+      isAdminCreated: m.isAdminCreated,
+      isUnlocked: accessible.has(m.id),
+      hasResponded: m.type === 'offer' ? responded.has(m.id) : undefined,
+    }));
   }
 
   async findOneForInstructor(moduleId: number, session: UserSession) {
@@ -155,8 +157,27 @@ export class CourseModulesService {
   }
 
   async findOneForStudent(moduleId: number, session: UserSession) {
-    const courseModule = await this.getModuleOrThrow(moduleId);
-    if (!courseModule.isPublished) throw new NotFoundException();
+    const courseModule = await this.database.query.courseModules.findFirst({
+      where: and(
+        eq(schema.courseModules.id, moduleId),
+        eq(schema.courseModules.isPublished, true),
+      ),
+      columns: {
+        id: true,
+        courseId: true,
+        title: true,
+        description: true,
+        type: true,
+        offerData: true,
+        joinClassUrl: true,
+        recordedClassUrl: true,
+        liveStartedAt: true,
+        liveEndedAt: true,
+        status: true,
+        isAdminCreated: true,
+      },
+    });
+    if (!courseModule) throw new NotFoundException();
 
     const hasAccess = await this.studentAccess.hasModuleAccess(
       moduleId,
@@ -168,7 +189,7 @@ export class CourseModulesService {
     }
 
     if (courseModule.type !== 'offer') {
-      const { createdBy, ...publicModule } = courseModule;
+      const { courseId, ...publicModule } = courseModule;
       return publicModule;
     }
 
@@ -179,7 +200,7 @@ export class CourseModulesService {
       ),
       columns: { id: true },
     });
-    const { createdBy, ...publicModule } = courseModule;
+    const { courseId, ...publicModule } = courseModule;
     return { ...publicModule, hasResponded: !!response };
   }
 
