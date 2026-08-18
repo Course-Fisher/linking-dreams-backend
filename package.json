@@ -31,6 +31,7 @@
     "db:seed:ai": "tsx scripts/seed/seed-ai-category.ts",
     "db:seed:bootcamp": "tsx scripts/seed/seed-bootcamp-course.ts",
     "db:seed:complete-course": "tsx scripts/seed/seed-complete-course.ts",
+    "db:seed:module-types": "tsx scripts/seed/seed-module-types-course.ts",
     "db:seed:advertisements": "tsx scripts/seed/seed-advertisements.ts",
     "db:backfill:email-verified": "tsx scripts/backfill-email-verified.ts",
     "db:backfill:ledger": "tsx scripts/backfill-ledger.ts"

@@ -36,6 +36,7 @@ import { QaModule } from '@modules/learning/qa/qa.module';
 import { AttendanceModule } from '@modules/learning/attendance/attendance.module';
 import { InstructorDocumentsModule } from '@modules/users/instructor-documents/instructor-documents.module';
 
+import { AccountsModule } from '@modules/users/accounts/accounts.module';
 import { StudentsModule } from '@modules/users/students/students.module';
 import { InstructorProfilesModule } from '@modules/users/instructor-profiles/instructor-profiles.module';
 import { InstructorAnalyticsModule } from '@modules/users/instructor-analytics/instructor-analytics.module';
@@ -45,6 +46,7 @@ import { AdvertisementsModule } from '@modules/platform/advertisements/advertise
 import { FaqsModule } from '@modules/platform/faqs/faqs.module';
 import { NotificationsModule } from '@modules/platform/notifications/notifications.module';
 import { SettingsModule } from '@modules/platform/settings/settings.module';
+import { UiPreferencesModule } from '@modules/platform/ui-preferences/ui-preferences.module';
 import { AdminAnalyticsModule } from '@modules/platform/admin-analytics/admin-analytics.module';
 
 import { InstructorModule } from '@modules/instructor/instructor.module';
@@ -61,6 +63,7 @@ import { ModuleAnnouncementsModule } from '@modules/live-classes/module-announce
 import { ModuleQueriesModule } from '@modules/live-classes/module-queries/module-queries.module';
 import { ModuleAttendanceModule } from '@modules/live-classes/module-attendance/module-attendance.module';
 import { ModuleProgressModule } from '@modules/live-classes/module-progress/module-progress.module';
+import { ClassRemindersModule } from '@modules/live-classes/class-reminders/class-reminders.module';
 
 @Module({
   imports: [
@@ -110,6 +113,7 @@ import { ModuleProgressModule } from '@modules/live-classes/module-progress/modu
     InstructorDocumentsModule,
 
     StudentsModule,
+    AccountsModule,
     InstructorProfilesModule,
     InstructorAnalyticsModule,
 
@@ -118,6 +122,7 @@ import { ModuleProgressModule } from '@modules/live-classes/module-progress/modu
     FaqsModule,
     NotificationsModule,
     SettingsModule,
+    UiPreferencesModule,
     AdminAnalyticsModule,
 
     InstructorModule,
@@ -134,6 +139,7 @@ import { ModuleProgressModule } from '@modules/live-classes/module-progress/modu
     ModuleQueriesModule,
     ModuleAttendanceModule,
     ModuleProgressModule,
+    ClassRemindersModule,
   ],
   controllers: [],
   providers: [],

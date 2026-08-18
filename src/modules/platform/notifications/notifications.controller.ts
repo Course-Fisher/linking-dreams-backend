@@ -73,8 +73,9 @@ export class NotificationsController {
 
     if (this.authorizationService.isAdmin(session))
       return this.notificationsService.findAllForAdmin({
-        userId: query.studentId ?? session.user.id,
+        userId: query.studentId,
         type,
+        audience: query.audience,
         isRead: query.isRead,
         page: query.page ?? 1,
         limit: query.limit,

@@ -148,6 +148,7 @@ function buildSocialProviders(config: ConfigService) {
                 otpLength: 6,
                 expiresIn: 60 * 10,
                 sendVerificationOnSignUp: true,
+                changeEmail: { enabled: true },
                 sendVerificationOTP: async ({ email, otp, type }, ctx) => {
                   const requestOrigin = ctx?.request?.headers.get('origin');
                   const requestHostname = requestOrigin
@@ -164,13 +165,17 @@ function buildSocialProviders(config: ConfigService) {
                       ? 'Reset your Linking Dreams password'
                       : type === 'email-verification'
                         ? 'Verify your Linking Dreams email address'
-                        : 'Your Linking Dreams sign-in code';
+                        : type === 'change-email'
+                          ? 'Confirm your new Linking Dreams email'
+                          : 'Your Linking Dreams sign-in code';
                   const intro =
                     type === 'forget-password'
                       ? 'Use the code below to reset your password.'
                       : type === 'email-verification'
                         ? 'Use the code below to verify your email address.'
-                        : 'Use the code below to sign in.';
+                        : type === 'change-email'
+                          ? 'Use the code below to confirm changing your email address.'
+                          : 'Use the code below to sign in.';
                   await emailService.send(
                     email,
                     subject,

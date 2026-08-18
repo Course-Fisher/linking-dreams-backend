@@ -59,6 +59,9 @@ const STUDENT_FIELDS = {
   email: schema.user.email,
   image: schema.user.image,
   createdAt: schema.user.createdAt,
+  banned: schema.user.banned,
+  banReason: schema.user.banReason,
+  banExpires: schema.user.banExpires,
 } as const;
 
 const STUDENT_FIELDS_WITH_CRN = {

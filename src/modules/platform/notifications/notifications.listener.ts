@@ -905,4 +905,60 @@ export class NotificationsListener {
       this.logger.error('Failed to handle module.offer.responded', error);
     }
   }
+
+  @OnEvent('class.reminder')
+  async handleClassReminder(payload: {
+    courseId: number;
+    courseTitle: string;
+    startHour: string;
+    kind: 't_minus_60' | 'start';
+    studentIds: string[];
+  }) {
+    try {
+      const message =
+        payload.kind === 't_minus_60'
+          ? `"${payload.courseTitle}" starts in 1 hour, at ${payload.startHour}.`
+          : `"${payload.courseTitle}" is starting now.`;
+
+      await this.notificationsService.createMany(
+        payload.studentIds.map((studentId) => ({
+          userId: studentId,
+          type: 'class_reminder' as const,
+          relatedId: payload.courseId,
+          message,
+        })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle class.reminder', error);
+    }
+  }
+
+  @OnEvent('module.cancelled')
+  async handleModuleCancelled(payload: {
+    moduleId: number;
+    courseId: number;
+    moduleTitle: string;
+    cancellationReason: string | null;
+    studentIds: string[];
+  }) {
+    try {
+      if (payload.studentIds.length === 0) return;
+
+      const message = payload.cancellationReason
+        ? `Class "${payload.moduleTitle}" was cancelled: ${payload.cancellationReason}`
+        : `Class "${payload.moduleTitle}" was cancelled.`;
+
+      await this.notificationsService.createMany(
+        payload.studentIds.map((studentId) => ({
+          userId: studentId,
+          type: 'class_cancelled' as const,
+          relatedId: payload.moduleId,
+          targetCourseId: payload.courseId,
+          message,
+        })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle module.cancelled', error);
+    }
+  }
 }

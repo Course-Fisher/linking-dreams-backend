@@ -30,7 +30,13 @@ export const moduleContentScopeEnum = pgEnum('module_content_scope', [
   'student',
 ]);
 
-export const moduleTypeEnum = pgEnum('module_type', ['regular', 'offer']);
+export const moduleTypeEnum = pgEnum('module_type', [
+  'regular',
+  'offer',
+  'payment',
+  'notification',
+  'ad',
+]);
 
 export const moduleBundles = pgTable(
   'module_bundles',
@@ -88,6 +94,9 @@ export const courseModules = pgTable(
     isPublished: boolean('is_published').default(false).notNull(),
     status: moduleStatusEnum('status').notNull().default('draft'),
     price: numeric({ precision: 10, scale: 2 }),
+
+    cancellationReason: text('cancellation_reason'),
+    cancelledAt: timestamp('cancelled_at'),
 
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')

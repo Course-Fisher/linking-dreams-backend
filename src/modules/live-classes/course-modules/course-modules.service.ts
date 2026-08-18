@@ -22,6 +22,9 @@ import { PriceSplitDto } from './dto/price-split.dto';
 import { SetModuleBundlesDto } from './dto/set-module-bundles.dto';
 import { UpdateModuleOfferDto } from './dto/update-module-offer.dto';
 import { RespondToOfferDto } from './dto/respond-to-offer.dto';
+import { isSlotType } from './module-type.util';
+
+type ModuleType = 'regular' | 'offer' | 'payment' | 'notification' | 'ad';
 
 @Injectable()
 export class CourseModulesService {
@@ -50,7 +53,7 @@ export class CourseModulesService {
     courseId: number,
     dto: CreateCourseModuleDto,
     session: UserSession,
-    type: 'regular' | 'offer' = 'regular',
+    type: ModuleType = 'regular',
   ) {
     await this.courseOwnership.assertCourseOwnership(courseId, session);
 
@@ -68,7 +71,7 @@ export class CourseModulesService {
         ...rest,
         courseId,
         type,
-        offerData: type === 'offer' ? (offerData ?? null) : null,
+        offerData: isSlotType(type) ? (offerData ?? null) : null,
         order: maxOrder + 1,
         price: price !== undefined ? String(price) : null,
         createdBy: session.user.id,
@@ -120,6 +123,7 @@ export class CourseModulesService {
           offerData: true,
           status: true,
           isAdminCreated: true,
+          cancellationReason: true,
         },
       }),
       this.database.query.moduleOfferResponses.findMany({
@@ -142,6 +146,7 @@ export class CourseModulesService {
       offerData: accessible.has(m.id) ? m.offerData : null,
       status: m.status,
       isAdminCreated: m.isAdminCreated,
+      cancellationReason: m.cancellationReason,
       isUnlocked: accessible.has(m.id),
       hasResponded: m.type === 'offer' ? responded.has(m.id) : undefined,
     }));
@@ -175,6 +180,7 @@ export class CourseModulesService {
         liveEndedAt: true,
         status: true,
         isAdminCreated: true,
+        cancellationReason: true,
       },
     });
     if (!courseModule) throw new NotFoundException();
@@ -222,6 +228,12 @@ export class CourseModulesService {
     const enteringLive = dto.status === 'live' && current.status !== 'live';
     const enteringCompleted =
       dto.status === 'completed' && current.status !== 'completed';
+    const enteringCancelled =
+      dto.status === 'cancelled' && current.status !== 'cancelled';
+    const leavingCancelled =
+      current.status === 'cancelled' &&
+      dto.status !== undefined &&
+      dto.status !== 'cancelled';
 
     const [updated] = await this.database
       .update(schema.courseModules)
@@ -230,9 +242,18 @@ export class CourseModulesService {
         ...(price !== undefined && { price: String(price) }),
         ...(enteringLive && { liveStartedAt: new Date(), liveEndedAt: null }),
         ...(enteringCompleted && { liveEndedAt: new Date() }),
+        ...(enteringCancelled && { cancelledAt: new Date() }),
+        ...(leavingCancelled && {
+          cancelledAt: null,
+          cancellationReason: null,
+        }),
       })
       .where(eq(schema.courseModules.id, moduleId))
       .returning();
+
+    if (enteringCancelled) {
+      await this.emitCancelled(updated);
+    }
 
     if (updated.isPublished && !current.isPublished) {
       await this.emitPublished(updated);
@@ -703,6 +724,28 @@ export class CourseModulesService {
       courseId: courseModule.courseId,
       teacherId: course?.teacherId ?? null,
       title: courseModule.title,
+    });
+  }
+
+  private async emitCancelled(
+    courseModule: typeof schema.courseModules.$inferSelect,
+  ) {
+    const rows = await this.database
+      .selectDistinct({ studentId: schema.enrollments.studentId })
+      .from(schema.enrollments)
+      .where(
+        and(
+          eq(schema.enrollments.courseId, courseModule.courseId),
+          eq(schema.enrollments.status, 'active'),
+        ),
+      );
+
+    this.eventEmitter.emit('module.cancelled', {
+      moduleId: courseModule.id,
+      courseId: courseModule.courseId,
+      moduleTitle: courseModule.title,
+      cancellationReason: courseModule.cancellationReason,
+      studentIds: rows.map((r) => r.studentId),
     });
   }
 }

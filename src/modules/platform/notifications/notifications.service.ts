@@ -25,6 +25,7 @@ import { map, filter } from 'rxjs/operators';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { PLATFORM_ORG_SLUG } from '@config/auth';
 import { paginate } from '@utils/pagination.util';
 import { AuthorizationService } from '@shared/authorization.service';
 import { OrganizationService } from '@modules/organization/organization.service';
@@ -37,6 +38,7 @@ import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
 import { SetNotificationPreferencesDto } from './dto/set-notification-preferences.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
 import { PushService } from './push.service';
+import { buildDeepLink, resolveTarget } from './notification-target';
 
 type Notification = typeof schema.notifications.$inferSelect;
 
@@ -70,10 +72,13 @@ function matchesAnyType(types: NotificationType[]): SQL {
   return inArray(schema.notifications.type, types);
 }
 
+export type NotificationAudience = 'student' | 'instructor' | 'admin';
+
 interface NotificationsQueryParams {
   userId?: string;
   type?: NotificationType[];
   isRead?: boolean;
+  audience?: NotificationAudience;
   page?: number;
   limit?: number;
   sortBy?: 'createdAt' | 'type' | 'isRead';
@@ -100,6 +105,8 @@ const NOTIFICATION_USER_COLUMNS = {
   message: true,
   imageUrl: true,
   isRead: true,
+  targetType: true,
+  targetCourseId: true,
   createdAt: true,
 } as const;
 
@@ -156,7 +163,23 @@ export class NotificationsService {
       imageUrl: n.imageUrl,
       isRead: n.isRead,
       createdAt: n.createdAt,
+      ...this.withDeepLink(n),
     };
+  }
+
+  private withDeepLink(n: {
+    type: Notification['type'];
+    relatedId: Notification['relatedId'];
+    targetType?: Notification['targetType'];
+    targetCourseId?: Notification['targetCourseId'];
+  }) {
+    const target = resolveTarget({
+      type: n.type,
+      relatedId: n.relatedId,
+      targetType: n.targetType ?? null,
+      targetCourseId: n.targetCourseId ?? null,
+    });
+    return { target, deepLink: buildDeepLink(target) };
   }
 
   async create(createNotificationDto: CreateNotificationDto) {
@@ -187,9 +210,25 @@ export class NotificationsService {
 
     if (tokens.length === 0) return;
 
+    const { target, deepLink } = this.withDeepLink(notification);
+
     await this.pushService.sendToTokens(
       tokens.map((t) => t.token),
       { title: 'Linking Dreams', body: notification.message },
+      {
+        notificationId: String(notification.id),
+        type: notification.type,
+        ...(target
+          ? {
+              targetType: target.type,
+              targetId: String(target.id),
+              ...(target.courseId !== null
+                ? { courseId: String(target.courseId) }
+                : {}),
+            }
+          : {}),
+        ...(deepLink ? { deepLink } : {}),
+      },
     );
   }
 
@@ -418,7 +457,57 @@ export class NotificationsService {
       offset,
     });
 
-    return paginate(notifications, limit, page);
+    return paginate(
+      notifications.map((n) => ({ ...n, ...this.withDeepLink(n) })),
+      limit,
+      page,
+    );
+  }
+
+  private platformMemberUserIdsSubquery() {
+    return this.database
+      .select({ userId: schema.member.userId })
+      .from(schema.member)
+      .innerJoin(
+        schema.organization,
+        eq(schema.member.organizationId, schema.organization.id),
+      )
+      .where(eq(schema.organization.slug, PLATFORM_ORG_SLUG));
+  }
+
+  private audienceCondition(audience: NotificationAudience): SQL {
+    const recipientIsInstructor = eq(schema.user.accountType, 'instructor');
+    const recipientIsStaff = inArray(
+      schema.user.id,
+      this.platformMemberUserIdsSubquery(),
+    );
+
+    const matches =
+      audience === 'admin'
+        ? recipientIsStaff
+        : audience === 'instructor'
+          ? and(recipientIsInstructor, notInArray(
+              schema.user.id,
+              this.platformMemberUserIdsSubquery(),
+            ))!
+          : and(
+              or(
+                isNull(schema.user.accountType),
+                ne(schema.user.accountType, 'instructor'),
+              )!,
+              notInArray(
+                schema.user.id,
+                this.platformMemberUserIdsSubquery(),
+              ),
+            )!;
+
+    return inArray(
+      schema.notifications.userId,
+      this.database
+        .select({ id: schema.user.id })
+        .from(schema.user)
+        .where(matches),
+    );
   }
 
   async findAllForAdmin(params: NotificationsQueryParams) {
@@ -426,6 +515,7 @@ export class NotificationsService {
       userId,
       type,
       isRead,
+      audience,
       page = 1,
       limit = 10,
       sortBy,
@@ -437,6 +527,7 @@ export class NotificationsService {
     const conditions: (SQL | undefined)[] = [];
     if (userId) conditions.push(eq(schema.notifications.userId, userId));
     if (type) conditions.push(matchesAnyType(type));
+    if (audience) conditions.push(this.audienceCondition(audience));
     if (isRead !== undefined)
       conditions.push(eq(schema.notifications.isRead, isRead));
     const whereCondition =
@@ -451,7 +542,11 @@ export class NotificationsService {
       offset,
     });
 
-    return paginate(notifications, limit, page);
+    return paginate(
+      notifications.map((n) => ({ ...n, ...this.withDeepLink(n) })),
+      limit,
+      page,
+    );
   }
 
   async getUnreadCount(session: UserSession) {
@@ -480,7 +575,7 @@ export class NotificationsService {
       throw new NotFoundException();
     }
 
-    return notification;
+    return { ...notification, ...this.withDeepLink(notification) };
   }
 
   async findOneForAdmin(id: number) {
@@ -492,7 +587,7 @@ export class NotificationsService {
       throw new NotFoundException();
     }
 
-    return notification;
+    return { ...notification, ...this.withDeepLink(notification) };
   }
 
   async markAsRead(id: number, session: UserSession) {
