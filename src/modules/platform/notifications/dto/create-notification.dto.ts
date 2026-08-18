@@ -1,6 +1,8 @@
 import { IsNumber, IsOptional, IsString, IsIn } from 'class-validator';
 import { NOTIFICATION_TYPES } from '../notification-categories';
 import type { NotificationType } from '../notification-categories';
+import { NOTIFICATION_TARGET_TYPES } from '../notification-target';
+import type { NotificationTargetType } from '../notification-target';
 
 export type { NotificationType };
 
@@ -21,4 +23,12 @@ export class CreateNotificationDto {
   @IsString()
   @IsOptional()
   imageUrl?: string;
+
+  @IsIn(NOTIFICATION_TARGET_TYPES)
+  @IsOptional()
+  targetType?: NotificationTargetType;
+
+  @IsNumber()
+  @IsOptional()
+  targetCourseId?: number;
 }

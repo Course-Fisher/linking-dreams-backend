@@ -1,4 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   cert,
   getApps,
@@ -7,7 +9,9 @@ import {
 } from 'firebase-admin/app';
 import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 
-const SERVICE_ACCOUNT: ServiceAccount = {
+const SERVICE_ACCOUNT_PATH = join(process.cwd(), 'secret.json');
+
+const STATIC_SERVICE_ACCOUNT: ServiceAccount = {
   projectId: 'course-fisher-2f8f2',
   clientEmail:
     'firebase-adminsdk-fbsvc@course-fisher-2f8f2.iam.gserviceaccount.com',
@@ -22,8 +26,9 @@ export class PushService {
 
   constructor() {
     try {
+      const serviceAccount = this.loadServiceAccount();
       const app =
-        getApps()[0] ?? initializeApp({ credential: cert(SERVICE_ACCOUNT) });
+        getApps()[0] ?? initializeApp({ credential: cert(serviceAccount) });
       this.messaging = getMessaging(app);
     } catch (error) {
       this.logger.warn(
@@ -33,9 +38,28 @@ export class PushService {
     }
   }
 
+  private loadServiceAccount(): ServiceAccount {
+    if (!existsSync(SERVICE_ACCOUNT_PATH)) {
+      return STATIC_SERVICE_ACCOUNT;
+    }
+
+    const raw = JSON.parse(readFileSync(SERVICE_ACCOUNT_PATH, 'utf-8')) as {
+      project_id: string;
+      client_email: string;
+      private_key: string;
+    };
+
+    return {
+      projectId: raw.project_id,
+      clientEmail: raw.client_email,
+      privateKey: raw.private_key,
+    };
+  }
+
   async sendToTokens(
     tokens: string[],
     notification: { title: string; body: string },
+    data?: Record<string, string>,
   ): Promise<void> {
     if (!this.messaging || tokens.length === 0) return;
 
@@ -43,6 +67,7 @@ export class PushService {
       await this.messaging.sendEachForMulticast({
         tokens,
         notification,
+        ...(data ? { data } : {}),
       });
     } catch (error) {
       this.logger.error('Failed to send push notification', error as Error);

@@ -1,15 +1,18 @@
 import { relations } from 'drizzle-orm';
 import {
   boolean,
+  date,
   index,
   integer,
   pgEnum,
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
+import { courses } from './courses';
 
 export const notificationTypeEnum = pgEnum('notification_type', [
   'announcement',
@@ -47,6 +50,22 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'forum_reply',
   'forum_reported',
   'forum_moderated',
+  'class_reminder',
+  'class_cancelled',
+]);
+
+export const notificationTargetEnum = pgEnum('notification_target', [
+  'course',
+  'module',
+  'lesson',
+  'transaction',
+  'enrollment',
+  'certificate',
+  'assignment',
+  'forum_thread',
+  'qa_question',
+  'chat',
+  'profile',
 ]);
 
 export const notifications = pgTable(
@@ -61,6 +80,10 @@ export const notifications = pgTable(
     message: text().notNull(),
     imageUrl: text('image_url'),
     isRead: boolean('is_read').default(false).notNull(),
+
+    targetType: notificationTargetEnum('target_type'),
+    targetCourseId: integer('target_course_id'),
+
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (t) => [index('idx_notifications_user_created').on(t.userId, t.createdAt)],
@@ -80,9 +103,44 @@ export const deviceTokens = pgTable(
   (t) => [index('idx_device_tokens_user').on(t.userId)],
 );
 
+export const classReminderKindEnum = pgEnum('class_reminder_kind', [
+  't_minus_60',
+  'start',
+]);
+
+export const classReminderLog = pgTable(
+  'class_reminder_log',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    courseId: integer('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+    classDate: date('class_date').notNull(),
+    kind: classReminderKindEnum('kind').notNull(),
+    sentAt: timestamp('sent_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_class_reminder_course_date_kind').on(
+      t.courseId,
+      t.classDate,
+      t.kind,
+    ),
+  ],
+);
+
 export const notificationsRelations = relations(notifications, ({ one }) => ({
   user: one(user, {
     fields: [notifications.userId],
     references: [user.id],
   }),
 }));
+
+export const classReminderLogRelations = relations(
+  classReminderLog,
+  ({ one }) => ({
+    course: one(courses, {
+      fields: [classReminderLog.courseId],
+      references: [courses.id],
+    }),
+  }),
+);

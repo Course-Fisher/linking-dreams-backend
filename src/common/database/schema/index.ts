@@ -20,6 +20,7 @@ import * as settlement from './settlement';
 import * as ledger from './ledger';
 import * as settings from './settings';
 import * as notificationPreference from './notification-preference';
+import * as uiPreference from './ui-preference';
 import * as learningContent from './learning-content';
 import * as courseModules from './course-modules';
 import * as activityLog from './activity-log';
@@ -51,6 +52,7 @@ export * from './settlement';
 export * from './ledger';
 export * from './settings';
 export * from './notification-preference';
+export * from './ui-preference';
 export * from './learning-content';
 export * from './course-modules';
 
@@ -77,6 +79,7 @@ export const schema = {
   ...ledger,
   ...settings,
   ...notificationPreference,
+  ...uiPreference,
   ...learningContent,
   ...courseModules,
   ...activityLog,

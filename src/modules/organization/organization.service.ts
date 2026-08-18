@@ -26,6 +26,7 @@ import {
 } from '@config/auth';
 import { MemberScopeService } from '@shared/member-scope.service';
 import { ActivityService } from '@modules/activity/activity.service';
+import { AccountsService } from '@modules/users/accounts/accounts.service';
 import { paginate } from '@utils/pagination.util';
 import { RoleScopeDto } from './dto/role-scope.dto';
 import {
@@ -126,10 +127,6 @@ interface OrganizationApi {
     headers: Headers;
     body: { organizationId: string; userId: string; role: string };
   }) => Promise<{ id: string }>;
-  banUser: (args: {
-    body: { userId: string; banReason?: string };
-  }) => Promise<unknown>;
-  unbanUser: (args: { body: { userId: string } }) => Promise<unknown>;
   createUser: (args: {
     body: {
       email: string;
@@ -206,6 +203,7 @@ export class OrganizationService implements OnApplicationBootstrap {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly memberScope: MemberScopeService,
     private readonly activityService: ActivityService,
+    private readonly accountsService: AccountsService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -508,11 +506,7 @@ export class OrganizationService implements OnApplicationBootstrap {
       throw new BadRequestException('An owner cannot be suspended');
     }
 
-    if (suspended) {
-      await this.authService.api.banUser({ body: { userId: target.userId } });
-    } else {
-      await this.authService.api.unbanUser({ body: { userId: target.userId } });
-    }
+    await this.accountsService.setMemberBanned(target.userId, suspended);
 
     return { success: true };
   }

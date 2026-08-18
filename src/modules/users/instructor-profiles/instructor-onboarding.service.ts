@@ -433,6 +433,9 @@ export class InstructorOnboardingService {
           columns: {
             name: true,
             email: true,
+            banned: true,
+            banReason: true,
+            banExpires: true,
           },
         },
       },
@@ -464,6 +467,9 @@ export class InstructorOnboardingService {
           columns: {
             name: true,
             email: true,
+            banned: true,
+            banReason: true,
+            banExpires: true,
           },
         },
       },
@@ -492,7 +498,13 @@ export class InstructorOnboardingService {
       where: eq(schema.instructorProfiles.id, id),
       with: {
         user: {
-          columns: { name: true, email: true },
+          columns: {
+            name: true,
+            email: true,
+            banned: true,
+            banReason: true,
+            banExpires: true,
+          },
         },
       },
     });

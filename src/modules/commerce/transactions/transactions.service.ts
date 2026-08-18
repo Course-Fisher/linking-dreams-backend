@@ -143,7 +143,7 @@ export class TransactionsService {
     private readonly instructorContext: InstructorContextService,
     private readonly cloudinary: CloudinaryService,
     private readonly ledger: LedgerService,
-  ) { }
+  ) {}
 
   private async nextCrn(
     courseId: number,
@@ -193,6 +193,30 @@ export class TransactionsService {
       systemImage: row.systemImagePublicId
         ? this.cloudinary.signUrl(row.systemImagePublicId)
         : row.systemImage,
+      invoiceImage: row.invoiceImagePublicId
+        ? this.cloudinary.signUrl(row.invoiceImagePublicId)
+        : row.invoiceImage,
+    };
+  }
+
+  private withStudentSignedImageUrls<
+    T extends {
+      paymentProofUrl: string | null;
+      paymentProofPublicId: string | null;
+      billImage: string | null;
+      billImagePublicId: string | null;
+      invoiceImage: string | null;
+      invoiceImagePublicId: string | null;
+    },
+  >(row: T): T {
+    return {
+      ...row,
+      paymentProofUrl: row.paymentProofPublicId
+        ? this.cloudinary.signUrl(row.paymentProofPublicId)
+        : row.paymentProofUrl,
+      billImage: row.billImagePublicId
+        ? this.cloudinary.signUrl(row.billImagePublicId)
+        : row.billImage,
       invoiceImage: row.invoiceImagePublicId
         ? this.cloudinary.signUrl(row.invoiceImagePublicId)
         : row.invoiceImage,
@@ -454,8 +478,13 @@ export class TransactionsService {
         remarks: true,
         adminRemarks: true,
         reviewedAt: true,
+        paymentProofUrl: true,
+        paymentProofPublicId: true,
+        contactPhone: true,
         billImage: true,
+        billImagePublicId: true,
         invoiceImage: true,
+        invoiceImagePublicId: true,
         createdAt: true,
       },
       with: {
@@ -467,7 +496,11 @@ export class TransactionsService {
       offset,
     });
 
-    return paginate(rows, limit, page);
+    return paginate(
+      rows.map((row) => this.withStudentSignedImageUrls(row)),
+      limit,
+      page,
+    );
   }
 
   async findOne(id: number, session: UserSession) {
@@ -480,8 +513,13 @@ export class TransactionsService {
         remarks: true,
         adminRemarks: true,
         reviewedAt: true,
+        paymentProofUrl: true,
+        paymentProofPublicId: true,
+        contactPhone: true,
         billImage: true,
+        billImagePublicId: true,
         invoiceImage: true,
+        invoiceImagePublicId: true,
         createdAt: true,
       },
       with: {
@@ -497,7 +535,7 @@ export class TransactionsService {
       throw new NotFoundException('Transaction not found');
     }
 
-    return transaction;
+    return this.withStudentSignedImageUrls(transaction);
   }
 
   async getInvoice(id: number, session: UserSession): Promise<InvoiceData> {
@@ -813,32 +851,31 @@ export class TransactionsService {
     if (isReviewTransition) {
       const isApprove = dto.status === 'completed';
 
-      const updated =
-        isApprove
-          ? await this.grantAccess(transaction, {
-              adminRemarks: dto.adminRemarks ?? null,
-              reviewedById: session.user.id,
-              invoiceImage: dto.invoiceImage,
-              invoiceImagePublicId: dto.invoiceImagePublicId,
-            })
-          : (
-              await this.database
-                .update(schema.transactions)
-                .set({
-                  status: 'failed',
-                  adminRemarks: dto.adminRemarks ?? null,
-                  reviewedById: session.user.id,
-                  reviewedAt: new Date(),
-                  ...(dto.invoiceImage !== undefined && {
-                    invoiceImage: dto.invoiceImage,
-                  }),
-                  ...(dto.invoiceImagePublicId !== undefined && {
-                    invoiceImagePublicId: dto.invoiceImagePublicId,
-                  }),
-                })
-                .where(eq(schema.transactions.id, id))
-                .returning()
-            )[0];
+      const updated = isApprove
+        ? await this.grantAccess(transaction, {
+            adminRemarks: dto.adminRemarks ?? null,
+            reviewedById: session.user.id,
+            invoiceImage: dto.invoiceImage,
+            invoiceImagePublicId: dto.invoiceImagePublicId,
+          })
+        : (
+            await this.database
+              .update(schema.transactions)
+              .set({
+                status: 'failed',
+                adminRemarks: dto.adminRemarks ?? null,
+                reviewedById: session.user.id,
+                reviewedAt: new Date(),
+                ...(dto.invoiceImage !== undefined && {
+                  invoiceImage: dto.invoiceImage,
+                }),
+                ...(dto.invoiceImagePublicId !== undefined && {
+                  invoiceImagePublicId: dto.invoiceImagePublicId,
+                }),
+              })
+              .where(eq(schema.transactions.id, id))
+              .returning()
+          )[0];
 
       this.eventEmitter.emit('transaction.verified', {
         transactionId: id,
@@ -915,29 +952,29 @@ export class TransactionsService {
     const updated =
       dto.action === 'approve'
         ? await this.grantAccess(transaction, {
-          adminRemarks: dto.reason ?? null,
-          reviewedById: session.user.id,
-          invoiceImage: dto.invoiceImage,
-          invoiceImagePublicId: dto.invoiceImagePublicId,
-        })
+            adminRemarks: dto.reason ?? null,
+            reviewedById: session.user.id,
+            invoiceImage: dto.invoiceImage,
+            invoiceImagePublicId: dto.invoiceImagePublicId,
+          })
         : (
-          await this.database
-            .update(schema.transactions)
-            .set({
-              status: 'failed',
-              adminRemarks: dto.reason ?? null,
-              reviewedById: session.user.id,
-              reviewedAt: new Date(),
-              ...(dto.invoiceImage !== undefined && {
-                invoiceImage: dto.invoiceImage,
-              }),
-              ...(dto.invoiceImagePublicId !== undefined && {
-                invoiceImagePublicId: dto.invoiceImagePublicId,
-              }),
-            })
-            .where(eq(schema.transactions.id, id))
-            .returning()
-        )[0];
+            await this.database
+              .update(schema.transactions)
+              .set({
+                status: 'failed',
+                adminRemarks: dto.reason ?? null,
+                reviewedById: session.user.id,
+                reviewedAt: new Date(),
+                ...(dto.invoiceImage !== undefined && {
+                  invoiceImage: dto.invoiceImage,
+                }),
+                ...(dto.invoiceImagePublicId !== undefined && {
+                  invoiceImagePublicId: dto.invoiceImagePublicId,
+                }),
+              })
+              .where(eq(schema.transactions.id, id))
+              .returning()
+          )[0];
 
     this.eventEmitter.emit('transaction.verified', {
       transactionId: id,

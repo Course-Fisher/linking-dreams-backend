@@ -35,6 +35,7 @@ lerna-debug.log*
 .env.production.local
 .env.local
 
+/secret.json
 *-firebase-adminsdk-*.json
 
 .temp

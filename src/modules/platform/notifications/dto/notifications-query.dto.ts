@@ -29,6 +29,10 @@ export class NotificationsQueryDto extends PaginationQueryDto {
   category?: NotificationCategory;
 
   @IsOptional()
+  @IsIn(['student', 'instructor', 'admin'])
+  audience?: 'student' | 'instructor' | 'admin';
+
+  @IsOptional()
   @Type(() => Boolean)
   @IsBoolean()
   isRead?: boolean;

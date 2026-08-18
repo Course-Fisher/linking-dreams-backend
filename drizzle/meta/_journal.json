@@ -365,6 +365,20 @@
       "when": 1786187315747,
       "tag": "0051_natural_white_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1786803363779,
+      "tag": "0052_lyrical_wonder_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1786848134084,
+      "tag": "0053_luxuriant_piledriver",
+      "breakpoints": true
     }
   ]
 }

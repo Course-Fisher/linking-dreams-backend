@@ -26,6 +26,7 @@ import { UpdateCourseModuleDto } from './dto/update-course-module.dto';
 import { PriceSplitDto } from './dto/price-split.dto';
 import { SetModuleBundlesDto } from './dto/set-module-bundles.dto';
 import { UpdateModuleOfferDto } from './dto/update-module-offer.dto';
+import { isSlotType } from './module-type.util';
 
 @ApiTags('Course Modules')
 @ApiBearerAuth()
@@ -132,7 +133,8 @@ export class CourseModulesStaffController {
     @Body() dto: CreateCourseModuleDto,
     @Session() session: UserSession,
   ) {
-    return this.courseModulesService.create(courseId, dto, session, 'offer');
+    const type = dto.type && isSlotType(dto.type) ? dto.type : 'offer';
+    return this.courseModulesService.create(courseId, dto, session, type);
   }
 
   @ApiExcludeEndpoint()
@@ -185,10 +187,10 @@ export class CourseModulesStaffController {
     @Session() session: UserSession,
   ) {
     const courseModule = await this.courseModulesService.getModuleOrThrow(id);
-    if (courseModule.type === 'offer') {
+    if (isSlotType(courseModule.type)) {
       if (!this.authorizationService.isAdmin(session)) {
         throw new ForbiddenException(
-          'Only platform admins can delete offer modules',
+          'Only platform admins can delete offer, payment, notification, or ad modules',
         );
       }
     }

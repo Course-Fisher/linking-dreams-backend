@@ -20,7 +20,13 @@ const MODULE_STATUSES = [
   'cancelled',
 ] as const;
 
-const MODULE_TYPES = ['regular', 'offer'] as const;
+const MODULE_TYPES = [
+  'regular',
+  'offer',
+  'payment',
+  'notification',
+  'ad',
+] as const;
 const OFFER_LAYOUTS = ['cta', 'choices', 'info'] as const;
 
 export class ChoiceDto {
@@ -101,4 +107,8 @@ export class CreateCourseModuleDto {
   @ValidateNested()
   @Type(() => OfferDataDto)
   offerData?: OfferDataDto;
+
+  @IsOptional()
+  @IsString()
+  cancellationReason?: string;
 }

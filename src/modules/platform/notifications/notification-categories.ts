@@ -54,6 +54,8 @@ export const TYPES_BY_CATEGORY: Record<
     'forum_reply',
     'forum_reported',
     'forum_moderated',
+    'class_reminder',
+    'class_cancelled',
   ],
   account: ['welcome', 'instructor_application', 'instructor_approved'],
 };
@@ -94,6 +96,8 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   forum_reply: 'Forum reply',
   forum_reported: 'Content reported',
   forum_moderated: 'Content moderated',
+  class_reminder: 'Class starting soon',
+  class_cancelled: 'Class cancelled',
 };
 
 const CATEGORY_LABELS: Record<NotificationCategory, string> = {
