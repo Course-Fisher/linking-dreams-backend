@@ -50,6 +50,7 @@ const DEFAULT_TARGET: Record<NotificationType, NotificationTargetType | null> =
     forum_moderated: 'forum_thread',
     class_reminder: 'module',
     class_cancelled: 'module',
+    promotion: null,
   };
 
 interface TargetSource {

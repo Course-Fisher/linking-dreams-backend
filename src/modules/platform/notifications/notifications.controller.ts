@@ -27,6 +27,7 @@ import { CreateNotificationDto } from './dto/create-notification.dto';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
 import {
   buildFilterOptions,
+  getSendableTypes as resolveSendableTypes,
   resolveTypeFilter,
   type FilterPersona,
 } from './notification-categories';
@@ -100,6 +101,12 @@ export class NotificationsController {
     if (this.authorizationService.isAdmin(session)) return 'admin';
     if (this.authorizationService.isInstructor(session)) return 'instructor';
     return 'student';
+  }
+
+  @Get('sendable-types')
+  @MemberHasPermission({ permissions: { notifications: ['create'] } })
+  getSendableTypes() {
+    return resolveSendableTypes();
   }
 
   @Get('unread')
