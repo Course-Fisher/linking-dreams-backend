@@ -13,7 +13,7 @@ export interface NotificationTarget {
 
 const DEFAULT_TARGET: Record<NotificationType, NotificationTargetType | null> =
   {
-    announcement: 'lesson',
+    announcement: 'course',
     review: 'course',
     enrollment: 'course',
     course_published: 'course',
@@ -48,7 +48,7 @@ const DEFAULT_TARGET: Record<NotificationType, NotificationTargetType | null> =
     forum_reply: 'forum_thread',
     forum_reported: 'forum_thread',
     forum_moderated: 'forum_thread',
-    class_reminder: 'module',
+    class_reminder: 'course',
     class_cancelled: 'module',
     promotion: null,
   };

@@ -21,7 +21,9 @@ function coerce<T extends string>(
   allowed: readonly T[],
   fallback: T,
 ): T {
-  return (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+  return (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback;
 }
 
 @Injectable()
@@ -65,7 +67,11 @@ export class UiPreferencesService {
   private sanitize(row: UiPreferences) {
     return {
       userId: row.userId,
-      fontScale: coerce(row.fontScale, FONT_SCALES, UI_PREFERENCE_DEFAULTS.fontScale),
+      fontScale: coerce(
+        row.fontScale,
+        FONT_SCALES,
+        UI_PREFERENCE_DEFAULTS.fontScale,
+      ),
       density: coerce(row.density, DENSITIES, UI_PREFERENCE_DEFAULTS.density),
       radius: coerce(row.radius, RADII, UI_PREFERENCE_DEFAULTS.radius),
       accent: coerce(row.accent, ACCENTS, UI_PREFERENCE_DEFAULTS.accent),

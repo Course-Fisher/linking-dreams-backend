@@ -50,6 +50,7 @@ import { UiPreferencesModule } from '@modules/platform/ui-preferences/ui-prefere
 import { AdminAnalyticsModule } from '@modules/platform/admin-analytics/admin-analytics.module';
 
 import { InstructorModule } from '@modules/instructor/instructor.module';
+import { HealthModule } from '@modules/health/health.module';
 import { OrganizationModule } from '@modules/organization/organization.module';
 import { ActivityModule } from '@modules/activity/activity.module';
 import { I18nModule } from '@modules/platform/i18n/i18n.module';
@@ -126,6 +127,7 @@ import { ClassRemindersModule } from '@modules/live-classes/class-reminders/clas
     AdminAnalyticsModule,
 
     InstructorModule,
+    HealthModule,
     OrganizationModule,
     ActivityModule,
     I18nModule,
