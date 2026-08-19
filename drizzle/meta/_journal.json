@@ -386,6 +386,13 @@
       "when": 1786868700465,
       "tag": "0054_blushing_gauntlet",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1786872259183,
+      "tag": "0055_romantic_proudstar",
+      "breakpoints": true
     }
   ]
 }

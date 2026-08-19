@@ -54,6 +54,7 @@ const PUSH_CATEGORY_BY_TYPE: Partial<
   Record<NotificationType, keyof typeof DEFAULT_PREFERENCES>
 > = {
   announcement: 'courseUpdates',
+  promotion: 'courseUpdates',
   course_published: 'courseUpdates',
   course_unpublished: 'courseUpdates',
   certificate_issued: 'courseUpdates',
@@ -406,11 +407,8 @@ export class NotificationsService {
               or(
                 isNull(schema.user.accountType),
                 ne(schema.user.accountType, 'instructor'),
-              )!,
-              notInArray(
-                schema.user.id,
-                this.platformMemberUserIdsSubquery(),
               ),
+              notInArray(schema.user.id, this.platformMemberUserIdsSubquery()),
             ),
           );
         return rows.map((r) => r.id);
@@ -423,10 +421,7 @@ export class NotificationsService {
           .where(
             and(
               eq(schema.user.accountType, 'instructor'),
-              notInArray(
-                schema.user.id,
-                this.platformMemberUserIdsSubquery(),
-              ),
+              notInArray(schema.user.id, this.platformMemberUserIdsSubquery()),
             ),
           );
         return rows.map((r) => r.id);
@@ -446,11 +441,8 @@ export class NotificationsService {
               or(
                 isNull(schema.user.accountType),
                 ne(schema.user.accountType, 'instructor'),
-              )!,
-              notInArray(
-                schema.user.id,
-                this.platformMemberUserIdsSubquery(),
               ),
+              notInArray(schema.user.id, this.platformMemberUserIdsSubquery()),
               enrolledIds.length > 0
                 ? notInArray(schema.user.id, enrolledIds)
                 : undefined,
@@ -477,6 +469,8 @@ export class NotificationsService {
         type: dto.type,
         message: dto.message,
         imageUrl: dto.imageUrl,
+        relatedId: dto.courseId,
+        targetType: dto.courseId !== undefined ? 'course' : undefined,
       })),
       broadcastId,
     );

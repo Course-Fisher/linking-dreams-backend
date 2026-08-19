@@ -35,6 +35,7 @@ export const TYPES_BY_CATEGORY: Record<
   ],
   content: [
     'announcement',
+    'promotion',
     'review',
     'course_completed',
     'certificate_issued',
@@ -98,6 +99,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   forum_moderated: 'Content moderated',
   class_reminder: 'Class starting soon',
   class_cancelled: 'Class cancelled',
+  promotion: 'Promotion',
 };
 
 const CATEGORY_LABELS: Record<NotificationCategory, string> = {
@@ -172,4 +174,24 @@ export function resolveTypeFilter(
   if (!types?.length) return [...fromCategory];
 
   return types.filter((type) => fromCategory.includes(type));
+}
+
+export const SENDABLE_NOTIFICATION_TYPES: readonly NotificationType[] = [
+  'announcement',
+  'promotion',
+  'module_announcement',
+  'welcome',
+  'review',
+  'enrollment',
+  'course_published',
+  'course_unpublished',
+  'certificate_issued',
+  'class_reminder',
+];
+
+export function getSendableTypes() {
+  return SENDABLE_NOTIFICATION_TYPES.map((type) => ({
+    value: type,
+    label: TYPE_LABELS[type],
+  }));
 }
