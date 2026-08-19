@@ -44,7 +44,10 @@ const REQUIRED_FOR_SUBMISSION = [
   { field: 'expertiseAreas', label: 'areas of expertise' },
   { field: 'phoneNumber', label: 'phone number' },
   { field: 'subjects', label: 'subjects you want to teach' },
+  { field: 'skills', label: 'skills' },
   { field: 'timeCommitment', label: 'how much time you can give' },
+  { field: 'referenceNumber', label: 'reference number' },
+  { field: 'revenueExpectation', label: 'revenue expectation' },
 ] as const satisfies ReadonlyArray<{
   field: keyof typeof schema.instructorProfiles.$inferSelect;
   label: string;

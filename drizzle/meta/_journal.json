@@ -379,6 +379,13 @@
       "when": 1786848134084,
       "tag": "0053_luxuriant_piledriver",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1786868700465,
+      "tag": "0054_blushing_gauntlet",
+      "breakpoints": true
     }
   ]
 }

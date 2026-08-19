@@ -18,6 +18,10 @@ export class NotificationsQueryDto extends PaginationQueryDto {
   studentId?: string;
 
   @IsOptional()
+  @IsString()
+  broadcastId?: string;
+
+  @IsOptional()
   @Transform(({ value }) =>
     value === undefined ? undefined : Array.isArray(value) ? value : [value],
   )
