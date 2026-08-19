@@ -81,12 +81,17 @@ export const notifications = pgTable(
     imageUrl: text('image_url'),
     isRead: boolean('is_read').default(false).notNull(),
 
+    broadcastId: text('broadcast_id'),
+
     targetType: notificationTargetEnum('target_type'),
     targetCourseId: integer('target_course_id'),
 
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
-  (t) => [index('idx_notifications_user_created').on(t.userId, t.createdAt)],
+  (t) => [
+    index('idx_notifications_user_created').on(t.userId, t.createdAt),
+    index('idx_notifications_broadcast_id').on(t.broadcastId),
+  ],
 );
 
 export const deviceTokens = pgTable(

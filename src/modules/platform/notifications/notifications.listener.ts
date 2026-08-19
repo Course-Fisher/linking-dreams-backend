@@ -668,13 +668,17 @@ export class NotificationsListener {
       const label = payload.targetType === 'thread' ? 'thread' : 'reply';
       const message = `A forum ${label} in "${payload.courseTitle}" was reported (${payload.reason}).`;
 
-      await this.notificationsService.notifyAdmins({
+      const adminUserIds = await this.notificationsService.notifyAdmins({
         type: 'forum_reported',
         relatedId: payload.reportId,
         message,
       });
 
-      if (payload.teacherId && payload.teacherId !== payload.reporterId) {
+      if (
+        payload.teacherId &&
+        payload.teacherId !== payload.reporterId &&
+        !adminUserIds.includes(payload.teacherId)
+      ) {
         await this.notificationsService.create({
           userId: payload.teacherId,
           type: 'forum_reported',

@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
+import { randomUUID } from 'node:crypto';
 import {
   and,
   asc,
@@ -79,6 +80,7 @@ interface NotificationsQueryParams {
   type?: NotificationType[];
   isRead?: boolean;
   audience?: NotificationAudience;
+  broadcastId?: string;
   page?: number;
   limit?: number;
   sortBy?: 'createdAt' | 'type' | 'isRead';
@@ -196,40 +198,68 @@ export class NotificationsService {
     return notification;
   }
 
-  private async pushOne(notification: Notification): Promise<void> {
-    const prefs = await this.getPreferencesRow(notification.userId);
-    if (!prefs.pushEnabled) return;
+  private pushOne(notification: Notification): Promise<void> {
+    return this.pushMany([notification]);
+  }
 
-    const category = PUSH_CATEGORY_BY_TYPE[notification.type];
-    if (category && !prefs[category]) return;
+  private async pushMany(notifications: Notification[]): Promise<void> {
+    if (notifications.length === 0) return;
 
-    const tokens = await this.database
-      .select({ token: schema.deviceTokens.token })
-      .from(schema.deviceTokens)
-      .where(eq(schema.deviceTokens.userId, notification.userId));
+    const userIds = [...new Set(notifications.map((n) => n.userId))];
 
-    if (tokens.length === 0) return;
+    const [prefRows, tokenRows] = await Promise.all([
+      this.database
+        .select()
+        .from(schema.notificationPreferences)
+        .where(inArray(schema.notificationPreferences.userId, userIds)),
+      this.database
+        .select({
+          userId: schema.deviceTokens.userId,
+          token: schema.deviceTokens.token,
+        })
+        .from(schema.deviceTokens)
+        .where(inArray(schema.deviceTokens.userId, userIds)),
+    ]);
 
-    const { target, deepLink } = this.withDeepLink(notification);
+    const prefsByUser = new Map(prefRows.map((row) => [row.userId, row]));
+    const tokensByUser = new Map<string, string[]>();
+    for (const row of tokenRows) {
+      const existing = tokensByUser.get(row.userId);
+      if (existing) existing.push(row.token);
+      else tokensByUser.set(row.userId, [row.token]);
+    }
 
-    await this.pushService.sendToTokens(
-      tokens.map((t) => t.token),
-      { title: 'Linking Dreams', body: notification.message },
-      {
-        notificationId: String(notification.id),
-        type: notification.type,
-        ...(target
-          ? {
-              targetType: target.type,
-              targetId: String(target.id),
-              ...(target.courseId !== null
-                ? { courseId: String(target.courseId) }
-                : {}),
-            }
-          : {}),
-        ...(deepLink ? { deepLink } : {}),
-      },
-    );
+    for (const notification of notifications) {
+      const prefs = prefsByUser.get(notification.userId) ?? DEFAULT_PREFERENCES;
+      if (!prefs.pushEnabled) continue;
+
+      const category = PUSH_CATEGORY_BY_TYPE[notification.type];
+      if (category && !prefs[category]) continue;
+
+      const tokens = tokensByUser.get(notification.userId);
+      if (!tokens || tokens.length === 0) continue;
+
+      const { target, deepLink } = this.withDeepLink(notification);
+
+      await this.pushService.sendToTokens(
+        tokens,
+        { title: 'Linking Dreams', body: notification.message },
+        {
+          notificationId: String(notification.id),
+          type: notification.type,
+          ...(target
+            ? {
+                targetType: target.type,
+                targetId: String(target.id),
+                ...(target.courseId !== null
+                  ? { courseId: String(target.courseId) }
+                  : {}),
+              }
+            : {}),
+          ...(deepLink ? { deepLink } : {}),
+        },
+      );
+    }
   }
 
   private async getPreferencesRow(userId: string) {
@@ -289,18 +319,26 @@ export class NotificationsService {
     return { success: true };
   }
 
-  async createMany(notifications: CreateNotificationDto[]) {
+  async createMany(
+    notifications: CreateNotificationDto[],
+    broadcastId?: string,
+  ) {
     if (notifications.length === 0) return [];
 
     const created = await this.database
       .insert(schema.notifications)
-      .values(notifications)
+      .values(
+        broadcastId
+          ? notifications.map((n) => ({ ...n, broadcastId }))
+          : notifications,
+      )
       .returning();
 
     for (const notification of created) {
       this.broadcast(notification);
-      await this.pushOne(notification);
     }
+
+    await this.pushMany(created);
 
     return created;
   }
@@ -365,10 +403,13 @@ export class NotificationsService {
           .from(schema.user)
           .where(
             and(
-              eq(schema.user.role, 'user'),
               or(
                 isNull(schema.user.accountType),
                 ne(schema.user.accountType, 'instructor'),
+              )!,
+              notInArray(
+                schema.user.id,
+                this.platformMemberUserIdsSubquery(),
               ),
             ),
           );
@@ -379,7 +420,15 @@ export class NotificationsService {
         const rows = await this.database
           .select({ id: schema.user.id })
           .from(schema.user)
-          .where(eq(schema.user.accountType, 'instructor'));
+          .where(
+            and(
+              eq(schema.user.accountType, 'instructor'),
+              notInArray(
+                schema.user.id,
+                this.platformMemberUserIdsSubquery(),
+              ),
+            ),
+          );
         return rows.map((r) => r.id);
       }
 
@@ -394,7 +443,14 @@ export class NotificationsService {
           .from(schema.user)
           .where(
             and(
-              eq(schema.user.role, 'user'),
+              or(
+                isNull(schema.user.accountType),
+                ne(schema.user.accountType, 'instructor'),
+              )!,
+              notInArray(
+                schema.user.id,
+                this.platformMemberUserIdsSubquery(),
+              ),
               enrolledIds.length > 0
                 ? notInArray(schema.user.id, enrolledIds)
                 : undefined,
@@ -413,6 +469,8 @@ export class NotificationsService {
       );
     }
 
+    const broadcastId = randomUUID();
+
     const created = await this.createMany(
       userIds.map((userId) => ({
         userId,
@@ -420,6 +478,7 @@ export class NotificationsService {
         message: dto.message,
         imageUrl: dto.imageUrl,
       })),
+      broadcastId,
     );
 
     return { count: created.length };
@@ -427,13 +486,15 @@ export class NotificationsService {
 
   async notifyAdmins(
     notification: Pick<CreateNotificationDto, 'type' | 'message' | 'relatedId'>,
-  ) {
+  ): Promise<string[]> {
     const adminUserIds =
       await this.organizationService.getPlatformAdminUserIds();
 
     await this.createMany(
       adminUserIds.map((userId) => ({ ...notification, userId })),
     );
+
+    return adminUserIds;
   }
 
   async findAllForUser(session: UserSession, params: NotificationsQueryParams) {
@@ -486,19 +547,16 @@ export class NotificationsService {
       audience === 'admin'
         ? recipientIsStaff
         : audience === 'instructor'
-          ? and(recipientIsInstructor, notInArray(
-              schema.user.id,
-              this.platformMemberUserIdsSubquery(),
-            ))!
+          ? and(
+              recipientIsInstructor,
+              notInArray(schema.user.id, this.platformMemberUserIdsSubquery()),
+            )!
           : and(
               or(
                 isNull(schema.user.accountType),
                 ne(schema.user.accountType, 'instructor'),
-              )!,
-              notInArray(
-                schema.user.id,
-                this.platformMemberUserIdsSubquery(),
               ),
+              notInArray(schema.user.id, this.platformMemberUserIdsSubquery()),
             )!;
 
     return inArray(
@@ -516,6 +574,7 @@ export class NotificationsService {
       type,
       isRead,
       audience,
+      broadcastId,
       page = 1,
       limit = 10,
       sortBy,
@@ -528,25 +587,77 @@ export class NotificationsService {
     if (userId) conditions.push(eq(schema.notifications.userId, userId));
     if (type) conditions.push(matchesAnyType(type));
     if (audience) conditions.push(this.audienceCondition(audience));
+    if (broadcastId)
+      conditions.push(eq(schema.notifications.broadcastId, broadcastId));
     if (isRead !== undefined)
       conditions.push(eq(schema.notifications.isRead, isRead));
     const whereCondition =
       conditions.length > 0 ? and(...conditions) : undefined;
 
-    const notifications = await this.database.query.notifications.findMany({
-      columns: NOTIFICATION_STAFF_COLUMNS,
-      with: { user: { columns: NOTIFICATION_RECIPIENT_COLUMNS } },
-      where: whereCondition,
-      orderBy: resolveNotificationOrderBy(sortBy, sortOrder),
-      limit: limit + 1,
-      offset,
-    });
+    if (broadcastId) {
+      const notifications = await this.database.query.notifications.findMany({
+        columns: NOTIFICATION_STAFF_COLUMNS,
+        with: { user: { columns: NOTIFICATION_RECIPIENT_COLUMNS } },
+        where: whereCondition,
+        orderBy: resolveNotificationOrderBy(sortBy, sortOrder),
+        limit: limit + 1,
+        offset,
+      });
 
-    return paginate(
-      notifications.map((n) => ({ ...n, ...this.withDeepLink(n) })),
-      limit,
-      page,
-    );
+      return paginate(
+        notifications.map((n) => ({ ...n, ...this.withDeepLink(n) })),
+        limit,
+        page,
+      );
+    }
+
+    const groupKey = sql<string>`coalesce(${schema.notifications.broadcastId}, ${schema.notifications.id}::text)`;
+
+    const groupOrderExpr =
+      sortBy === 'type'
+        ? sql`max(${schema.notifications.type}::text)`
+        : sortBy === 'isRead'
+          ? sql`bool_and(${schema.notifications.isRead})`
+          : sql`max(${schema.notifications.createdAt})`;
+
+    const groupRows = await this.database
+      .select({
+        groupKey,
+        representativeId: sql<number>`max(${schema.notifications.id})`,
+        recipientCount: sql<number>`count(*)::int`,
+        unreadCount: sql<number>`count(*) filter (where ${schema.notifications.isRead} = false)::int`,
+      })
+      .from(schema.notifications)
+      .where(whereCondition)
+      .groupBy(groupKey)
+      .orderBy(sortOrder === 'asc' ? asc(groupOrderExpr) : desc(groupOrderExpr))
+      .limit(limit + 1)
+      .offset(offset);
+
+    const ids = groupRows.map((g) => g.representativeId);
+    const representatives = ids.length
+      ? await this.database.query.notifications.findMany({
+          columns: NOTIFICATION_STAFF_COLUMNS,
+          with: { user: { columns: NOTIFICATION_RECIPIENT_COLUMNS } },
+          where: inArray(schema.notifications.id, ids),
+        })
+      : [];
+    const byId = new Map(representatives.map((r) => [r.id, r]));
+
+    const grouped = groupRows
+      .map((g) => {
+        const representative = byId.get(g.representativeId);
+        if (!representative) return undefined;
+        return {
+          ...representative,
+          ...this.withDeepLink(representative),
+          recipientCount: g.recipientCount,
+          unreadCount: g.unreadCount,
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== undefined);
+
+    return paginate(grouped, limit, page);
   }
 
   async getUnreadCount(session: UserSession) {

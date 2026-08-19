@@ -77,6 +77,7 @@ export class NotificationsController {
         type,
         audience: query.audience,
         isRead: query.isRead,
+        broadcastId: query.broadcastId,
         page: query.page ?? 1,
         limit: query.limit,
         sortBy: query.sortBy,
