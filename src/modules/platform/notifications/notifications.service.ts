@@ -479,7 +479,10 @@ export class NotificationsService {
   }
 
   async notifyAdmins(
-    notification: Pick<CreateNotificationDto, 'type' | 'message' | 'relatedId'>,
+    notification: Pick<
+      CreateNotificationDto,
+      'type' | 'message' | 'relatedId' | 'targetType' | 'targetCourseId'
+    >,
   ): Promise<string[]> {
     const adminUserIds =
       await this.organizationService.getPlatformAdminUserIds();

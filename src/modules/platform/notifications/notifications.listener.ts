@@ -218,7 +218,7 @@ export class NotificationsListener {
         payload.studentIds.map((studentId) => ({
           userId: studentId,
           type: 'announcement' as const,
-          relatedId: payload.announcementId,
+          relatedId: payload.courseId,
           message: `New announcement in "${payload.courseTitle}": ${payload.announcementTitle}`,
         })),
       );
@@ -524,6 +524,7 @@ export class NotificationsListener {
               userId: payload.teacherId,
               type: 'qa_question',
               relatedId: payload.questionId,
+              targetCourseId: payload.courseId,
               message: `${payload.authorName} asked a question in "${payload.courseTitle}": ${payload.title}`,
             })
           : Promise.resolve();
@@ -590,6 +591,7 @@ export class NotificationsListener {
         userId: payload.askerId,
         type: 'qa_answer',
         relatedId: payload.questionId,
+        targetCourseId: payload.courseId,
         message: `${payload.answererName} answered your question: ${payload.questionTitle}`,
       });
     } catch (error) {
@@ -614,6 +616,7 @@ export class NotificationsListener {
         userId: payload.teacherId,
         type: 'forum_thread',
         relatedId: payload.threadId,
+        targetCourseId: payload.courseId,
         message: `${payload.authorName} started a forum thread in "${payload.courseTitle}": ${payload.title}`,
       });
     } catch (error) {
@@ -645,6 +648,7 @@ export class NotificationsListener {
           userId,
           type: 'forum_reply' as const,
           relatedId: payload.threadId,
+          targetCourseId: payload.courseId,
           message: `${payload.authorName} replied in "${payload.threadTitle}"`,
         })),
       );
@@ -671,6 +675,7 @@ export class NotificationsListener {
       const adminUserIds = await this.notificationsService.notifyAdmins({
         type: 'forum_reported',
         relatedId: payload.reportId,
+        targetCourseId: payload.courseId,
         message,
       });
 
@@ -683,6 +688,7 @@ export class NotificationsListener {
           userId: payload.teacherId,
           type: 'forum_reported',
           relatedId: payload.reportId,
+          targetCourseId: payload.courseId,
           message,
         });
       }
@@ -710,6 +716,7 @@ export class NotificationsListener {
         userId: payload.contentAuthorId,
         type: 'forum_moderated',
         relatedId: payload.targetId,
+        targetCourseId: payload.courseId,
         message: `Your forum ${label} was hidden by a moderator.${suffix}`,
       });
     } catch (error) {
@@ -730,6 +737,7 @@ export class NotificationsListener {
         userId: payload.teacherId,
         type: 'module_published',
         relatedId: payload.moduleId,
+        targetCourseId: payload.courseId,
         message: `Your live class "${payload.title}" is now published.`,
       });
     } catch (error) {
@@ -751,6 +759,7 @@ export class NotificationsListener {
           userId: studentId,
           type: 'module_assignment' as const,
           relatedId: payload.assignmentId,
+          targetCourseId: payload.courseId,
           message: `New assignment posted: ${payload.title}`,
         })),
       );
@@ -775,6 +784,7 @@ export class NotificationsListener {
         userId: payload.teacherId,
         type: 'module_assignment_submitted',
         relatedId: payload.submissionId,
+        targetCourseId: payload.courseId,
         message: `A student submitted "${payload.assignmentTitle}".`,
       });
     } catch (error) {
@@ -795,7 +805,8 @@ export class NotificationsListener {
         payload.studentIds.map((studentId) => ({
           userId: studentId,
           type: 'module_note' as const,
-          relatedId: payload.noteId,
+          relatedId: payload.moduleId,
+          targetCourseId: payload.courseId,
           message: `New note posted: ${payload.title}`,
         })),
       );
@@ -817,7 +828,8 @@ export class NotificationsListener {
         payload.studentIds.map((studentId) => ({
           userId: studentId,
           type: 'module_resource' as const,
-          relatedId: payload.resourceId,
+          relatedId: payload.moduleId,
+          targetCourseId: payload.courseId,
           message: `New resource posted: ${payload.title}`,
         })),
       );
@@ -839,7 +851,8 @@ export class NotificationsListener {
         payload.studentIds.map((studentId) => ({
           userId: studentId,
           type: 'module_announcement' as const,
-          relatedId: payload.announcementId,
+          relatedId: payload.moduleId,
+          targetCourseId: payload.courseId,
           message: `New announcement: ${payload.title}`,
         })),
       );
@@ -863,7 +876,8 @@ export class NotificationsListener {
       await this.notificationsService.create({
         userId: payload.teacherId,
         type: 'module_query',
-        relatedId: payload.queryId,
+        relatedId: payload.moduleId,
+        targetCourseId: payload.courseId,
         message: `${payload.studentName} asked a question in your live class.`,
       });
     } catch (error) {
@@ -883,7 +897,8 @@ export class NotificationsListener {
       await this.notificationsService.create({
         userId: payload.studentId,
         type: 'module_query',
-        relatedId: payload.queryId,
+        relatedId: payload.moduleId,
+        targetCourseId: payload.courseId,
         message: `${payload.authorName} replied to your question.`,
       });
     } catch (error) {
@@ -903,6 +918,7 @@ export class NotificationsListener {
       await this.notificationsService.notifyAdmins({
         type: 'offer_responded',
         relatedId: payload.moduleId,
+        targetCourseId: payload.courseId,
         message: `A student responded to the offer "${payload.moduleTitle}".`,
       });
     } catch (error) {
