@@ -208,17 +208,26 @@ export class TransactionsService {
       invoiceImage: string | null;
       invoiceImagePublicId: string | null;
     },
-  >(row: T): T {
+  >(row: T): Omit<
+    T,
+    'paymentProofPublicId' | 'billImagePublicId' | 'invoiceImagePublicId'
+  > {
+    const {
+      paymentProofPublicId,
+      billImagePublicId,
+      invoiceImagePublicId,
+      ...rest
+    } = row;
     return {
-      ...row,
-      paymentProofUrl: row.paymentProofPublicId
-        ? this.cloudinary.signUrl(row.paymentProofPublicId)
+      ...rest,
+      paymentProofUrl: paymentProofPublicId
+        ? this.cloudinary.signUrl(paymentProofPublicId)
         : row.paymentProofUrl,
-      billImage: row.billImagePublicId
-        ? this.cloudinary.signUrl(row.billImagePublicId)
+      billImage: billImagePublicId
+        ? this.cloudinary.signUrl(billImagePublicId)
         : row.billImage,
-      invoiceImage: row.invoiceImagePublicId
-        ? this.cloudinary.signUrl(row.invoiceImagePublicId)
+      invoiceImage: invoiceImagePublicId
+        ? this.cloudinary.signUrl(invoiceImagePublicId)
         : row.invoiceImage,
     };
   }
@@ -773,6 +782,7 @@ export class TransactionsService {
 
     this.eventEmitter.emit('transaction.verified', {
       transactionId: id,
+      courseId: transaction.courseId,
       studentId: transaction.studentId,
       studentName: transaction.student.name,
       teacherId: transaction.course.teacherId,
@@ -820,7 +830,7 @@ export class TransactionsService {
       .where(eq(schema.transactions.id, id))
       .returning();
 
-    return this.withSignedImageUrls(updated);
+    return this.withStudentSignedImageUrls(updated);
   }
 
   async update(id: number, dto: UpdateTransactionDto, session: UserSession) {
@@ -879,6 +889,7 @@ export class TransactionsService {
 
       this.eventEmitter.emit('transaction.verified', {
         transactionId: id,
+        courseId: transaction.courseId,
         studentId: transaction.studentId,
         studentName: transaction.student.name,
         teacherId: transaction.course.teacherId,
@@ -978,6 +989,7 @@ export class TransactionsService {
 
     this.eventEmitter.emit('transaction.verified', {
       transactionId: id,
+      courseId: transaction.courseId,
       studentId: transaction.studentId,
       studentName: transaction.student.name,
       teacherId: transaction.course.teacherId,

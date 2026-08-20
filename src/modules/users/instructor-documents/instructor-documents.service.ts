@@ -272,6 +272,79 @@ export class InstructorDocumentsService {
     return { success: true };
   }
 
+  async upsertIdentityDocument(
+    profileId: number,
+    dto: {
+      idType: string;
+      idNumber: string;
+      metadata?: Record<string, string>;
+      frontUrl: string;
+      backUrl?: string;
+    },
+  ) {
+    const fullMetadata: Record<string, string> = {
+      idType: dto.idType,
+      idNumber: dto.idNumber,
+      ...(dto.metadata ?? {}),
+    };
+
+    const files: DocumentFile[] = [];
+    if (dto.frontUrl) {
+      files.push({
+        id: randomUUID(),
+        url: dto.frontUrl,
+        cloudinaryPublicId: null,
+        resourceType: null,
+        name: 'Front',
+        mimeType: null,
+        size: null,
+      });
+    }
+    if (dto.backUrl) {
+      files.push({
+        id: randomUUID(),
+        url: dto.backUrl,
+        cloudinaryPublicId: null,
+        resourceType: null,
+        name: 'Back',
+        mimeType: null,
+        size: null,
+      });
+    }
+
+    const existing = await this.database.query.instructorDocuments.findFirst({
+      where: and(
+        eq(schema.instructorDocuments.profileId, profileId),
+        eq(schema.instructorDocuments.documentType, 'personal'),
+      ),
+    });
+
+    if (existing) {
+      const [updated] = await this.database
+        .update(schema.instructorDocuments)
+        .set({
+          metadata: fullMetadata,
+          files,
+        })
+        .where(eq(schema.instructorDocuments.id, existing.id))
+        .returning();
+      return this.signGroup(updated);
+    }
+
+    const [created] = await this.database
+      .insert(schema.instructorDocuments)
+      .values({
+        profileId,
+        name: 'Government ID',
+        documentType: 'personal',
+        metadata: fullMetadata,
+        files,
+      })
+      .returning();
+
+    return this.signGroup(created);
+  }
+
   async removeFileWithAsset(
     groupId: number,
     fileId: string,
