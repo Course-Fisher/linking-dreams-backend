@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Session,
   UploadedFile,
   UseInterceptors,
@@ -16,6 +17,7 @@ import { type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { CreateDocumentDto } from './dto/create-document.dto';
+import { SyncIdentityDocumentDto } from './dto/sync-identity-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
 import { InstructorDocumentsService } from './instructor-documents.service';
 import { AuditAction } from '@decorators/audit-action.decorator';
@@ -29,6 +31,20 @@ export class InstructorDocumentsController {
   async findAll(@Session() session: UserSession) {
     const profileId = await this.documentsService.resolveProfileId(session);
     return this.documentsService.findSignedGroups(profileId);
+  }
+
+  @Put('identity')
+  @AuditAction({
+    resource: 'instructor_documents',
+    action: 'sync_identity',
+    security: true,
+  })
+  async syncIdentity(
+    @Body() dto: SyncIdentityDocumentDto,
+    @Session() session: UserSession,
+  ) {
+    const profileId = await this.documentsService.resolveProfileId(session);
+    return this.documentsService.upsertIdentityDocument(profileId, dto);
   }
 
   @Post()

@@ -304,6 +304,7 @@ export class NotificationsListener {
   @OnEvent('transaction.verified')
   async handleTransactionVerified(payload: {
     transactionId: number;
+    courseId: number;
     studentId: string;
     studentName: string;
     teacherId: string | null;
@@ -320,7 +321,8 @@ export class NotificationsListener {
       const studentNotification = this.notificationsService.create({
         userId: payload.studentId,
         type: 'transaction_completed',
-        relatedId: payload.transactionId,
+        relatedId: payload.courseId,
+        targetType: 'course',
         message: studentMessage,
       });
 
@@ -329,14 +331,16 @@ export class NotificationsListener {
           ? this.notificationsService.create({
               userId: payload.teacherId,
               type: 'transaction_completed',
-              relatedId: payload.transactionId,
+              relatedId: payload.courseId,
+              targetType: 'course',
               message: `${payload.studentName} successfully enrolled in your course "${payload.courseTitle}".`,
             })
           : Promise.resolve();
 
       const adminNotification = this.notificationsService.notifyAdmins({
         type: 'transaction_completed',
-        relatedId: payload.transactionId,
+        relatedId: payload.courseId,
+        targetType: 'course',
         message: approved
           ? `Payment by ${payload.studentName} for "${payload.courseTitle}" was confirmed.`
           : `Payment by ${payload.studentName} for "${payload.courseTitle}" was rejected.`,
