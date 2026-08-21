@@ -26,6 +26,41 @@ import { isSlotType } from './module-type.util';
 
 type ModuleType = 'regular' | 'offer' | 'payment' | 'notification' | 'ad';
 
+const COURSE_SCHEDULE_COLUMNS = {
+  startTime: true,
+  endTime: true,
+  startHour: true,
+  endHour: true,
+} as const;
+
+type CourseScheduleRow = {
+  startTime: Date | null;
+  endTime: Date | null;
+  startHour: string | null;
+  endHour: string | null;
+};
+
+function mergeDateAndHour(date: Date | null, hour: string | null): Date | null {
+  if (!date || !hour) return date;
+  const [h = 0, m = 0, sec = 0] = hour.split(':').map(Number);
+  const merged = new Date(date);
+  merged.setHours(h, m, sec, 0);
+  return merged;
+}
+
+function buildLiveWindow(course: CourseScheduleRow | undefined) {
+  return {
+    liveStartedAt: mergeDateAndHour(
+      course?.startTime ?? null,
+      course?.startHour ?? null,
+    ),
+    liveEndedAt: mergeDateAndHour(
+      course?.endTime ?? null,
+      course?.endHour ?? null,
+    ),
+  };
+}
+
 @Injectable()
 export class CourseModulesService {
   constructor(
@@ -47,6 +82,14 @@ export class CourseModulesService {
 
   async resolveModuleCourseId(moduleId: number): Promise<number> {
     return (await this.getModuleOrThrow(moduleId)).courseId;
+  }
+
+  private async getCourseLiveWindow(courseId: number) {
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: COURSE_SCHEDULE_COLUMNS,
+    });
+    return buildLiveWindow(course);
   }
 
   async create(
@@ -96,14 +139,21 @@ export class CourseModulesService {
     const { page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
 
-    const rows = await this.database.query.courseModules.findMany({
-      where: eq(schema.courseModules.courseId, courseId),
-      orderBy: asc(schema.courseModules.order),
-      limit: limit + 1,
-      offset,
-    });
+    const [rows, liveWindow] = await Promise.all([
+      this.database.query.courseModules.findMany({
+        where: eq(schema.courseModules.courseId, courseId),
+        orderBy: asc(schema.courseModules.order),
+        limit: limit + 1,
+        offset,
+      }),
+      this.getCourseLiveWindow(courseId),
+    ]);
 
-    return paginate(rows, limit, page);
+    return paginate(
+      rows.map((m) => ({ ...m, ...liveWindow })),
+      limit,
+      page,
+    );
   }
 
   async findAllForStudent(courseId: number, session: UserSession) {
@@ -158,7 +208,8 @@ export class CourseModulesService {
       courseModule.courseId,
       session,
     );
-    return courseModule;
+    const liveWindow = await this.getCourseLiveWindow(courseModule.courseId);
+    return { ...courseModule, ...liveWindow };
   }
 
   async findOneForStudent(moduleId: number, session: UserSession) {
@@ -176,12 +227,12 @@ export class CourseModulesService {
         offerData: true,
         joinClassUrl: true,
         recordedClassUrl: true,
-        liveStartedAt: true,
-        liveEndedAt: true,
         status: true,
+
         isAdminCreated: true,
         cancellationReason: true,
       },
+      with: { course: { columns: COURSE_SCHEDULE_COLUMNS } },
     });
     if (!courseModule) throw new NotFoundException();
 
@@ -194,8 +245,10 @@ export class CourseModulesService {
       throw new ForbiddenException('You do not have access to this module');
     }
 
+    const { courseId, course, ...rest } = courseModule;
+    const publicModule = { ...rest, ...buildLiveWindow(course) };
+
     if (courseModule.type !== 'offer') {
-      const { courseId, ...publicModule } = courseModule;
       return publicModule;
     }
 
@@ -206,7 +259,6 @@ export class CourseModulesService {
       ),
       columns: { id: true },
     });
-    const { courseId, ...publicModule } = courseModule;
     return { ...publicModule, hasResponded: !!response };
   }
 
