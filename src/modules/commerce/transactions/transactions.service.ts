@@ -469,13 +469,14 @@ export class TransactionsService {
 
   async findAll(
     session: UserSession,
-    params: { page?: number; limit?: number },
+    params: { page?: number; limit?: number; courseId?: number },
   ) {
-    const { page = 1, limit = 10 } = params;
+    const { page = 1, limit = 10, courseId } = params;
 
     const offset = (page - 1) * limit;
     const where = this.buildTransactionConditions({
       studentId: session.user.id,
+      courseId,
     });
 
     const rows = await this.database.query.transactions.findMany({
