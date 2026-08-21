@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
 
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
-import { ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import { AppAuthModule } from '@config/auth.module';
 import { DatabaseModule } from '@db/database.module';
@@ -144,6 +145,11 @@ import { ClassRemindersModule } from '@modules/live-classes/class-reminders/clas
     ClassRemindersModule,
   ],
   controllers: [],
-  providers: [],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule {}

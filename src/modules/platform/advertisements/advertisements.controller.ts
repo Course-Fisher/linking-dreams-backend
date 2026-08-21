@@ -21,6 +21,7 @@ import {
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
+import { IMAGE_UPLOAD_OPTIONS } from '@utils/upload.util';
 import { AdvertisementsService } from './advertisements.service';
 import { AdvertisementsQueryDto } from './dto/advertisements-query.dto';
 import { CreateAdvertisementDto } from './dto/create-advertisement.dto';
@@ -38,7 +39,7 @@ export class AdvertisementsController {
   @ApiExcludeEndpoint()
   @Post()
   @MemberHasPermission({ permissions: { advertisements: ['create'] } })
-  @UseInterceptors(FileInterceptor('image'))
+  @UseInterceptors(FileInterceptor('image', IMAGE_UPLOAD_OPTIONS))
   create(
     @Body() createAdvertisementDto: CreateAdvertisementDto,
     @UploadedFile() image?: Express.Multer.File,
@@ -71,7 +72,7 @@ export class AdvertisementsController {
   @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { advertisements: ['update'] } })
-  @UseInterceptors(FileInterceptor('image'))
+  @UseInterceptors(FileInterceptor('image', IMAGE_UPLOAD_OPTIONS))
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateAdvertisementDto: UpdateAdvertisementDto,
