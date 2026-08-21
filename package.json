@@ -34,7 +34,8 @@
     "db:seed:module-types": "tsx scripts/seed/seed-module-types-course.ts",
     "db:seed:advertisements": "tsx scripts/seed/seed-advertisements.ts",
     "db:backfill:email-verified": "tsx scripts/backfill-email-verified.ts",
-    "db:backfill:ledger": "tsx scripts/backfill-ledger.ts"
+    "db:backfill:ledger": "tsx scripts/backfill-ledger.ts",
+    "prepare": "husky"
   },
   "dependencies": {
     "@better-auth/expo": "^1.6.23",
@@ -93,7 +94,9 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.6",
     "globals": "^16.5.0",
+    "husky": "^9.1.7",
     "jest": "^30.4.2",
+    "lint-staged": "^17.3.0",
     "prettier": "^3.9.5",
     "source-map-support": "^0.5.21",
     "supertest": "^7.2.2",
@@ -134,5 +137,11 @@
       "^@config/(.*)$": "<rootDir>/config/$1",
       "^@modules/(.*)$": "<rootDir>/modules/$1"
     }
+  },
+  "lint-staged": {
+    "*.ts": [
+      "eslint --fix",
+      "prettier --write"
+    ]
   }
 }

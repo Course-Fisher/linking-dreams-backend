@@ -21,6 +21,7 @@ import { SyncIdentityDocumentDto } from './dto/sync-identity-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
 import { InstructorDocumentsService } from './instructor-documents.service';
 import { AuditAction } from '@decorators/audit-action.decorator';
+import { DOCUMENT_UPLOAD_OPTIONS } from '@utils/upload.util';
 
 @ApiExcludeController()
 @Controller('instructor-profiles/me/documents')
@@ -53,7 +54,7 @@ export class InstructorDocumentsController {
     action: 'upload',
     security: true,
   })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', DOCUMENT_UPLOAD_OPTIONS))
   async create(
     @UploadedFile() file: Express.Multer.File | undefined,
     @Body() dto: CreateDocumentDto,

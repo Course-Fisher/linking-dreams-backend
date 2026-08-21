@@ -18,6 +18,7 @@ import type { Response } from 'express';
 import { TransactionsService } from './transactions.service';
 import { TransactionsQueryDto } from './dto/transactions-query.dto';
 import { CreatePaymentProofDto } from './dto/create-payment-proof.dto';
+import { IMAGE_UPLOAD_OPTIONS } from '@utils/upload.util';
 
 @ApiTags('Transactions')
 @ApiBearerAuth()
@@ -60,7 +61,7 @@ export class TransactionsController {
   }
 
   @Post(':id/payment-proof')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', IMAGE_UPLOAD_OPTIONS))
   async submitPaymentProof(
     @Param('id', ParseIntPipe) id: number,
     @UploadedFile() file: Express.Multer.File,

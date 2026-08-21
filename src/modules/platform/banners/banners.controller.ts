@@ -22,6 +22,7 @@ import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
+import { IMAGE_UPLOAD_OPTIONS } from '@utils/upload.util';
 import { BannersService } from './banners.service';
 import { BannersQueryDto } from './dto/banners-query.dto';
 import { CreateBannerDto } from './dto/create-banner.dto';
@@ -40,7 +41,7 @@ export class BannersController {
   @ApiExcludeEndpoint()
   @Post()
   @MemberHasPermission({ permissions: { banners: ['create'] } })
-  @UseInterceptors(FileInterceptor('image'))
+  @UseInterceptors(FileInterceptor('image', IMAGE_UPLOAD_OPTIONS))
   create(
     @Body() createBannerDto: CreateBannerDto,
     @UploadedFile() image?: Express.Multer.File,
@@ -79,7 +80,7 @@ export class BannersController {
   @ApiExcludeEndpoint()
   @Patch(':id')
   @MemberHasPermission({ permissions: { banners: ['update'] } })
-  @UseInterceptors(FileInterceptor('image'))
+  @UseInterceptors(FileInterceptor('image', IMAGE_UPLOAD_OPTIONS))
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateBannerDto: UpdateBannerDto,

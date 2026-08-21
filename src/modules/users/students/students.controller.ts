@@ -22,6 +22,7 @@ import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { AuthorizationService } from '@shared/authorization.service';
 import { MemberScopeService } from '@shared/member-scope.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
+import { IMAGE_UPLOAD_OPTIONS } from '@utils/upload.util';
 import { StudentsQueryDto } from './dto/students-query.dto';
 import { AttendanceService } from '@modules/learning/attendance/attendance.service';
 import { CreateResourceDto } from '@modules/courses/resources/dto/create-resource.dto';
@@ -59,7 +60,7 @@ export class StudentsController {
   }
 
   @Post('me/avatar')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', IMAGE_UPLOAD_OPTIONS))
   updateMyAvatar(
     @UploadedFile() file: Express.Multer.File,
     @Session() session: UserSession,
