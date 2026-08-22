@@ -23,6 +23,7 @@ export const moduleStatusEnum = pgEnum('module_status', [
   'live',
   'completed',
   'cancelled',
+  'upcoming',
 ]);
 
 export const moduleContentScopeEnum = pgEnum('module_content_scope', [
