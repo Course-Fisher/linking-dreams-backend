@@ -32,7 +32,8 @@
     "db:seed:advertisements": "tsx scripts/seed/seed-advertisements.ts",
     "db:backfill:email-verified": "tsx scripts/backfill-email-verified.ts",
     "db:backfill:ledger": "tsx scripts/backfill-ledger.ts",
-    "prepare": "husky"
+    "prepare": "husky",
+    "db:backfill:schedules": "tsx scripts/backfill-course-schedules.ts"
   },
   "dependencies": {
     "@better-auth/expo": "^1.6.23",

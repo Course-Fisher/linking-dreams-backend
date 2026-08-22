@@ -1,6 +1,7 @@
 import {
   IsArray,
   IsBoolean,
+  IsDateString,
   IsIn,
   IsNumber,
   IsObject,
@@ -18,6 +19,7 @@ const MODULE_STATUSES = [
   'live',
   'completed',
   'cancelled',
+  'upcoming',
 ] as const;
 
 const MODULE_TYPES = [
@@ -83,6 +85,14 @@ export class CreateCourseModuleDto {
   @IsOptional()
   @IsString()
   recordedClassUrl?: string;
+
+  @IsOptional()
+  @IsDateString()
+  liveStartedAt?: string;
+
+  @IsOptional()
+  @IsDateString()
+  liveEndedAt?: string;
 
   @IsOptional()
   @IsBoolean()
