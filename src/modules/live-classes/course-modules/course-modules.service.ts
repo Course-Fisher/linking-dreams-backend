@@ -512,7 +512,7 @@ export class CourseModulesService {
 
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, courseId),
-      columns: { price: true },
+      columns: { price: true, discountedPrice: true },
     });
     if (!course) throw new NotFoundException('Course not found');
 
@@ -567,7 +567,7 @@ export class CourseModulesService {
 
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, courseId),
-      columns: { price: true },
+      columns: { price: true, discountedPrice: true },
     });
     if (!course) throw new NotFoundException('Course not found');
 
@@ -594,13 +594,17 @@ export class CourseModulesService {
         );
       }
 
-      const coursePrice = Math.round(Number(course.price ?? 0) * 100);
+      const listPrice = Number(course.price ?? 0);
+      const discounted = Number(course.discountedPrice ?? 0);
+      const effectivePrice =
+        discounted > 0 && discounted < listPrice ? discounted : listPrice;
+      const coursePrice = Math.round(effectivePrice * 100);
       const bundledTotal = Math.round(
         dto.bundles.reduce((sum, b) => sum + b.price, 0) * 100,
       );
       if (bundledTotal !== coursePrice) {
         throw new BadRequestException(
-          `Bundle prices must sum to the course price (${course.price ?? 0}), got ${(bundledTotal / 100).toFixed(2)}`,
+          `Bundle prices must sum to the course price (${effectivePrice}), got ${(bundledTotal / 100).toFixed(2)}`,
         );
       }
     }
