@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import '../src/config/timezone';
 import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';

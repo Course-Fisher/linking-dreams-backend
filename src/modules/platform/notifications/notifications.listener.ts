@@ -932,23 +932,27 @@ export class NotificationsListener {
 
   @OnEvent('class.reminder')
   async handleClassReminder(payload: {
+    moduleId: number;
+    moduleTitle: string;
     courseId: number;
     courseTitle: string;
-    startHour: string;
+    startTime: string;
     kind: 't_minus_60' | 'start';
     studentIds: string[];
   }) {
     try {
       const message =
         payload.kind === 't_minus_60'
-          ? `"${payload.courseTitle}" starts in 1 hour, at ${payload.startHour}.`
-          : `"${payload.courseTitle}" is starting now.`;
+          ? `"${payload.moduleTitle}" in ${payload.courseTitle} starts in 1 hour, at ${payload.startTime}.`
+          : `"${payload.moduleTitle}" in ${payload.courseTitle} is starting now.`;
 
       await this.notificationsService.createMany(
         payload.studentIds.map((studentId) => ({
           userId: studentId,
           type: 'class_reminder' as const,
-          relatedId: payload.courseId,
+          relatedId: payload.moduleId,
+          targetType: 'module' as const,
+          targetCourseId: payload.courseId,
           message,
         })),
       );

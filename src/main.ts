@@ -1,3 +1,4 @@
+import './config/timezone';
 import 'reflect-metadata';
 
 import { Logger, ValidationPipe } from '@nestjs/common';
