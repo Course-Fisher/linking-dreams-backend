@@ -200,7 +200,7 @@ export class CourseModulesService {
   }
 
   async findAllForStudent(courseId: number, session: UserSession) {
-    const [accessibleIds, rows, responses] = await Promise.all([
+    const [accessibleIds, rows, responses, bundles] = await Promise.all([
       this.studentAccess.getAccessibleModuleIds(courseId, session.user.id),
       this.database.query.courseModules.findMany({
         where: and(
@@ -210,6 +210,8 @@ export class CourseModulesService {
         orderBy: asc(schema.courseModules.order),
         columns: {
           id: true,
+          bundleId: true,
+          order: true,
           title: true,
           description: true,
           type: true,
@@ -228,13 +230,33 @@ export class CourseModulesService {
         ),
         columns: { moduleId: true },
       }),
+      this.database.query.moduleBundles.findMany({
+        where: eq(schema.moduleBundles.courseId, courseId),
+        columns: { id: true, order: true },
+      }),
     ]);
 
     const accessible = new Set(accessibleIds);
     const responded = new Set(responses.map((r) => r.moduleId));
+    const bundleOrder = new Map(bundles.map((b) => [b.id, b.order]));
 
-    return rows.map((m) => ({
+    const ordered = [...rows].sort((a, b) => {
+      const aBundle =
+        a.bundleId === null ? undefined : bundleOrder.get(a.bundleId);
+      const bBundle =
+        b.bundleId === null ? undefined : bundleOrder.get(b.bundleId);
+
+      if (aBundle !== bBundle) {
+        if (aBundle === undefined) return 1;
+        if (bBundle === undefined) return -1;
+        return aBundle - bBundle;
+      }
+      return a.order - b.order;
+    });
+
+    return ordered.map((m) => ({
       id: m.id,
+      bundleId: m.bundleId,
       title: m.title,
       description: m.description,
       type: m.type,
