@@ -15,7 +15,10 @@ import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
-import { StudentCourseAccessService } from '@shared/student-course-access.service';
+import {
+  ACCESS_STATUSES,
+  StudentCourseAccessService,
+} from '@shared/student-course-access.service';
 import { CreateCourseModuleDto } from './dto/create-course-module.dto';
 import { UpdateCourseModuleDto } from './dto/update-course-module.dto';
 import { PriceSplitDto } from './dto/price-split.dto';
@@ -637,9 +640,58 @@ export class CourseModulesService {
     return this.readBundles(courseId);
   }
 
-  async findBundlesForStudent(courseId: number) {
-    const bundles = await this.readBundles(courseId, { publishedOnly: true });
-    return bundles.filter((bundle) => bundle.moduleIds.length > 0);
+  async findBundlesForStudent(courseId: number, studentId: string) {
+    const [bundles, fullAccess, purchases] = await Promise.all([
+      this.readBundles(courseId, { publishedOnly: true }),
+      this.studentAccess.hasFullCourseAccess(courseId, studentId),
+      this.database
+        .select({
+          moduleId: schema.moduleEnrollments.moduleId,
+          pricePaid: schema.moduleEnrollments.pricePaid,
+          enrolledAt: schema.moduleEnrollments.enrolledAt,
+        })
+        .from(schema.moduleEnrollments)
+        .where(
+          and(
+            eq(schema.moduleEnrollments.studentId, studentId),
+            eq(schema.moduleEnrollments.courseId, courseId),
+            inArray(schema.moduleEnrollments.status, [...ACCESS_STATUSES]),
+          ),
+        ),
+    ]);
+
+    const purchaseByModule = new Map(purchases.map((p) => [p.moduleId, p]));
+
+    return bundles
+      .filter((bundle) => bundle.moduleIds.length > 0)
+      .map((bundle) => {
+        const owned = bundle.moduleIds.filter((id) => purchaseByModule.has(id));
+        const access = fullAccess
+          ? ('course' as const)
+          : owned.length === bundle.moduleIds.length
+            ? ('bundle' as const)
+            : owned.length > 0
+              ? ('partial' as const)
+              : ('none' as const);
+
+        const pricePaid = owned.reduce(
+          (sum, id) => sum + Number(purchaseByModule.get(id)?.pricePaid ?? 0),
+          0,
+        );
+        const enrolledAts = owned
+          .map((id) => purchaseByModule.get(id)?.enrolledAt)
+          .filter((at): at is Date => at instanceof Date)
+          .sort((a, b) => a.getTime() - b.getTime());
+
+        return {
+          ...bundle,
+          access,
+          isUnlocked: access === 'course' || access === 'bundle',
+          ownedModuleIds: owned,
+          pricePaid: owned.length > 0 ? pricePaid.toFixed(2) : null,
+          purchasedAt: enrolledAts[0] ?? null,
+        };
+      });
   }
 
   private async readBundles(
