@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   MessageEvent,
   NotFoundException,
 } from '@nestjs/common';
@@ -127,6 +128,8 @@ const NOTIFICATION_RECIPIENT_COLUMNS = {
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   private readonly bus = new Subject<Notification>();
 
   constructor(
@@ -230,6 +233,8 @@ export class NotificationsService {
       else tokensByUser.set(row.userId, [row.token]);
     }
 
+    const deadTokens = new Set<string>();
+
     for (const notification of notifications) {
       const prefs = prefsByUser.get(notification.userId) ?? DEFAULT_PREFERENCES;
       if (!prefs.pushEnabled) continue;
@@ -242,7 +247,7 @@ export class NotificationsService {
 
       const { target, deepLink } = this.withDeepLink(notification);
 
-      await this.pushService.sendToTokens(
+      const result = await this.pushService.sendToTokens(
         tokens,
         { title: 'Linking Dreams', body: notification.message },
         {
@@ -260,6 +265,30 @@ export class NotificationsService {
           ...(deepLink ? { deepLink } : {}),
         },
       );
+
+      for (const token of result.invalidTokens) deadTokens.add(token);
+
+      if (result.successCount === 0 && result.failureCount > 0) {
+        this.logger.warn(
+          `No device reachable for user ${notification.userId} ` +
+            `(notification ${notification.id}, type ${notification.type})`,
+        );
+      }
+    }
+
+    await this.pruneDeadTokens([...deadTokens]);
+  }
+
+  private async pruneDeadTokens(tokens: string[]): Promise<void> {
+    if (tokens.length === 0) return;
+
+    try {
+      await this.database
+        .delete(schema.deviceTokens)
+        .where(inArray(schema.deviceTokens.token, tokens));
+      this.logger.log(`Pruned ${tokens.length} unreachable device token(s)`);
+    } catch (error) {
+      this.logger.error('Failed to prune device tokens', error as Error);
     }
   }
 
