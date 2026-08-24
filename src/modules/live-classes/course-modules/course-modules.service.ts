@@ -80,6 +80,15 @@ export class CourseModulesService {
     });
   }
 
+  private resolveEffectivePrice(course: {
+    price: string | null;
+    discountedPrice: string | null;
+  }): number {
+    const listPrice = Number(course.price ?? 0);
+    const discounted = Number(course.discountedPrice ?? 0);
+    return discounted > 0 && discounted < listPrice ? discounted : listPrice;
+  }
+
   private resolveWindow(
     dto: Pick<CreateCourseModuleDto, 'liveStartedAt' | 'liveEndedAt'>,
     current: LiveWindow = { liveStartedAt: null, liveEndedAt: null },
@@ -558,13 +567,14 @@ export class CourseModulesService {
       );
     }
 
-    const coursePrice = Math.round(Number(course.price ?? 0) * 100);
+    const effectivePrice = this.resolveEffectivePrice(course);
+    const coursePrice = Math.round(effectivePrice * 100);
     const allocatedTotal = Math.round(
       dto.allocations.reduce((sum, a) => sum + a.price, 0) * 100,
     );
     if (allocatedTotal !== coursePrice) {
       throw new BadRequestException(
-        `Allocated prices must sum to the course price (${course.price ?? 0}), got ${(allocatedTotal / 100).toFixed(2)}`,
+        `Allocated prices must sum to the course price (${effectivePrice}), got ${(allocatedTotal / 100).toFixed(2)}`,
       );
     }
 
@@ -616,10 +626,7 @@ export class CourseModulesService {
         );
       }
 
-      const listPrice = Number(course.price ?? 0);
-      const discounted = Number(course.discountedPrice ?? 0);
-      const effectivePrice =
-        discounted > 0 && discounted < listPrice ? discounted : listPrice;
+      const effectivePrice = this.resolveEffectivePrice(course);
       const coursePrice = Math.round(effectivePrice * 100);
       const bundledTotal = Math.round(
         dto.bundles.reduce((sum, b) => sum + b.price, 0) * 100,
@@ -655,10 +662,64 @@ export class CourseModulesService {
           .update(schema.courseModules)
           .set({ bundleId: bundle.id })
           .where(inArray(schema.courseModules.id, group.moduleIds));
+
+        await this.backfillBundleAccess(group.moduleIds, courseId, tx);
       }
     });
 
     return { success: true };
+  }
+
+  private async backfillBundleAccess(
+    moduleIds: number[],
+    courseId: number,
+    tx: Pick<NodePgDatabase<typeof schema>, 'select' | 'insert'>,
+  ): Promise<void> {
+    if (moduleIds.length < 2) return;
+
+    const owned = await tx
+      .select({
+        studentId: schema.moduleEnrollments.studentId,
+        moduleId: schema.moduleEnrollments.moduleId,
+      })
+      .from(schema.moduleEnrollments)
+      .where(
+        and(
+          inArray(schema.moduleEnrollments.moduleId, moduleIds),
+          inArray(schema.moduleEnrollments.status, [...ACCESS_STATUSES]),
+        ),
+      );
+
+    const ownedByStudent = new Map<string, Set<number>>();
+    for (const row of owned) {
+      const set = ownedByStudent.get(row.studentId) ?? new Set<number>();
+      set.add(row.moduleId);
+      ownedByStudent.set(row.studentId, set);
+    }
+
+    const backfill = [...ownedByStudent.entries()].flatMap(
+      ([studentId, ownedModuleIds]) =>
+        moduleIds
+          .filter((moduleId) => !ownedModuleIds.has(moduleId))
+          .map((moduleId) => ({
+            studentId,
+            moduleId,
+            courseId,
+            pricePaid: '0',
+          })),
+    );
+
+    if (backfill.length === 0) return;
+
+    await tx
+      .insert(schema.moduleEnrollments)
+      .values(backfill)
+      .onConflictDoNothing({
+        target: [
+          schema.moduleEnrollments.studentId,
+          schema.moduleEnrollments.moduleId,
+        ],
+      });
   }
 
   async getBundles(courseId: number, session: UserSession) {

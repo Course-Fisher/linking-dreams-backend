@@ -1071,6 +1071,12 @@ export class TransactionsService {
             pricePaid: allocations[index],
           })),
         )
+        .onConflictDoNothing({
+          target: [
+            schema.moduleEnrollments.studentId,
+            schema.moduleEnrollments.moduleId,
+          ],
+        })
         .returning({
           id: schema.moduleEnrollments.id,
           moduleId: schema.moduleEnrollments.moduleId,
