@@ -40,6 +40,12 @@ import {
   assertCoursePricingUnlocked,
   normalizeCoursePricing,
 } from './pricing-rules';
+import {
+  DEFAULT_BUNDLE_TITLE,
+  DEFAULT_SECTION_TITLE,
+  planCourseScaffold,
+  resolveEffectivePrice,
+} from './course-scaffold';
 
 interface CoursesQueryParams {
   scopeCondition?: SQL;
@@ -163,27 +169,87 @@ export class CoursesService {
       createCourseDto.discountedPrice,
     );
 
-    const { discountEndsAt, startTime, endTime, ...createRest } =
-      createCourseDto;
+    const {
+      discountEndsAt,
+      startTime,
+      endTime,
+      startHour,
+      endHour,
+      moduleCount,
+      ...createRest
+    } = createCourseDto;
 
-    const [newCourse] = await this.database
-      .insert(schema.courses)
-      .values({
-        ...createRest,
-        slug,
-        teacherId: await this.instructorContext.resolveInstructorId(session),
+    const { schedule, modules } = planCourseScaffold(
+      { startTime, endTime, startHour, endHour },
+      { moduleCount },
+    );
+
+    const teacherId = await this.instructorContext.resolveInstructorId(session);
+    const isAdminCreated = this.authorizationService.isAdmin(session);
+    const bundlePrice = resolveEffectivePrice(
+      pricing.price,
+      pricing.discountedPrice,
+    );
+
+    return this.database.transaction(async (tx) => {
+      const [newCourse] = await tx
+        .insert(schema.courses)
+        .values({
+          ...createRest,
+          slug,
+          teacherId,
+          isFree: pricing.isFree,
+          price: pricing.price.toString(),
+          discountedPrice: pricing.discountedPrice.toString(),
+          ...(discountEndsAt && { discountEndsAt: new Date(discountEndsAt) }),
+          startTime: schedule.startTime,
+          endTime: schedule.endTime,
+          startHour: schedule.startHour,
+          endHour: schedule.endHour,
+          isPublished: false,
+          status: 'draft',
+        })
+        .returning();
+
+      await tx.insert(schema.sections).values({
+        courseId: newCourse.id,
+        slug: slugify(DEFAULT_SECTION_TITLE, { lower: true }),
+        title: DEFAULT_SECTION_TITLE,
+        order: 1,
         isFree: pricing.isFree,
-        price: pricing.price.toString(),
-        discountedPrice: pricing.discountedPrice.toString(),
-        ...(discountEndsAt && { discountEndsAt: new Date(discountEndsAt) }),
-        ...(startTime && { startTime: new Date(startTime) }),
-        ...(endTime && { endTime: new Date(endTime) }),
         isPublished: false,
-        status: 'draft',
-      })
-      .returning();
+        createdBy: session.user.id,
+        isAdminCreated,
+      });
 
-    return newCourse;
+      const [bundle] = await tx
+        .insert(schema.moduleBundles)
+        .values({
+          courseId: newCourse.id,
+          title: DEFAULT_BUNDLE_TITLE,
+          price: bundlePrice.toFixed(2),
+          order: 0,
+        })
+        .returning({ id: schema.moduleBundles.id });
+
+      await tx.insert(schema.courseModules).values(
+        modules.map((plannedModule) => ({
+          courseId: newCourse.id,
+          bundleId: bundle.id,
+          title: plannedModule.title,
+          order: plannedModule.order,
+          type: 'regular' as const,
+          status: 'draft' as const,
+          isPublished: false,
+          liveStartedAt: plannedModule.liveStartedAt,
+          liveEndedAt: plannedModule.liveEndedAt,
+          createdBy: session.user.id,
+          isAdminCreated,
+        })),
+      );
+
+      return newCourse;
+    });
   }
 
   private buildCourseFilterConditions(params: {
@@ -898,6 +964,35 @@ export class CoursesService {
     return { ...course, sectionsCount: course.sections.length };
   }
 
+  private async syncWholeCourseBundlePrice(
+    tx: Pick<NodePgDatabase<typeof schema>, 'select' | 'update'>,
+    courseId: number,
+    effectivePrice: number,
+  ): Promise<void> {
+    const bundles = await tx
+      .select({ id: schema.moduleBundles.id })
+      .from(schema.moduleBundles)
+      .where(eq(schema.moduleBundles.courseId, courseId));
+
+    if (bundles.length !== 1) return;
+
+    const [tally] = await tx
+      .select({
+        total: count(),
+        bundled: sql<number>`COUNT(*) FILTER (WHERE ${schema.courseModules.bundleId} = ${bundles[0].id})`,
+      })
+      .from(schema.courseModules)
+      .where(eq(schema.courseModules.courseId, courseId));
+
+    if (!tally || Number(tally.total) === 0) return;
+    if (Number(tally.total) !== Number(tally.bundled)) return;
+
+    await tx
+      .update(schema.moduleBundles)
+      .set({ price: effectivePrice.toFixed(2) })
+      .where(eq(schema.moduleBundles.id, bundles[0].id));
+  }
+
   async update(
     id: number,
     updateCourseDto: UpdateCourseDto,
@@ -1035,6 +1130,14 @@ export class CoursesService {
           .update(schema.sections)
           .set({ isFree: true, price: null })
           .where(eq(schema.sections.courseId, id));
+      }
+
+      if (touchesPricing) {
+        await this.syncWholeCourseBundlePrice(
+          tx,
+          id,
+          resolveEffectivePrice(row.price, row.discountedPrice),
+        );
       }
 
       return row;

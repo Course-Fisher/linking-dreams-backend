@@ -2,12 +2,19 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsDateString,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
+
+import {
+  MAX_REQUESTED_MODULES,
+  MIN_SCAFFOLD_MODULES,
+} from '../course-scaffold';
 
 export class CreateCourseDto {
   @IsString()
@@ -104,4 +111,11 @@ export class CreateCourseDto {
   @IsOptional()
   @IsString()
   endHour?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(MIN_SCAFFOLD_MODULES)
+  @Max(MAX_REQUESTED_MODULES)
+  @Type(() => Number)
+  moduleCount?: number;
 }
