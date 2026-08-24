@@ -866,11 +866,12 @@ export class CoursesService {
         eq(schema.courses.teacherId, instructorId),
       ),
       columns: STAFF_COURSE_COLUMNS,
-      with: STAFF_COURSE_RELATIONS,
+      with: { ...STAFF_COURSE_RELATIONS, sections: { columns: { id: true } } },
     });
 
     if (!course) throw new NotFoundException();
-    return course;
+    const { sections, ...rest } = course;
+    return { ...rest, sectionsCount: sections.length };
   }
 
   async findOneForAdmin(id: number) {
@@ -894,7 +895,7 @@ export class CoursesService {
     });
 
     if (!course) throw new NotFoundException();
-    return course;
+    return { ...course, sectionsCount: course.sections.length };
   }
 
   async update(

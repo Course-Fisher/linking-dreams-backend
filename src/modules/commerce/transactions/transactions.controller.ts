@@ -35,6 +35,7 @@ export class TransactionsController {
       page: query.page ?? 1,
       limit: query.limit,
       status: query.status,
+      courseId: query.courseId,
     });
   }
 

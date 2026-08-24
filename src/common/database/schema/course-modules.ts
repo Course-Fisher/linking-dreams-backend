@@ -23,6 +23,7 @@ export const moduleStatusEnum = pgEnum('module_status', [
   'live',
   'completed',
   'cancelled',
+  'upcoming',
 ]);
 
 export const moduleContentScopeEnum = pgEnum('module_content_scope', [
@@ -88,8 +89,8 @@ export const courseModules = pgTable(
     joinClassUrl: text('join_class_url'),
     recordedClassUrl: text('recorded_class_url'),
 
-    liveStartedAt: timestamp('live_started_at'),
-    liveEndedAt: timestamp('live_ended_at'),
+    liveStartedAt: timestamp('live_started_at', { withTimezone: true }),
+    liveEndedAt: timestamp('live_ended_at', { withTimezone: true }),
 
     isPublished: boolean('is_published').default(false).notNull(),
     status: moduleStatusEnum('status').notNull().default('draft'),
