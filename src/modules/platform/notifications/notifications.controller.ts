@@ -19,6 +19,7 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { Observable } from 'rxjs';
 
 import { AuthorizationService } from '@shared/authorization.service';
@@ -46,6 +47,7 @@ export class NotificationsController {
     private readonly authorizationService: AuthorizationService,
   ) {}
 
+  @SkipThrottle()
   @Sse('stream')
   stream(@Session() session: UserSession): Observable<MessageEvent> {
     return this.notificationsService.getSseStream(session.user.id);

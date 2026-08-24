@@ -34,6 +34,7 @@ export class TransactionsController {
     return this.transactionsService.findAll(session, {
       page: query.page ?? 1,
       limit: query.limit,
+      status: query.status,
     });
   }
 

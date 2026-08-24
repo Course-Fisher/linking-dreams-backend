@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { Observable } from 'rxjs';
 
@@ -69,6 +70,7 @@ export class CourseChatController {
     return this.courseChatService.removeMessage(courseId, id, session);
   }
 
+  @SkipThrottle()
   @Sse('courses/:courseId/chat/stream')
   stream(
     @Param('courseId', ParseIntPipe) courseId: number,
