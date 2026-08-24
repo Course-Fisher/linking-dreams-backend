@@ -27,8 +27,14 @@ export class CourseModulesController {
   }
 
   @Get('bundles')
-  async findBundles(@Param('courseId', ParseIntPipe) courseId: number) {
-    return this.courseModulesService.findBundlesForStudent(courseId);
+  async findBundles(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Session() session: UserSession,
+  ) {
+    return this.courseModulesService.findBundlesForStudent(
+      courseId,
+      session.user.id,
+    );
   }
 
   @Get(':id')

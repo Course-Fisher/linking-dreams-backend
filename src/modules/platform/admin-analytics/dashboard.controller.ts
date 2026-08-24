@@ -1,4 +1,11 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import {
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  ParseIntPipe,
+  Query,
+} from '@nestjs/common';
 import {
   MemberHasPermission,
   Session,
@@ -7,9 +14,12 @@ import {
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
+import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { MemberScopeService } from '@shared/member-scope.service';
 import { CoursesQueryDto } from '@modules/courses/dto/courses-query.dto';
 import { CoursesService } from '@modules/courses/courses.service';
+import { ReviewsQueryDto } from '@modules/courses/reviews/dto/reviews-query.dto';
+import { ReviewsService } from '@modules/courses/reviews/reviews.service';
 import { EnrollmentsQueryDto } from '@modules/commerce/enrollments/dto/enrollments-query.dto';
 import { EnrollmentsService } from '@modules/commerce/enrollments/enrollments.service';
 import { TransactionsQueryDto } from '@modules/commerce/transactions/dto/transactions-query.dto';
@@ -33,6 +43,8 @@ export class DashboardController {
     private readonly studentsService: StudentsService,
     private readonly authorizationService: AuthorizationService,
     private readonly memberScope: MemberScopeService,
+    private readonly reviewsService: ReviewsService,
+    private readonly courseOwnership: CourseOwnershipService,
   ) {}
 
   @Get('overview')
@@ -55,6 +67,39 @@ export class DashboardController {
       });
     }
     return this.coursesService.findAllForInstructor(session, query);
+  }
+
+  @Get('courses/:id')
+  async getCourse(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    if (this.authorizationService.isAdmin(session)) {
+      await this.memberScope.assertCoursesInScope(session, [id]);
+      return this.coursesService.findOneForAdmin(id);
+    }
+    return this.coursesService.findOneForInstructor(id, session);
+  }
+
+  @Get('courses/:id/reviews')
+  async getCourseReviews(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: ReviewsQueryDto,
+    @Session() session: UserSession,
+  ) {
+    const isStaff =
+      this.authorizationService.isAdmin(session) ||
+      (await this.courseOwnership.validateCourseOwnership(id, session));
+    if (!isStaff) throw new ForbiddenException('errors.forbidden');
+
+    await this.memberScope.assertCoursesInScope(session, [id]);
+    return this.reviewsService.findAllByCourseForStaff(id, {
+      studentId: query.studentId ? String(query.studentId) : undefined,
+      rating: query.rating,
+      isPublished: query.isPublished,
+      page: query.page ?? 1,
+      limit: query.limit,
+    });
   }
 
   @Get('students')

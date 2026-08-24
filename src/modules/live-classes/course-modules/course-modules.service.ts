@@ -15,7 +15,10 @@ import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
-import { StudentCourseAccessService } from '@shared/student-course-access.service';
+import {
+  ACCESS_STATUSES,
+  StudentCourseAccessService,
+} from '@shared/student-course-access.service';
 import { CreateCourseModuleDto } from './dto/create-course-module.dto';
 import { UpdateCourseModuleDto } from './dto/update-course-module.dto';
 import { PriceSplitDto } from './dto/price-split.dto';
@@ -25,6 +28,27 @@ import { RespondToOfferDto } from './dto/respond-to-offer.dto';
 import { isSlotType } from './module-type.util';
 
 type ModuleType = 'regular' | 'offer' | 'payment' | 'notification' | 'ad';
+
+const COURSE_SCHEDULE_COLUMNS = {
+  startTime: true,
+  endTime: true,
+} as const;
+
+type CourseScheduleRow = { startTime: Date | null; endTime: Date | null };
+
+type LiveWindow = { liveStartedAt: Date | null; liveEndedAt: Date | null };
+
+function startOfDay(date: Date): Date {
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  return day;
+}
+
+function toDate(value: string | Date | null | undefined): Date | null {
+  if (value === null || value === undefined) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
 
 @Injectable()
 export class CourseModulesService {
@@ -49,6 +73,57 @@ export class CourseModulesService {
     return (await this.getModuleOrThrow(moduleId)).courseId;
   }
 
+  private async getCourseSchedule(courseId: number) {
+    return this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: COURSE_SCHEDULE_COLUMNS,
+    });
+  }
+
+  private resolveWindow(
+    dto: Pick<CreateCourseModuleDto, 'liveStartedAt' | 'liveEndedAt'>,
+    current: LiveWindow = { liveStartedAt: null, liveEndedAt: null },
+  ): LiveWindow {
+    return {
+      liveStartedAt:
+        dto.liveStartedAt !== undefined
+          ? toDate(dto.liveStartedAt)
+          : current.liveStartedAt,
+      liveEndedAt:
+        dto.liveEndedAt !== undefined
+          ? toDate(dto.liveEndedAt)
+          : current.liveEndedAt,
+    };
+  }
+
+  private assertWithinCourseWindow(
+    window: LiveWindow,
+    course: CourseScheduleRow | undefined,
+  ) {
+    const { liveStartedAt: startTime, liveEndedAt: endTime } = window;
+
+    if (startTime && endTime && startTime >= endTime) {
+      throw new BadRequestException('A class must end after it starts');
+    }
+
+    const courseStart = course?.startTime ?? null;
+    const courseEnd = course?.endTime ?? null;
+
+    for (const at of [startTime, endTime]) {
+      if (!at) continue;
+      if (courseStart && startOfDay(at) < startOfDay(courseStart)) {
+        throw new BadRequestException(
+          'A class cannot be scheduled before the course starts',
+        );
+      }
+      if (courseEnd && startOfDay(at) > startOfDay(courseEnd)) {
+        throw new BadRequestException(
+          'A class cannot be scheduled after the course ends',
+        );
+      }
+    }
+  }
+
   async create(
     courseId: number,
     dto: CreateCourseModuleDto,
@@ -63,12 +138,30 @@ export class CourseModulesService {
       .where(eq(schema.courseModules.courseId, courseId))
       .limit(1);
 
-    const { price, type: _ignoredType, offerData, ...rest } = dto;
+    const {
+      price,
+      type: _ignoredType,
+      offerData,
+      liveStartedAt: _liveStartedAt,
+      liveEndedAt: _liveEndedAt,
+      ...rest
+    } = dto;
+
+    const schedule = isSlotType(type)
+      ? { liveStartedAt: null, liveEndedAt: null }
+      : this.resolveWindow(dto);
+    if (!isSlotType(type)) {
+      this.assertWithinCourseWindow(
+        schedule,
+        await this.getCourseSchedule(courseId),
+      );
+    }
 
     const [created] = await this.database
       .insert(schema.courseModules)
       .values({
         ...rest,
+        ...schedule,
         courseId,
         type,
         offerData: isSlotType(type) ? (offerData ?? null) : null,
@@ -107,7 +200,7 @@ export class CourseModulesService {
   }
 
   async findAllForStudent(courseId: number, session: UserSession) {
-    const [accessibleIds, rows, responses] = await Promise.all([
+    const [accessibleIds, rows, responses, bundles] = await Promise.all([
       this.studentAccess.getAccessibleModuleIds(courseId, session.user.id),
       this.database.query.courseModules.findMany({
         where: and(
@@ -117,10 +210,14 @@ export class CourseModulesService {
         orderBy: asc(schema.courseModules.order),
         columns: {
           id: true,
+          bundleId: true,
+          order: true,
           title: true,
           description: true,
           type: true,
           offerData: true,
+          liveStartedAt: true,
+          liveEndedAt: true,
           status: true,
           isAdminCreated: true,
           cancellationReason: true,
@@ -133,17 +230,39 @@ export class CourseModulesService {
         ),
         columns: { moduleId: true },
       }),
+      this.database.query.moduleBundles.findMany({
+        where: eq(schema.moduleBundles.courseId, courseId),
+        columns: { id: true, order: true },
+      }),
     ]);
 
     const accessible = new Set(accessibleIds);
     const responded = new Set(responses.map((r) => r.moduleId));
+    const bundleOrder = new Map(bundles.map((b) => [b.id, b.order]));
 
-    return rows.map((m) => ({
+    const ordered = [...rows].sort((a, b) => {
+      const aBundle =
+        a.bundleId === null ? undefined : bundleOrder.get(a.bundleId);
+      const bBundle =
+        b.bundleId === null ? undefined : bundleOrder.get(b.bundleId);
+
+      if (aBundle !== bBundle) {
+        if (aBundle === undefined) return 1;
+        if (bBundle === undefined) return -1;
+        return aBundle - bBundle;
+      }
+      return a.order - b.order;
+    });
+
+    return ordered.map((m) => ({
       id: m.id,
+      bundleId: m.bundleId,
       title: m.title,
       description: m.description,
       type: m.type,
       offerData: accessible.has(m.id) ? m.offerData : null,
+      liveStartedAt: m.liveStartedAt,
+      liveEndedAt: m.liveEndedAt,
       status: m.status,
       isAdminCreated: m.isAdminCreated,
       cancellationReason: m.cancellationReason,
@@ -194,8 +313,9 @@ export class CourseModulesService {
       throw new ForbiddenException('You do not have access to this module');
     }
 
+    const { courseId, ...publicModule } = courseModule;
+
     if (courseModule.type !== 'offer') {
-      const { courseId, ...publicModule } = courseModule;
       return publicModule;
     }
 
@@ -206,7 +326,6 @@ export class CourseModulesService {
       ),
       columns: { id: true },
     });
-    const { courseId, ...publicModule } = courseModule;
     return { ...publicModule, hasResponded: !!response };
   }
 
@@ -222,12 +341,21 @@ export class CourseModulesService {
       price,
       type: _ignoredType,
       offerData: _ignoredOfferData,
+      liveStartedAt: _liveStartedAt,
+      liveEndedAt: _liveEndedAt,
       ...rest
     } = dto;
 
-    const enteringLive = dto.status === 'live' && current.status !== 'live';
-    const enteringCompleted =
-      dto.status === 'completed' && current.status !== 'completed';
+    const touchesSchedule =
+      dto.liveStartedAt !== undefined || dto.liveEndedAt !== undefined;
+    const schedule = touchesSchedule ? this.resolveWindow(dto, current) : null;
+    if (schedule) {
+      this.assertWithinCourseWindow(
+        schedule,
+        await this.getCourseSchedule(current.courseId),
+      );
+    }
+
     const enteringCancelled =
       dto.status === 'cancelled' && current.status !== 'cancelled';
     const leavingCancelled =
@@ -239,9 +367,8 @@ export class CourseModulesService {
       .update(schema.courseModules)
       .set({
         ...rest,
+        ...(schedule ?? {}),
         ...(price !== undefined && { price: String(price) }),
-        ...(enteringLive && { liveStartedAt: new Date(), liveEndedAt: null }),
-        ...(enteringCompleted && { liveEndedAt: new Date() }),
         ...(enteringCancelled && { cancelledAt: new Date() }),
         ...(leavingCancelled && {
           cancelledAt: null,
@@ -407,7 +534,7 @@ export class CourseModulesService {
 
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, courseId),
-      columns: { price: true },
+      columns: { price: true, discountedPrice: true },
     });
     if (!course) throw new NotFoundException('Course not found');
 
@@ -462,7 +589,7 @@ export class CourseModulesService {
 
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, courseId),
-      columns: { price: true },
+      columns: { price: true, discountedPrice: true },
     });
     if (!course) throw new NotFoundException('Course not found');
 
@@ -489,13 +616,17 @@ export class CourseModulesService {
         );
       }
 
-      const coursePrice = Math.round(Number(course.price ?? 0) * 100);
+      const listPrice = Number(course.price ?? 0);
+      const discounted = Number(course.discountedPrice ?? 0);
+      const effectivePrice =
+        discounted > 0 && discounted < listPrice ? discounted : listPrice;
+      const coursePrice = Math.round(effectivePrice * 100);
       const bundledTotal = Math.round(
         dto.bundles.reduce((sum, b) => sum + b.price, 0) * 100,
       );
       if (bundledTotal !== coursePrice) {
         throw new BadRequestException(
-          `Bundle prices must sum to the course price (${course.price ?? 0}), got ${(bundledTotal / 100).toFixed(2)}`,
+          `Bundle prices must sum to the course price (${effectivePrice}), got ${(bundledTotal / 100).toFixed(2)}`,
         );
       }
     }
@@ -535,9 +666,58 @@ export class CourseModulesService {
     return this.readBundles(courseId);
   }
 
-  async findBundlesForStudent(courseId: number) {
-    const bundles = await this.readBundles(courseId, { publishedOnly: true });
-    return bundles.filter((bundle) => bundle.moduleIds.length > 0);
+  async findBundlesForStudent(courseId: number, studentId: string) {
+    const [bundles, fullAccess, purchases] = await Promise.all([
+      this.readBundles(courseId, { publishedOnly: true }),
+      this.studentAccess.hasFullCourseAccess(courseId, studentId),
+      this.database
+        .select({
+          moduleId: schema.moduleEnrollments.moduleId,
+          pricePaid: schema.moduleEnrollments.pricePaid,
+          enrolledAt: schema.moduleEnrollments.enrolledAt,
+        })
+        .from(schema.moduleEnrollments)
+        .where(
+          and(
+            eq(schema.moduleEnrollments.studentId, studentId),
+            eq(schema.moduleEnrollments.courseId, courseId),
+            inArray(schema.moduleEnrollments.status, [...ACCESS_STATUSES]),
+          ),
+        ),
+    ]);
+
+    const purchaseByModule = new Map(purchases.map((p) => [p.moduleId, p]));
+
+    return bundles
+      .filter((bundle) => bundle.moduleIds.length > 0)
+      .map((bundle) => {
+        const owned = bundle.moduleIds.filter((id) => purchaseByModule.has(id));
+        const access = fullAccess
+          ? ('course' as const)
+          : owned.length === bundle.moduleIds.length
+            ? ('bundle' as const)
+            : owned.length > 0
+              ? ('partial' as const)
+              : ('none' as const);
+
+        const pricePaid = owned.reduce(
+          (sum, id) => sum + Number(purchaseByModule.get(id)?.pricePaid ?? 0),
+          0,
+        );
+        const enrolledAts = owned
+          .map((id) => purchaseByModule.get(id)?.enrolledAt)
+          .filter((at): at is Date => at instanceof Date)
+          .sort((a, b) => a.getTime() - b.getTime());
+
+        return {
+          ...bundle,
+          access,
+          isUnlocked: access === 'course' || access === 'bundle',
+          ownedModuleIds: owned,
+          pricePaid: owned.length > 0 ? pricePaid.toFixed(2) : null,
+          purchasedAt: enrolledAts[0] ?? null,
+        };
+      });
   }
 
   private async readBundles(

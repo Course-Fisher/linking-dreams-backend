@@ -475,14 +475,16 @@ export class TransactionsService {
       page?: number;
       limit?: number;
       status?: TransactionsQueryParams['status'];
+      courseId?: number;
     },
   ) {
-    const { page = 1, limit = 10, status } = params;
+    const { page = 1, limit = 10, status, courseId } = params;
 
     const offset = (page - 1) * limit;
     const where = this.buildTransactionConditions({
       studentId: session.user.id,
       status,
+      courseId,
     });
 
     const rows = await this.database.query.transactions.findMany({

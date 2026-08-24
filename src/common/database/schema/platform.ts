@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { courses } from './courses';
+import { courseModules } from './course-modules';
 
 export const notificationTypeEnum = pgEnum('notification_type', [
   'announcement',
@@ -121,16 +122,16 @@ export const classReminderLog = pgTable(
     courseId: integer('course_id')
       .notNull()
       .references(() => courses.id, { onDelete: 'cascade' }),
+    moduleId: integer('module_id').references(() => courseModules.id, {
+      onDelete: 'cascade',
+    }),
     classDate: date('class_date').notNull(),
     kind: classReminderKindEnum('kind').notNull(),
     sentAt: timestamp('sent_at').defaultNow().notNull(),
   },
   (t) => [
-    uniqueIndex('uq_class_reminder_course_date_kind').on(
-      t.courseId,
-      t.classDate,
-      t.kind,
-    ),
+    uniqueIndex('uq_class_reminder_module_kind').on(t.moduleId, t.kind),
+    index('idx_class_reminder_course_date').on(t.courseId, t.classDate),
   ],
 );
 
@@ -147,6 +148,10 @@ export const classReminderLogRelations = relations(
     course: one(courses, {
       fields: [classReminderLog.courseId],
       references: [courses.id],
+    }),
+    module: one(courseModules, {
+      fields: [classReminderLog.moduleId],
+      references: [courseModules.id],
     }),
   }),
 );

@@ -1,19 +1,29 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, gte, lte, notInArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { StudentCourseAccessService } from '@shared/student-course-access.service';
 
-const BUCKET_TOLERANCE_MINUTES = 3;
+const REMINDER_LEAD_MINUTES = 60;
+
+const CATCH_UP_MINUTES = 15;
+
+const MINUTE_MS = 60 * 1000;
+
+const SKIPPED_STATUSES = ['cancelled', 'completed'] as const;
+
+type ReminderKind = (typeof schema.classReminderKindEnum.enumValues)[number];
 
 interface ReminderTarget {
+  moduleId: number;
+  moduleTitle: string;
   courseId: number;
   courseTitle: string;
-  classDate: string;
-  startHour: string;
+  liveStartedAt: Date;
 }
 
 @Injectable()
@@ -24,72 +34,71 @@ export class ClassRemindersService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
+    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   @Cron(CronExpression.EVERY_5_MINUTES)
   async sendDueReminders() {
     const now = new Date();
 
-    await this.processBucket(now, 60, 't_minus_60');
+    await this.processBucket(now, REMINDER_LEAD_MINUTES, 't_minus_60');
     await this.processBucket(now, 0, 'start');
   }
 
   private async processBucket(
     now: Date,
     minutesAhead: number,
-    kind: (typeof schema.classReminderKindEnum.enumValues)[number],
+    kind: ReminderKind,
   ) {
-    const targets = await this.findCoursesInWindow(now, minutesAhead);
+    const targets = await this.findModulesInWindow(now, minutesAhead);
 
     for (const target of targets) {
-      if (await this.isCancelledToday(target.courseId)) continue;
-
-      const claimed = await this.claim(target.courseId, target.classDate, kind);
+      const claimed = await this.claim(target, kind);
       if (!claimed) continue;
 
-      await this.notifyEnrolledStudents(target, kind);
+      await this.notifyModuleStudents(target, kind);
     }
   }
 
-  private async findCoursesInWindow(
+  private async findModulesInWindow(
     now: Date,
     minutesAhead: number,
   ): Promise<ReminderTarget[]> {
-    const courses = await this.database
+    const from = new Date(
+      now.getTime() + (minutesAhead - CATCH_UP_MINUTES) * MINUTE_MS,
+    );
+    const to = new Date(now.getTime() + minutesAhead * MINUTE_MS);
+
+    const rows = await this.database
       .select({
-        id: schema.courses.id,
-        title: schema.courses.title,
-        startHour: schema.courses.startHour,
+        moduleId: schema.courseModules.id,
+        moduleTitle: schema.courseModules.title,
+        courseId: schema.courseModules.courseId,
+        courseTitle: schema.courses.title,
+        liveStartedAt: schema.courseModules.liveStartedAt,
       })
-      .from(schema.courses)
+      .from(schema.courseModules)
+      .innerJoin(
+        schema.courses,
+        eq(schema.courses.id, schema.courseModules.courseId),
+      )
       .where(
         and(
-          isNotNull(schema.courses.startHour),
-          eq(schema.courses.isPublished, true),
+          eq(schema.courseModules.type, 'regular'),
+          eq(schema.courseModules.isPublished, true),
+          notInArray(schema.courseModules.status, [...SKIPPED_STATUSES]),
+          gte(schema.courseModules.liveStartedAt, from),
+          lte(schema.courseModules.liveStartedAt, to),
         ),
       );
 
-    const classDate = this.toLocalDateString(now);
-    const nowMinutes = now.getHours() * 60 + now.getMinutes();
-
-    return courses
-      .filter((c) => c.startHour !== null)
-      .filter((c) => {
-        const target = this.timeStringToMinutes(c.startHour as string);
-        const delta = target - nowMinutes;
-        return Math.abs(delta - minutesAhead) <= BUCKET_TOLERANCE_MINUTES;
-      })
-      .map((c) => ({
-        courseId: c.id,
-        courseTitle: c.title,
-        classDate,
-        startHour: c.startHour as string,
-      }));
-  }
-
-  private timeStringToMinutes(time: string): number {
-    const [h, m] = time.split(':').map(Number);
-    return h * 60 + m;
+    return rows.map((row) => ({
+      moduleId: row.moduleId,
+      moduleTitle: row.moduleTitle,
+      courseId: row.courseId,
+      courseTitle: row.courseTitle,
+      liveStartedAt: row.liveStartedAt as Date,
+    }));
   }
 
   private toLocalDateString(date: Date): string {
@@ -99,28 +108,21 @@ export class ClassRemindersService {
     return `${y}-${m}-${d}`;
   }
 
-  private async isCancelledToday(courseId: number): Promise<boolean> {
-    const latest = await this.database.query.courseModules.findFirst({
-      where: and(
-        eq(schema.courseModules.courseId, courseId),
-        eq(schema.courseModules.type, 'regular'),
-      ),
-      orderBy: desc(schema.courseModules.order),
-      columns: { status: true },
-    });
-
-    return latest?.status === 'cancelled';
+  private toLocalTimeString(date: Date): string {
+    const h = String(date.getHours()).padStart(2, '0');
+    const m = String(date.getMinutes()).padStart(2, '0');
+    return `${h}:${m}`;
   }
 
   private async claim(
-    courseId: number,
-    classDate: string,
-    kind: (typeof schema.classReminderKindEnum.enumValues)[number],
+    target: ReminderTarget,
+    kind: ReminderKind,
   ): Promise<boolean> {
     try {
       await this.database.insert(schema.classReminderLog).values({
-        courseId,
-        classDate,
+        courseId: target.courseId,
+        moduleId: target.moduleId,
+        classDate: this.toLocalDateString(target.liveStartedAt),
         kind,
       });
       return true;
@@ -131,28 +133,25 @@ export class ClassRemindersService {
     }
   }
 
-  private async notifyEnrolledStudents(
+  private async notifyModuleStudents(
     target: ReminderTarget,
-    kind: (typeof schema.classReminderKindEnum.enumValues)[number],
+    kind: ReminderKind,
   ) {
-    const rows = await this.database
-      .selectDistinct({ studentId: schema.enrollments.studentId })
-      .from(schema.enrollments)
-      .where(
-        and(
-          eq(schema.enrollments.courseId, target.courseId),
-          eq(schema.enrollments.status, 'active'),
-        ),
-      );
+    const studentIds = await this.studentAccess.getModuleAudienceStudentIds(
+      target.moduleId,
+      target.courseId,
+    );
 
-    if (rows.length === 0) return;
+    if (studentIds.length === 0) return;
 
     this.eventEmitter.emit('class.reminder', {
+      moduleId: target.moduleId,
+      moduleTitle: target.moduleTitle,
       courseId: target.courseId,
       courseTitle: target.courseTitle,
-      startHour: target.startHour,
+      startTime: this.toLocalTimeString(target.liveStartedAt),
       kind,
-      studentIds: rows.map((r) => r.studentId),
+      studentIds,
     });
   }
 }

@@ -107,8 +107,8 @@ export const courses = pgTable(
     discountEndsAt: timestamp('discount_ends_at'),
     hasCertificate: boolean('has_certificate').default(false).notNull(),
 
-    startTime: timestamp('start_time'),
-    endTime: timestamp('end_time'),
+    startTime: timestamp('start_time', { withTimezone: true }),
+    endTime: timestamp('end_time', { withTimezone: true }),
     startHour: time('start_hour'),
     endHour: time('end_hour'),
 
