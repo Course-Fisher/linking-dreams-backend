@@ -208,7 +208,9 @@ export class TransactionsService {
       invoiceImage: string | null;
       invoiceImagePublicId: string | null;
     },
-  >(row: T): Omit<
+  >(
+    row: T,
+  ): Omit<
     T,
     'paymentProofPublicId' | 'billImagePublicId' | 'invoiceImagePublicId'
   > {
@@ -469,13 +471,18 @@ export class TransactionsService {
 
   async findAll(
     session: UserSession,
-    params: { page?: number; limit?: number },
+    params: {
+      page?: number;
+      limit?: number;
+      status?: TransactionsQueryParams['status'];
+    },
   ) {
-    const { page = 1, limit = 10 } = params;
+    const { page = 1, limit = 10, status } = params;
 
     const offset = (page - 1) * limit;
     const where = this.buildTransactionConditions({
       studentId: session.user.id,
+      status,
     });
 
     const rows = await this.database.query.transactions.findMany({
@@ -828,7 +835,23 @@ export class TransactionsService {
         contactPhone: dto.phoneNumber,
       })
       .where(eq(schema.transactions.id, id))
-      .returning();
+      .returning({
+        id: schema.transactions.id,
+        courseId: schema.transactions.courseId,
+        amount: schema.transactions.amount,
+        status: schema.transactions.status,
+        remarks: schema.transactions.remarks,
+        adminRemarks: schema.transactions.adminRemarks,
+        reviewedAt: schema.transactions.reviewedAt,
+        paymentProofUrl: schema.transactions.paymentProofUrl,
+        paymentProofPublicId: schema.transactions.paymentProofPublicId,
+        contactPhone: schema.transactions.contactPhone,
+        billImage: schema.transactions.billImage,
+        billImagePublicId: schema.transactions.billImagePublicId,
+        invoiceImage: schema.transactions.invoiceImage,
+        invoiceImagePublicId: schema.transactions.invoiceImagePublicId,
+        createdAt: schema.transactions.createdAt,
+      });
 
     return this.withStudentSignedImageUrls(updated);
   }
