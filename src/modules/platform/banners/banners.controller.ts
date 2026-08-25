@@ -70,7 +70,7 @@ export class BannersController {
     }
     if (
       session &&
-      (await this.instructorContext.tryResolveInstructorId(session))
+      (this.instructorContext.tryResolveInstructorId(session))
     ) {
       return this.bannersService.findOneForInstructor(id);
     }

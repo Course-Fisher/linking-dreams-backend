@@ -11,15 +11,16 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  MemberHasPermission,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { RequireCourseScope } from '@decorators/course-scope.decorator';
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { CourseScopeGuard } from '@shared/course-scope.guard';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
+import { PermissionGuard } from '@shared/permission.guard';
 import { SearchQueryDto } from '@dto/pagination.dto';
 import { ReorderDto } from '@dto/reorder.dto';
 import { CreateSectionDto } from './dto/create-section.dto';
@@ -30,7 +31,7 @@ import { AuditAction } from '@decorators/audit-action.decorator';
 @ApiTags('Sections')
 @ApiBearerAuth()
 @Controller('courses/:courseId/sections')
-@UseGuards(CourseOwnershipGuard, CourseScopeGuard)
+@UseGuards(CourseOwnershipGuard, CourseScopeGuard, PermissionGuard)
 @RequireCourseScope('courseId')
 export class SectionsController {
   constructor(private readonly sectionsService: SectionsService) {}
@@ -43,7 +44,7 @@ export class SectionsController {
     table: 'sections',
     courseFrom: 'params.courseId',
   })
-  @MemberHasPermission({ permissions: { courses: ['create'] } })
+  @RequirePermission({ courses: ['create'] })
   create(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() createSectionDto: CreateSectionDto,
@@ -54,7 +55,7 @@ export class SectionsController {
 
   @ApiExcludeEndpoint()
   @Get()
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   findAll(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Query() query: SearchQueryDto,
@@ -73,7 +74,7 @@ export class SectionsController {
 
   @ApiExcludeEndpoint()
   @Get(':id')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   findOne(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -90,7 +91,7 @@ export class SectionsController {
     table: 'sections',
     courseFrom: 'params.courseId',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   reorder(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() reorderDto: ReorderDto,
@@ -107,7 +108,7 @@ export class SectionsController {
     table: 'sections',
     courseFrom: 'params.courseId',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   update(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -125,7 +126,7 @@ export class SectionsController {
     table: 'sections',
     courseFrom: 'params.courseId',
   })
-  @MemberHasPermission({ permissions: { courses: ['delete'] } })
+  @RequirePermission({ courses: ['delete'] })
   remove(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Param('id', ParseIntPipe) id: number,

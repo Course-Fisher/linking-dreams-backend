@@ -1,5 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
+import { eq } from 'drizzle-orm';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import { DATABASE_CONNECTION } from '@db/database-connection';
+import { schema } from '@db/schema';
 
 function getActiveOrganizationKind(session: UserSession): unknown {
   return (session.session as Record<string, unknown>).activeOrganizationKind;
@@ -7,11 +12,20 @@ function getActiveOrganizationKind(session: UserSession): unknown {
 
 @Injectable()
 export class AuthorizationService {
+  constructor(
+    @Inject(DATABASE_CONNECTION)
+    private readonly database: NodePgDatabase<typeof schema>,
+  ) {}
+
   isAdmin(session: UserSession): boolean {
     return getActiveOrganizationKind(session) === 'platform';
   }
 
-  isInstructor(session: UserSession): boolean {
-    return getActiveOrganizationKind(session) === 'instructor';
+  async isInstructor(session: UserSession): Promise<boolean> {
+    const profile = await this.database.query.instructorProfiles.findFirst({
+      where: eq(schema.instructorProfiles.userId, session.user.id),
+      columns: { id: true },
+    });
+    return profile !== undefined;
   }
 }

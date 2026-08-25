@@ -7,16 +7,15 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  UseGuards,
 } from '@nestjs/common';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { ReorderDto } from '@dto/reorder.dto';
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { CourseModulesService } from '../course-modules/course-modules.service';
 import { ModuleResourcesService } from './module-resources.service';
 import { CreateModuleResourceDto } from './dto/create-module-resource.dto';
@@ -25,6 +24,7 @@ import { UpdateModuleResourceDto } from './dto/update-module-resource.dto';
 @ApiTags('Module Resources')
 @ApiBearerAuth()
 @Controller()
+@UseGuards(PermissionGuard)
 export class ModuleResourcesController {
   constructor(
     private readonly moduleResourcesService: ModuleResourcesService,
@@ -34,7 +34,7 @@ export class ModuleResourcesController {
 
   @ApiExcludeEndpoint()
   @Post('modules/:moduleId/resources')
-  @MemberHasPermission({ permissions: { courses: ['create'] } })
+  @RequirePermission({ courses: ['create'] })
   create(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @Body() dto: CreateModuleResourceDto,
@@ -61,7 +61,7 @@ export class ModuleResourcesController {
 
   @ApiExcludeEndpoint()
   @Patch('modules/:moduleId/resources/reorder')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   reorder(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @Body() reorderDto: ReorderDto,
@@ -84,7 +84,7 @@ export class ModuleResourcesController {
 
   @ApiExcludeEndpoint()
   @Patch('module-resources/:id')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateModuleResourceDto,
@@ -95,7 +95,7 @@ export class ModuleResourcesController {
 
   @ApiExcludeEndpoint()
   @Delete('module-resources/:id')
-  @MemberHasPermission({ permissions: { courses: ['delete'] } })
+  @RequirePermission({ courses: ['delete'] })
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,

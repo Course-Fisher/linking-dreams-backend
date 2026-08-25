@@ -1,34 +1,20 @@
-import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { eq } from 'drizzle-orm';
-import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { DATABASE_CONNECTION } from '@db/database-connection';
-import { schema } from '@db/schema';
+import { AuthorizationService } from './authorization.service';
 
 @Injectable()
 export class InstructorContextService {
-  constructor(
-    @Inject(DATABASE_CONNECTION)
-    private readonly database: NodePgDatabase<typeof schema>,
-  ) {}
+  constructor(private readonly authorizationService: AuthorizationService) {}
 
-  async tryResolveInstructorId(session: UserSession): Promise<string | null> {
-    const activeOrganizationId = session.session.activeOrganizationId;
-    if (!activeOrganizationId) return null;
-
-    const profile = await this.database.query.instructorProfiles.findFirst({
-      where: eq(schema.instructorProfiles.organizationId, activeOrganizationId),
-      columns: { userId: true },
-    });
-
-    return profile?.userId ?? null;
+  tryResolveInstructorId(session: UserSession): string | null {
+    return this.authorizationService.isAdmin(session) ? null : session.user.id;
   }
 
-  async resolveInstructorId(session: UserSession): Promise<string> {
-    const instructorId = await this.tryResolveInstructorId(session);
+  resolveInstructorId(session: UserSession): string {
+    const instructorId = this.tryResolveInstructorId(session);
     if (!instructorId) {
-      throw new ForbiddenException('No instructor organization in context');
+      throw new ForbiddenException('No instructor context');
     }
     return instructorId;
   }

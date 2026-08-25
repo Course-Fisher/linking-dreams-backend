@@ -6,15 +6,17 @@ import {
   Param,
   ParseIntPipe,
   Patch,
+  UseGuards,
 } from '@nestjs/common';
 import {
-  MemberHasPermission,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { AuthorizationService } from '@shared/authorization.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { UpdateResourceDto } from './dto/update-resource.dto';
 import { ResourcesService } from './resources.service';
 import { AuditAction } from '@decorators/audit-action.decorator';
@@ -22,6 +24,7 @@ import { AuditAction } from '@decorators/audit-action.decorator';
 @ApiTags('Resources')
 @ApiBearerAuth()
 @Controller('resources')
+@UseGuards(PermissionGuard)
 export class ResourcesController {
   constructor(
     private readonly resourcesService: ResourcesService,
@@ -45,7 +48,7 @@ export class ResourcesController {
     resource: 'resources',
     action: 'update',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateResourceDto,
@@ -60,7 +63,7 @@ export class ResourcesController {
     resource: 'resources',
     action: 'delete',
   })
-  @MemberHasPermission({ permissions: { courses: ['delete'] } })
+  @RequirePermission({ courses: ['delete'] })
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,

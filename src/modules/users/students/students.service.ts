@@ -252,7 +252,7 @@ export class StudentsService {
 
     const offset = (page - 1) * limit;
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
 
     const conditions: SQL[] = [
       eq(schema.courses.teacherId, instructorId),
@@ -287,7 +287,7 @@ export class StudentsService {
     params: CourseStudentsParams,
   ) {
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
 
     return this.queryCourseStudents(
       courseId,

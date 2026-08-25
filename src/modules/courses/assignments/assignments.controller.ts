@@ -8,17 +8,19 @@ import {
   Patch,
   Post,
   UploadedFiles,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import {
-  MemberHasPermission,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { AuthorizationService } from '@shared/authorization.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { GradeAssignmentDto } from './dto/grade-assignment.dto';
 import { SubmitAssignmentDto } from './dto/submit-assignment.dto';
 import { UpdateAssignmentDto } from './dto/update-assignment.dto';
@@ -29,6 +31,7 @@ import { AuditAction } from '@decorators/audit-action.decorator';
 @ApiTags('Assignments')
 @ApiBearerAuth()
 @Controller('assignments')
+@UseGuards(PermissionGuard)
 export class AssignmentsController {
   constructor(
     private readonly assignmentsService: AssignmentsService,
@@ -68,7 +71,7 @@ export class AssignmentsController {
     resource: 'assignments',
     action: 'update',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateAssignmentDto,
@@ -83,7 +86,7 @@ export class AssignmentsController {
     resource: 'assignments',
     action: 'delete',
   })
-  @MemberHasPermission({ permissions: { courses: ['delete'] } })
+  @RequirePermission({ courses: ['delete'] })
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -93,7 +96,7 @@ export class AssignmentsController {
 
   @ApiExcludeEndpoint()
   @Get(':id/submissions')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   listSubmissions(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -107,7 +110,7 @@ export class AssignmentsController {
     resource: 'assignments',
     action: 'update',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   gradeSubmission(
     @Param('submissionId', ParseIntPipe) submissionId: number,
     @Body() dto: GradeAssignmentDto,

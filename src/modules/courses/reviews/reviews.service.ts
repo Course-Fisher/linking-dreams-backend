@@ -227,7 +227,7 @@ export class ReviewsService {
       columns: { teacherId: true },
     });
     const instructorId =
-      await this.instructorContext.tryResolveInstructorId(session);
+      this.instructorContext.tryResolveInstructorId(session);
     if (!course || instructorId === null || course.teacherId !== instructorId) {
       throw new NotFoundException();
     }

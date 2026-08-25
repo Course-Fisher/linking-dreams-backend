@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -18,6 +19,8 @@ import {
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
+import { PermissionGuard } from '@shared/permission.guard';
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { ReorderDto } from '@dto/reorder.dto';
 import { CourseModulesService } from './course-modules.service';
@@ -31,6 +34,7 @@ import { isSlotType } from './module-type.util';
 @ApiTags('Course Modules')
 @ApiBearerAuth()
 @Controller('courses/:courseId/manage-modules')
+@UseGuards(PermissionGuard)
 export class CourseModulesStaffController {
   constructor(
     private readonly courseModulesService: CourseModulesService,
@@ -39,7 +43,7 @@ export class CourseModulesStaffController {
 
   @ApiExcludeEndpoint()
   @Post()
-  @MemberHasPermission({ permissions: { courses: ['create'] } })
+  @RequirePermission({ courses: ['create'] })
   create(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() dto: CreateCourseModuleDto,
@@ -50,7 +54,7 @@ export class CourseModulesStaffController {
 
   @ApiExcludeEndpoint()
   @Get()
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   findAll(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Query() query: PaginationQueryDto,
@@ -64,7 +68,7 @@ export class CourseModulesStaffController {
 
   @ApiExcludeEndpoint()
   @Get('matrix')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   getMatrix(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Session() session: UserSession,
@@ -74,7 +78,7 @@ export class CourseModulesStaffController {
 
   @ApiExcludeEndpoint()
   @Patch('price-split')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   setPriceSplit(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() dto: PriceSplitDto,
@@ -88,7 +92,7 @@ export class CourseModulesStaffController {
 
   @ApiExcludeEndpoint()
   @Get('bundles')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   getBundles(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Session() session: UserSession,
@@ -98,7 +102,7 @@ export class CourseModulesStaffController {
 
   @ApiExcludeEndpoint()
   @Patch('bundles')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   setBundles(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() dto: SetModuleBundlesDto,
@@ -112,7 +116,7 @@ export class CourseModulesStaffController {
 
   @ApiExcludeEndpoint()
   @Patch('reorder')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   reorder(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() reorderDto: ReorderDto,
@@ -139,7 +143,7 @@ export class CourseModulesStaffController {
 
   @ApiExcludeEndpoint()
   @Get(':id')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   findOne(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -149,7 +153,7 @@ export class CourseModulesStaffController {
 
   @ApiExcludeEndpoint()
   @Patch(':id')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateCourseModuleDto,
@@ -181,7 +185,7 @@ export class CourseModulesStaffController {
 
   @ApiExcludeEndpoint()
   @Delete(':id')
-  @MemberHasPermission({ permissions: { courses: ['delete'] } })
+  @RequirePermission({ courses: ['delete'] })
   async remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,

@@ -7,14 +7,16 @@ import {
   ParseIntPipe,
   Patch,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiExcludeController, ApiTags } from '@nestjs/swagger';
 import {
-  MemberHasPermission,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
+import { PermissionGuard } from '@shared/permission.guard';
 import { HideContentDto } from './dto/hide-content.dto';
 import { ModerateThreadDto } from './dto/moderate-thread.dto';
 import { ReportsQueryDto } from './dto/reports-query.dto';
@@ -25,11 +27,12 @@ import { ForumModerationService } from './forum-moderation.service';
 @ApiBearerAuth()
 @ApiExcludeController()
 @Controller('forum')
+@UseGuards(PermissionGuard)
 export class ForumModerationController {
   constructor(private readonly moderationService: ForumModerationService) {}
 
   @Patch('threads/:id/moderation')
-  @MemberHasPermission({ permissions: { forums: ['update'] } })
+  @RequirePermission({ forums: ['update'] })
   moderateThread(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ModerateThreadDto,
@@ -39,7 +42,7 @@ export class ForumModerationController {
   }
 
   @Patch('threads/:id/hide')
-  @MemberHasPermission({ permissions: { forums: ['update'] } })
+  @RequirePermission({ forums: ['update'] })
   hideThread(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: HideContentDto,
@@ -49,7 +52,7 @@ export class ForumModerationController {
   }
 
   @Patch('posts/:id/hide')
-  @MemberHasPermission({ permissions: { forums: ['update'] } })
+  @RequirePermission({ forums: ['update'] })
   hidePost(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: HideContentDto,
@@ -59,7 +62,7 @@ export class ForumModerationController {
   }
 
   @Get('reports')
-  @MemberHasPermission({ permissions: { forums: ['read'] } })
+  @RequirePermission({ forums: ['read'] })
   findReports(
     @Query() query: ReportsQueryDto,
     @Session() session: UserSession,
@@ -68,7 +71,7 @@ export class ForumModerationController {
   }
 
   @Patch('reports/:id')
-  @MemberHasPermission({ permissions: { forums: ['update'] } })
+  @RequirePermission({ forums: ['update'] })
   resolveReport(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ResolveReportDto,
@@ -78,7 +81,7 @@ export class ForumModerationController {
   }
 
   @Delete('reports/:id')
-  @MemberHasPermission({ permissions: { forums: ['delete'] } })
+  @RequirePermission({ forums: ['delete'] })
   removeReport(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,

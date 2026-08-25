@@ -9,18 +9,17 @@ import {
   Put,
   Query,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { AuthorizationService } from '@shared/authorization.service';
 import { MemberScopeService } from '@shared/member-scope.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { IMAGE_UPLOAD_OPTIONS } from '@utils/upload.util';
 import { StudentsQueryDto } from './dto/students-query.dto';
@@ -36,6 +35,7 @@ import { StudentsService } from './students.service';
 @ApiTags('Students')
 @ApiBearerAuth()
 @Controller('students')
+@UseGuards(PermissionGuard)
 export class StudentsController {
   constructor(
     private readonly studentsService: StudentsService,
@@ -83,7 +83,7 @@ export class StudentsController {
 
   @ApiExcludeEndpoint()
   @Get()
-  @MemberHasPermission({ permissions: { students: ['read'] } })
+  @RequirePermission({ students: ['read'] })
   async findAll(
     @Session() session: UserSession,
     @Query() query: StudentsQueryDto,
@@ -101,14 +101,14 @@ export class StudentsController {
 
   @ApiExcludeEndpoint()
   @Get(':id')
-  @MemberHasPermission({ permissions: { students: ['read'] } })
+  @RequirePermission({ students: ['read'] })
   getStudentDetail(@Session() session: UserSession, @Param('id') id: string) {
     return this.studentsService.getStudentDetail(id, session);
   }
 
   @ApiExcludeEndpoint()
   @Get(':id/activity')
-  @MemberHasPermission({ permissions: { students: ['read'] } })
+  @RequirePermission({ students: ['read'] })
   getStudentActivity(
     @Session() session: UserSession,
     @Param('id') id: string,
@@ -119,7 +119,7 @@ export class StudentsController {
 
   @ApiExcludeEndpoint()
   @Get(':id/attendance-summary')
-  @MemberHasPermission({ permissions: { students: ['read'] } })
+  @RequirePermission({ students: ['read'] })
   getAttendanceSummary(
     @Session() session: UserSession,
     @Param('id') id: string,
@@ -134,7 +134,7 @@ export class StudentsController {
 
   @ApiExcludeEndpoint()
   @Get(':id/resources')
-  @MemberHasPermission({ permissions: { students: ['read'] } })
+  @RequirePermission({ students: ['read'] })
   listStudentResources(
     @Session() session: UserSession,
     @Param('id') id: string,
@@ -149,7 +149,7 @@ export class StudentsController {
 
   @ApiExcludeEndpoint()
   @Post(':id/resources')
-  @MemberHasPermission({ permissions: { courses: ['create'] } })
+  @RequirePermission({ courses: ['create'] })
   createStudentResource(
     @Session() session: UserSession,
     @Param('id') id: string,
@@ -165,7 +165,7 @@ export class StudentsController {
 
   @ApiExcludeEndpoint()
   @Get(':id/assignment-submissions')
-  @MemberHasPermission({ permissions: { students: ['read'] } })
+  @RequirePermission({ students: ['read'] })
   getAssignmentSubmissions(
     @Session() session: UserSession,
     @Param('id') id: string,
@@ -180,7 +180,7 @@ export class StudentsController {
 
   @ApiExcludeEndpoint()
   @Get(':id/performance-report')
-  @MemberHasPermission({ permissions: { students: ['read'] } })
+  @RequirePermission({ students: ['read'] })
   getPerformanceReport(
     @Session() session: UserSession,
     @Param('id') id: string,
@@ -195,7 +195,7 @@ export class StudentsController {
 
   @ApiExcludeEndpoint()
   @Post(':id/performance-records')
-  @MemberHasPermission({ permissions: { students: ['read'] } })
+  @RequirePermission({ students: ['read'] })
   recordPerformance(
     @Session() session: UserSession,
     @Param('id') id: string,

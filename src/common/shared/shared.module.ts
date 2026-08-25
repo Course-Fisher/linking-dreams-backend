@@ -8,6 +8,7 @@ import { CourseScopeGuard } from './course-scope.guard';
 import { DocumentsService } from './documents.service';
 import { InstructorContextService } from './instructor-context.service';
 import { MemberScopeService } from './member-scope.service';
+import { PermissionGuard } from './permission.guard';
 import { StudentCourseAccessService } from './student-course-access.service';
 
 @Global()
@@ -19,6 +20,7 @@ import { StudentCourseAccessService } from './student-course-access.service';
     InstructorContextService,
     CourseOwnershipGuard,
     CourseScopeGuard,
+    PermissionGuard,
     StudentCourseAccessService,
     DocumentsService,
     AttachmentUploadService,
@@ -31,6 +33,7 @@ import { StudentCourseAccessService } from './student-course-access.service';
     InstructorContextService,
     CourseOwnershipGuard,
     CourseScopeGuard,
+    PermissionGuard,
     StudentCourseAccessService,
     DocumentsService,
     AttachmentUploadService,

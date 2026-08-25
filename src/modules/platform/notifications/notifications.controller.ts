@@ -12,17 +12,14 @@ import {
   Sse,
   UseGuards,
 } from '@nestjs/common';
-import {
-  AuthGuard,
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { AuthGuard, Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Observable } from 'rxjs';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { AuthorizationService } from '@shared/authorization.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { BroadcastNotificationDto } from './dto/broadcast-notification.dto';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
@@ -40,7 +37,7 @@ import { NotificationsService } from './notifications.service';
 @ApiTags('Notifications')
 @ApiBearerAuth()
 @Controller('notifications')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, PermissionGuard)
 export class NotificationsController {
   constructor(
     private readonly notificationsService: NotificationsService,
@@ -55,14 +52,14 @@ export class NotificationsController {
 
   @ApiExcludeEndpoint()
   @Post()
-  @MemberHasPermission({ permissions: { notifications: ['create'] } })
+  @RequirePermission({ notifications: ['create'] })
   async create(@Body() createNotificationDto: CreateNotificationDto) {
     return this.notificationsService.create(createNotificationDto);
   }
 
   @ApiExcludeEndpoint()
   @Post('broadcast')
-  @MemberHasPermission({ permissions: { notifications: ['create'] } })
+  @RequirePermission({ notifications: ['create'] })
   async broadcast(@Body() dto: BroadcastNotificationDto) {
     return this.notificationsService.sendBroadcast(dto);
   }
@@ -95,18 +92,18 @@ export class NotificationsController {
   }
 
   @Get('filters')
-  getFilterOptions(@Session() session: UserSession) {
-    return buildFilterOptions(this.resolvePersona(session));
+  async getFilterOptions(@Session() session: UserSession) {
+    return buildFilterOptions(await this.resolvePersona(session));
   }
 
-  private resolvePersona(session: UserSession): FilterPersona {
+  private async resolvePersona(session: UserSession): Promise<FilterPersona> {
     if (this.authorizationService.isAdmin(session)) return 'admin';
-    if (this.authorizationService.isInstructor(session)) return 'instructor';
+    if (await this.authorizationService.isInstructor(session)) return 'instructor';
     return 'student';
   }
 
   @Get('sendable-types')
-  @MemberHasPermission({ permissions: { notifications: ['create'] } })
+  @RequirePermission({ notifications: ['create'] })
   getSendableTypes() {
     return resolveSendableTypes();
   }
@@ -170,7 +167,7 @@ export class NotificationsController {
 
   @ApiExcludeEndpoint()
   @Patch(':id')
-  @MemberHasPermission({ permissions: { notifications: ['update'] } })
+  @RequirePermission({ notifications: ['update'] })
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateNotificationDto: UpdateNotificationDto,
@@ -180,7 +177,7 @@ export class NotificationsController {
 
   @ApiExcludeEndpoint()
   @Delete(':id')
-  @MemberHasPermission({ permissions: { notifications: ['delete'] } })
+  @RequirePermission({ notifications: ['delete'] })
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.notificationsService.remove(id);
   }

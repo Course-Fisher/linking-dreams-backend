@@ -304,6 +304,10 @@ export class OrganizationService implements OnApplicationBootstrap {
     headers: Headers,
     session: { activeOrganizationId?: string; userId?: string },
   ) {
+    if (!session.activeOrganizationId) {
+      return this.getInstructorOrganization(session.userId);
+    }
+
     const organization = await this.getActiveOrganization(session);
 
     const hasFullAccess = await this.hasFullAccess(headers, organization.id);
@@ -327,6 +331,41 @@ export class OrganizationService implements OnApplicationBootstrap {
         organization.id,
         organization.kind,
       ),
+    };
+  }
+
+  private async getInstructorOrganization(userId?: string) {
+    const profile = userId
+      ? await this.database.query.instructorProfiles.findFirst({
+          where: eq(schema.instructorProfiles.userId, userId),
+        })
+      : undefined;
+    if (!profile) {
+      throw new ForbiddenException('No active organization for this session');
+    }
+
+    const user = await this.database.query.user.findFirst({
+      where: eq(schema.user.id, userId as string),
+      columns: { id: true, name: true, role: true, createdAt: true },
+    });
+    if (!user) {
+      throw new ForbiddenException('No active organization for this session');
+    }
+
+    const hasFullAccess = user.role === 'instructor';
+    const role = hasFullAccess ? instructorOwnerRole : memberRole;
+
+    return {
+      id: user.id,
+      name: user.name,
+      slug: `instructor-${user.id}`,
+      kind: 'instructor',
+      resources: hasFullAccess ? (ORG_KIND_RESOURCES.instructor ?? []) : [],
+      scopeAwareResources: SCOPE_AWARE_RESOURCES,
+      scope: null,
+      resourceActions: hasFullAccess ? statement : {},
+      permissions: role.statements,
+      createdAt: user.createdAt,
     };
   }
 

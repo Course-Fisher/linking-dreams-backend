@@ -8,6 +8,7 @@ import {
   Param,
   ParseIntPipe,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -16,9 +17,11 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { AuthorizationService } from '@shared/authorization.service';
 import { MemberScopeService } from '@shared/member-scope.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { EnrollmentsService } from './enrollments.service';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
@@ -28,6 +31,7 @@ import { PaginationQueryDto } from '@dto/pagination.dto';
 @ApiTags('Enrollments')
 @ApiBearerAuth()
 @Controller('enrollments')
+@UseGuards(PermissionGuard)
 export class EnrollmentsController {
   constructor(
     private readonly enrollmentsService: EnrollmentsService,
@@ -65,7 +69,7 @@ export class EnrollmentsController {
 
   @ApiExcludeEndpoint()
   @Get()
-  @MemberHasPermission({ permissions: { enrollments: ['read'] } })
+  @RequirePermission({ enrollments: ['read'] })
   async findAll(
     @Session() session: UserSession,
     @Query() query: EnrollmentsQueryDto,
@@ -98,7 +102,7 @@ export class EnrollmentsController {
 
   @ApiExcludeEndpoint()
   @Get(':id/timeline')
-  @MemberHasPermission({ permissions: { enrollments: ['read'] } })
+  @RequirePermission({ enrollments: ['read'] })
   async getTimeline(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -118,7 +122,7 @@ export class EnrollmentsController {
       return this.enrollmentsService.findOneForAdmin(id);
     }
     const instructorId =
-      await this.instructorContext.tryResolveInstructorId(session);
+      this.instructorContext.tryResolveInstructorId(session);
     if (instructorId !== null) {
       return this.enrollmentsService.findOneForInstructor(id, session);
     }

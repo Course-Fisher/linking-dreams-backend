@@ -1,13 +1,20 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Query } from '@nestjs/common';
 import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { AuthorizationService } from '@shared/authorization.service';
 import { MemberScopeService } from '@shared/member-scope.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { TransactionsService } from './transactions.service';
 import { TransactionsQueryDto } from './dto/transactions-query.dto';
 import { ReviewTransactionDto } from './dto/review-transaction.dto';
@@ -16,6 +23,7 @@ import { UpdateTransactionDto } from './dto/update-transaction.dto';
 @ApiTags('Transactions')
 @ApiBearerAuth()
 @Controller('admin/transactions')
+@UseGuards(PermissionGuard)
 export class AdminTransactionsController {
   constructor(
     private readonly transactionsService: TransactionsService,
@@ -25,7 +33,7 @@ export class AdminTransactionsController {
 
   @ApiExcludeEndpoint()
   @Get()
-  @MemberHasPermission({ permissions: { transactions: ['read'] } })
+  @RequirePermission({ transactions: ['read'] })
   async findAll(
     @Session() session: UserSession,
     @Query() query: TransactionsQueryDto,
@@ -44,7 +52,7 @@ export class AdminTransactionsController {
 
   @ApiExcludeEndpoint()
   @Get(':id')
-  @MemberHasPermission({ permissions: { transactions: ['read'] } })
+  @RequirePermission({ transactions: ['read'] })
   async findOne(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -57,7 +65,7 @@ export class AdminTransactionsController {
 
   @ApiExcludeEndpoint()
   @Patch(':id')
-  @MemberHasPermission({ permissions: { transactions: ['update'] } })
+  @RequirePermission({ transactions: ['update'] })
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateTransactionDto,
@@ -68,7 +76,7 @@ export class AdminTransactionsController {
 
   @ApiExcludeEndpoint()
   @Patch(':id/review')
-  @MemberHasPermission({ permissions: { transactions: ['update'] } })
+  @RequirePermission({ transactions: ['update'] })
   async review(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ReviewTransactionDto,

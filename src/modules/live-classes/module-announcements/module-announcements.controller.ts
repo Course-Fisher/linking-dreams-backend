@@ -7,15 +7,14 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  UseGuards,
 } from '@nestjs/common';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { CourseModulesService } from '../course-modules/course-modules.service';
 import { ModuleAnnouncementsService } from './module-announcements.service';
 import { CreateModuleAnnouncementDto } from './dto/create-module-announcement.dto';
@@ -24,6 +23,7 @@ import { UpdateModuleAnnouncementDto } from './dto/update-module-announcement.dt
 @ApiTags('Module Announcements')
 @ApiBearerAuth()
 @Controller()
+@UseGuards(PermissionGuard)
 export class ModuleAnnouncementsController {
   constructor(
     private readonly moduleAnnouncementsService: ModuleAnnouncementsService,
@@ -33,7 +33,7 @@ export class ModuleAnnouncementsController {
 
   @ApiExcludeEndpoint()
   @Post('modules/:moduleId/announcements')
-  @MemberHasPermission({ permissions: { announcements: ['create'] } })
+  @RequirePermission({ announcements: ['create'] })
   create(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @Body() dto: CreateModuleAnnouncementDto,
@@ -68,7 +68,7 @@ export class ModuleAnnouncementsController {
 
   @ApiExcludeEndpoint()
   @Patch('module-announcements/:id')
-  @MemberHasPermission({ permissions: { announcements: ['update'] } })
+  @RequirePermission({ announcements: ['update'] })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateModuleAnnouncementDto,
@@ -79,7 +79,7 @@ export class ModuleAnnouncementsController {
 
   @ApiExcludeEndpoint()
   @Delete('module-announcements/:id')
-  @MemberHasPermission({ permissions: { announcements: ['delete'] } })
+  @RequirePermission({ announcements: ['delete'] })
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,

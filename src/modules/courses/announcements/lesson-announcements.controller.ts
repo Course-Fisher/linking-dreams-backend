@@ -9,7 +9,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  MemberHasPermission,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
@@ -19,18 +18,20 @@ import { AnnouncementsQueryDto } from './dto/announcements-query.dto';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { AnnouncementsService } from './announcements.service';
 import { RequireLessonScope } from '@decorators/course-scope.decorator';
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { CourseScopeGuard } from '@shared/course-scope.guard';
+import { PermissionGuard } from '@shared/permission.guard';
 import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiExcludeController()
 @Controller('lessons/:lessonId/announcements')
-@UseGuards(CourseScopeGuard)
+@UseGuards(CourseScopeGuard, PermissionGuard)
 @RequireLessonScope('lessonId')
 export class LessonAnnouncementsController {
   constructor(private readonly announcementsService: AnnouncementsService) {}
 
   @Get()
-  @MemberHasPermission({ permissions: { announcements: ['read'] } })
+  @RequirePermission({ announcements: ['read'] })
   findAll(
     @Param('lessonId', ParseIntPipe) lessonId: number,
     @Query() query: AnnouncementsQueryDto,
@@ -48,7 +49,7 @@ export class LessonAnnouncementsController {
     resource: 'announcements',
     action: 'create',
   })
-  @MemberHasPermission({ permissions: { announcements: ['create'] } })
+  @RequirePermission({ announcements: ['create'] })
   create(
     @Param('lessonId', ParseIntPipe) lessonId: number,
     @Body() createDto: CreateAnnouncementDto,

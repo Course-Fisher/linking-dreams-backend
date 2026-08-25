@@ -184,7 +184,7 @@ export class CoursesService {
       { moduleCount },
     );
 
-    const teacherId = await this.instructorContext.resolveInstructorId(session);
+    const teacherId = this.instructorContext.resolveInstructorId(session);
     const isAdminCreated = this.authorizationService.isAdmin(session);
     const bundlePrice = resolveEffectivePrice(
       pricing.price,
@@ -545,7 +545,7 @@ export class CoursesService {
     const offset = (page - 1) * limit;
 
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
 
     const conditions: SQL[] = [
       eq(schema.courses.teacherId, instructorId),
@@ -925,7 +925,7 @@ export class CoursesService {
 
   async findOneForInstructor(id: number, session: UserSession) {
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
     const course = await this.database.query.courses.findFirst({
       where: and(
         eq(schema.courses.id, id),
@@ -1027,7 +1027,7 @@ export class CoursesService {
     const isAdmin = this.authorizationService.isAdmin(session);
     const instructorId = isAdmin
       ? null
-      : await this.instructorContext.tryResolveInstructorId(session);
+      : this.instructorContext.tryResolveInstructorId(session);
 
     if (!isAdmin && existingCourse.teacherId !== instructorId) {
       throw new NotFoundException();
@@ -1174,7 +1174,7 @@ export class CoursesService {
     const isAdmin = this.authorizationService.isAdmin(session);
     const instructorId = isAdmin
       ? null
-      : await this.instructorContext.tryResolveInstructorId(session);
+      : this.instructorContext.tryResolveInstructorId(session);
 
     if (!isAdmin && existingCourse.teacherId !== instructorId) {
       throw new NotFoundException();

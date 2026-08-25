@@ -7,16 +7,15 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { AuthorizationService } from '@shared/authorization.service';
 import { MemberScopeService } from '@shared/member-scope.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { RefundsService } from './refunds.service';
 import { CreateRefundRequestDto } from './dto/create-refund-request.dto';
 import { RefundsQueryDto } from './dto/refunds-query.dto';
@@ -25,6 +24,7 @@ import { ReviewRefundDto } from './dto/review-refund.dto';
 @ApiTags('Refunds')
 @ApiBearerAuth()
 @Controller('refunds')
+@UseGuards(PermissionGuard)
 export class RefundsController {
   constructor(
     private readonly refundsService: RefundsService,
@@ -39,7 +39,7 @@ export class RefundsController {
 
   @ApiExcludeEndpoint()
   @Get()
-  @MemberHasPermission({ permissions: { refunds: ['read'] } })
+  @RequirePermission({ refunds: ['read'] })
   async findAll(
     @Session() session: UserSession,
     @Query() query: RefundsQueryDto,
@@ -57,7 +57,7 @@ export class RefundsController {
 
   @ApiExcludeEndpoint()
   @Get(':id')
-  @MemberHasPermission({ permissions: { refunds: ['read'] } })
+  @RequirePermission({ refunds: ['read'] })
   findOne(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -70,7 +70,7 @@ export class RefundsController {
 
   @ApiExcludeEndpoint()
   @Patch(':id/review')
-  @MemberHasPermission({ permissions: { refunds: ['update'] } })
+  @RequirePermission({ refunds: ['update'] })
   review(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ReviewRefundDto,

@@ -25,7 +25,7 @@ export class InstructorDashboardService {
   ) {}
 
   async getOverview(session: UserSession) {
-    const userId = await this.instructorContext.resolveInstructorId(session);
+    const userId = this.instructorContext.resolveInstructorId(session);
 
     const [
       totalCourses,
@@ -140,7 +140,7 @@ export class InstructorDashboardService {
   }
 
   async getRevenue(session: UserSession, query: RevenueQueryParams) {
-    const userId = await this.instructorContext.resolveInstructorId(session);
+    const userId = this.instructorContext.resolveInstructorId(session);
     const { range, from, to } = query;
 
     let dateFilter: SQL | undefined;
@@ -233,7 +233,7 @@ export class InstructorDashboardService {
   }
 
   async getEnrollmentTrend(session: UserSession, query: RevenueQueryParams) {
-    const userId = await this.instructorContext.resolveInstructorId(session);
+    const userId = this.instructorContext.resolveInstructorId(session);
     const { range, from, to } = query;
 
     let dateFilter: SQL | undefined;

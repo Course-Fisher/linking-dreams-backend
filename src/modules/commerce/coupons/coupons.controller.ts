@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -16,9 +17,11 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { AuthorizationService } from '@shared/authorization.service';
 import { MemberScopeService } from '@shared/member-scope.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { CouponsService } from './coupons.service';
 import { CreateCouponDto } from './dto/create-coupon.dto';
 import { UpdateCouponDto } from './dto/update-coupon.dto';
@@ -26,6 +29,7 @@ import { CouponsQueryDto } from './dto/coupons-query.dto';
 
 @ApiExcludeController()
 @Controller('coupons')
+@UseGuards(PermissionGuard)
 export class CouponsController {
   constructor(
     private readonly couponsService: CouponsService,
@@ -41,7 +45,7 @@ export class CouponsController {
   }
 
   @Get()
-  @MemberHasPermission({ permissions: { coupons: ['read'] } })
+  @RequirePermission({ coupons: ['read'] })
   async findAll(
     @Session() session: UserSession,
     @Query() query: CouponsQueryDto,
@@ -55,12 +59,12 @@ export class CouponsController {
       });
     }
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
     return this.couponsService.findAllForInstructor(instructorId, query);
   }
 
   @Get(':id')
-  @MemberHasPermission({ permissions: { coupons: ['read'] } })
+  @RequirePermission({ coupons: ['read'] })
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.couponsService.findOneForAdmin(id);
   }
