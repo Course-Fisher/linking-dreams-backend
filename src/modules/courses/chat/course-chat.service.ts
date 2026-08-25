@@ -349,7 +349,7 @@ export class CourseChatService {
       );
 
     const instructorId =
-      await this.instructorContext.tryResolveInstructorId(session);
+      this.instructorContext.tryResolveInstructorId(session);
     const taught = instructorId
       ? await this.database
           .select({ courseId: schema.courses.id })

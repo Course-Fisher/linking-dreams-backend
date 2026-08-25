@@ -451,7 +451,7 @@ export class TransactionsService {
       purchaseType,
     });
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
 
     const rows = await this.database
       .select(FULL_TRANSACTION_COLUMNS)
@@ -659,7 +659,7 @@ export class TransactionsService {
 
   async findOneForInstructor(id: number, session: UserSession) {
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
     const [transaction] = await this.database
       .select(FULL_TRANSACTION_COLUMNS)
       .from(schema.transactions)

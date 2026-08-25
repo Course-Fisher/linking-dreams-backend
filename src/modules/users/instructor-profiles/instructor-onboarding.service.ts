@@ -206,10 +206,6 @@ export class InstructorOnboardingService {
       return this.getProfile(session);
     }
 
-    const membership = await this.database.query.member.findFirst({
-      where: eq(schema.member.userId, userId),
-    });
-
     const { documentLabels: _labels, onboardingStep, ...profileFields } = dto;
 
     const [profile] = await this.database
@@ -217,7 +213,6 @@ export class InstructorOnboardingService {
       .values({
         ...profileFields,
         userId,
-        organizationId: membership?.organizationId,
         verificationStatus: 'draft',
         onboardingStep: onboardingStep ?? 0,
       })
@@ -282,7 +277,6 @@ export class InstructorOnboardingService {
     await this.database
       .update(schema.user)
       .set({
-        role: 'instructor',
         phoneNumber: profile.phoneNumber,
         bio: profile.bio,
         image: profile.profileImage,

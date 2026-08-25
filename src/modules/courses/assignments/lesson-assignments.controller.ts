@@ -10,7 +10,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  MemberHasPermission,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
@@ -21,18 +20,20 @@ import { AssignmentsQueryDto } from './dto/assignments-query.dto';
 import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { AssignmentsService } from './assignments.service';
 import { RequireLessonScope } from '@decorators/course-scope.decorator';
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { CourseScopeGuard } from '@shared/course-scope.guard';
+import { PermissionGuard } from '@shared/permission.guard';
 import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiExcludeController()
 @Controller('lessons/:lessonId/assignments')
-@UseGuards(CourseScopeGuard)
+@UseGuards(CourseScopeGuard, PermissionGuard)
 @RequireLessonScope('lessonId')
 export class LessonAssignmentsController {
   constructor(private readonly assignmentsService: AssignmentsService) {}
 
   @Get()
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   findAll(
     @Param('lessonId', ParseIntPipe) lessonId: number,
     @Query() query: AssignmentsQueryDto,
@@ -50,7 +51,7 @@ export class LessonAssignmentsController {
     resource: 'assignments',
     action: 'create',
   })
-  @MemberHasPermission({ permissions: { courses: ['create'] } })
+  @RequirePermission({ courses: ['create'] })
   create(
     @Param('lessonId', ParseIntPipe) lessonId: number,
     @Body() dto: CreateAssignmentDto,
@@ -64,7 +65,7 @@ export class LessonAssignmentsController {
     resource: 'assignments',
     action: 'update',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   reorder(
     @Param('lessonId', ParseIntPipe) lessonId: number,
     @Body() reorderDto: ReorderDto,

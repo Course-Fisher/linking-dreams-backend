@@ -151,7 +151,7 @@ export class WishlistsService {
     const { page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
 
     const rows = await this.database
       .select({

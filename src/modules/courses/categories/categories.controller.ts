@@ -8,6 +8,7 @@ import {
   Delete,
   ParseIntPipe,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -17,7 +18,9 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { MemberScopeService } from '@shared/member-scope.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { CoursesQueryDto } from '../dto/courses-query.dto';
 import { CategoriesService } from './categories.service';
 import { CategoriesQueryDto } from './dto/categories-query.dto';
@@ -27,6 +30,7 @@ import { UpdateCategoryDto } from './dto/update-category.dto';
 @ApiTags('Categories')
 @OptionalAuth()
 @Controller('categories')
+@UseGuards(PermissionGuard)
 export class CategoriesController {
   constructor(
     private readonly categoriesService: CategoriesService,
@@ -35,7 +39,7 @@ export class CategoriesController {
 
   @ApiExcludeEndpoint()
   @Post()
-  @MemberHasPermission({ permissions: { categories: ['create'] } })
+  @RequirePermission({ categories: ['create'] })
   async create(@Body() createCategoryDto: CreateCategoryDto) {
     return this.categoriesService.create(createCategoryDto);
   }
@@ -47,7 +51,7 @@ export class CategoriesController {
 
   @ApiExcludeEndpoint()
   @Get('manage')
-  @MemberHasPermission({ permissions: { categories: ['read'] } })
+  @RequirePermission({ categories: ['read'] })
   async findAllForAdmin(
     @Session() session: UserSession,
     @Query() query: CategoriesQueryDto,

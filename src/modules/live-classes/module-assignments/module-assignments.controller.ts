@@ -8,18 +8,17 @@ import {
   Patch,
   Post,
   UploadedFiles,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { ReorderDto } from '@dto/reorder.dto';
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { CourseModulesService } from '../course-modules/course-modules.service';
 import { ModuleAssignmentsService } from './module-assignments.service';
 import { ModuleAssignmentSubmissionsService } from './module-assignment-submissions.service';
@@ -31,6 +30,7 @@ import { GradeModuleAssignmentDto } from './dto/grade-module-assignment.dto';
 @ApiTags('Module Assignments')
 @ApiBearerAuth()
 @Controller()
+@UseGuards(PermissionGuard)
 export class ModuleAssignmentsController {
   constructor(
     private readonly assignmentsService: ModuleAssignmentsService,
@@ -41,7 +41,7 @@ export class ModuleAssignmentsController {
 
   @ApiExcludeEndpoint()
   @Post('modules/:moduleId/assignments')
-  @MemberHasPermission({ permissions: { courses: ['create'] } })
+  @RequirePermission({ courses: ['create'] })
   create(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @Body() dto: CreateModuleAssignmentDto,
@@ -65,7 +65,7 @@ export class ModuleAssignmentsController {
 
   @ApiExcludeEndpoint()
   @Patch('modules/:moduleId/assignments/reorder')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   reorder(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @Body() reorderDto: ReorderDto,
@@ -88,7 +88,7 @@ export class ModuleAssignmentsController {
 
   @ApiExcludeEndpoint()
   @Patch('module-assignments/:id')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateModuleAssignmentDto,
@@ -99,7 +99,7 @@ export class ModuleAssignmentsController {
 
   @ApiExcludeEndpoint()
   @Delete('module-assignments/:id')
-  @MemberHasPermission({ permissions: { courses: ['delete'] } })
+  @RequirePermission({ courses: ['delete'] })
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -120,7 +120,7 @@ export class ModuleAssignmentsController {
 
   @ApiExcludeEndpoint()
   @Get('module-assignments/:id/submissions')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   listSubmissions(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -130,7 +130,7 @@ export class ModuleAssignmentsController {
 
   @ApiExcludeEndpoint()
   @Patch('module-assignment-submissions/:submissionId')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   gradeSubmission(
     @Param('submissionId', ParseIntPipe) submissionId: number,
     @Body() dto: GradeModuleAssignmentDto,

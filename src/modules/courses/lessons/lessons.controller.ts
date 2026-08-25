@@ -11,15 +11,16 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  MemberHasPermission,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { RequireSectionOwnership } from '@decorators/course-ownership.decorator';
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
 import { AuthorizationService } from '@shared/authorization.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { SearchQueryDto } from '@dto/pagination.dto';
 import { ReorderDto } from '@dto/reorder.dto';
 import { CreateLessonDto } from './dto/create-lesson.dto';
@@ -31,7 +32,7 @@ import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiExcludeController()
 @Controller('sections/:sectionId/lessons')
-@UseGuards(CourseOwnershipGuard, CourseScopeGuard)
+@UseGuards(CourseOwnershipGuard, CourseScopeGuard, PermissionGuard)
 @RequireSectionScope('sectionId')
 export class LessonsController {
   constructor(
@@ -45,7 +46,7 @@ export class LessonsController {
     action: 'create',
     table: 'lessons',
   })
-  @MemberHasPermission({ permissions: { courses: ['create'] } })
+  @RequirePermission({ courses: ['create'] })
   create(
     @Param('sectionId', ParseIntPipe) sectionId: number,
     @Body() createLessonDto: CreateLessonDto,
@@ -55,7 +56,7 @@ export class LessonsController {
   }
 
   @Get()
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   @RequireSectionOwnership('sectionId')
   findAll(
     @Param('sectionId', ParseIntPipe) sectionId: number,
@@ -69,7 +70,7 @@ export class LessonsController {
   }
 
   @Get(':id')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   findOne(
     @Param('sectionId', ParseIntPipe) sectionId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -87,7 +88,7 @@ export class LessonsController {
     action: 'update',
     table: 'lessons',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   reorder(
     @Param('sectionId', ParseIntPipe) sectionId: number,
     @Body() reorderDto: ReorderDto,
@@ -102,7 +103,7 @@ export class LessonsController {
     action: 'update',
     table: 'lessons',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   update(
     @Param('sectionId', ParseIntPipe) sectionId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -118,7 +119,7 @@ export class LessonsController {
     action: 'delete',
     table: 'lessons',
   })
-  @MemberHasPermission({ permissions: { courses: ['delete'] } })
+  @RequirePermission({ courses: ['delete'] })
   remove(
     @Param('sectionId', ParseIntPipe) sectionId: number,
     @Param('id', ParseIntPipe) id: number,

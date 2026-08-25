@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -21,9 +22,11 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { MemberScopeService } from '@shared/member-scope.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { FinanceService } from './finance.service';
 import {
@@ -50,6 +53,7 @@ function toCsv(rows: Record<string, CsvValue>[], columns: string[]): string {
 
 @ApiExcludeController()
 @Controller('finance')
+@UseGuards(PermissionGuard)
 export class FinanceController {
   constructor(
     private readonly financeService: FinanceService,
@@ -61,34 +65,34 @@ export class FinanceController {
   ) {}
 
   @Get('overview')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   async getOverview(@Session() session: UserSession) {
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
     return this.financeService.getInstructorBalance(instructorId);
   }
 
   @Get('overview/next-payout')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   async getOwnPayoutPreview(@Session() session: UserSession) {
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
     return this.financeService.getPayoutPreview(instructorId);
   }
 
   @Get('settlements')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   async getSettlements(
     @Session() session: UserSession,
     @Query() query: PaginationQueryDto,
   ) {
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
     return this.financeService.getSettlementHistory(instructorId, query);
   }
 
   @Get('statement')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   async getOwnStatement(
     @Session() session: UserSession,
     @Query() query: DaybookQueryDto,
@@ -100,7 +104,7 @@ export class FinanceController {
   }
 
   @Get('statement/summary')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   async getOwnStatementSummary(
     @Session() session: UserSession,
     @Query() query: DaybookQueryDto,
@@ -112,7 +116,7 @@ export class FinanceController {
   }
 
   @Get('statement/export')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="statement.csv"')
   async exportOwnStatement(
@@ -167,7 +171,7 @@ export class FinanceController {
   }
 
   @Get('instructors')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   getInstructorBalances(
     @Session() session: UserSession,
     @Query() query: PaginationQueryDto,
@@ -177,7 +181,7 @@ export class FinanceController {
   }
 
   @Get('instructors/:instructorId')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   async getInstructorBalance(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
@@ -187,7 +191,7 @@ export class FinanceController {
   }
 
   @Get('instructors/:instructorId/settlements')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   async getSettlementsForInstructor(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
@@ -198,7 +202,7 @@ export class FinanceController {
   }
 
   @Get('instructors/:instructorId/settlements/:settlementId/entries')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   async getSettlementEntriesForInstructor(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
@@ -214,7 +218,7 @@ export class FinanceController {
   }
 
   @Get('settlements/:settlementId/entries')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   async getOwnSettlementEntries(
     @Session() session: UserSession,
     @Param('settlementId', ParseIntPipe) settlementId: number,
@@ -227,7 +231,7 @@ export class FinanceController {
   }
 
   @Get('instructors/:instructorId/next-payout')
-  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  @RequirePermission({ finance: ['read'] })
   async getPayoutPreview(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
@@ -266,7 +270,7 @@ export class FinanceController {
     query: T,
   ): Promise<T> {
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
     return { ...query, instructorId };
   }
 

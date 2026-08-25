@@ -5,20 +5,20 @@ import {
   Param,
   ParseIntPipe,
   Put,
+  UseGuards,
 } from '@nestjs/common';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
+import { PermissionGuard } from '@shared/permission.guard';
 import { ModuleAttendanceService } from './module-attendance.service';
 import { MarkModuleAttendanceDto } from './dto/mark-module-attendance.dto';
 
 @ApiTags('Module Attendance')
 @ApiBearerAuth()
 @Controller('modules/:moduleId/attendance')
+@UseGuards(PermissionGuard)
 export class ModuleAttendanceController {
   constructor(
     private readonly moduleAttendanceService: ModuleAttendanceService,
@@ -26,7 +26,7 @@ export class ModuleAttendanceController {
 
   @ApiExcludeEndpoint()
   @Get()
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   getRoster(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @Session() session: UserSession,
@@ -36,7 +36,7 @@ export class ModuleAttendanceController {
 
   @ApiExcludeEndpoint()
   @Put()
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   mark(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @Body() dto: MarkModuleAttendanceDto,

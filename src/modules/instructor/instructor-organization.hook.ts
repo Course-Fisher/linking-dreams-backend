@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -36,35 +35,17 @@ export class InstructorOrganizationHook {
   ) {}
 
   @AfterCreate('user')
-  async afterUserCreate(user: HookUser) {
+  afterUserCreate(user: HookUser) {
     this.eventEmitter.emit('user.signed_up', {
       userId: user.id,
       name: user.name,
       role: user.role,
     });
-
-    if (user.accountType === 'instructor') {
-      await this.createInstructorOrganization(user);
-    }
   }
 
   @BeforeCreate('session')
   async beforeSessionCreate(session: HookSession) {
-    let picked = await this.pickActiveMembership(session.userId);
-
-    if (!picked) {
-      const user = await this.database.query.user.findFirst({
-        where: eq(schema.user.id, session.userId),
-        columns: { id: true, name: true, accountType: true },
-      });
-      if (user?.accountType === 'instructor') {
-        const membership = await this.createInstructorOrganization(user);
-        picked = {
-          organizationId: membership.organizationId,
-          kind: 'instructor',
-        };
-      }
-    }
+    const picked = await this.pickActiveMembership(session.userId);
 
     return {
       data: {
@@ -117,49 +98,5 @@ export class InstructorOrganizationHook {
         activeOrganizationKind: organization?.kind,
       },
     };
-  }
-
-  private async createInstructorOrganization(user: {
-    id: string;
-    name: string;
-  }) {
-    const existing = await this.database.query.member.findFirst({
-      where: eq(schema.member.userId, user.id),
-    });
-    if (existing) {
-      return existing;
-    }
-
-    try {
-      const [createdOrganization] = await this.database
-        .insert(schema.organization)
-        .values({
-          id: randomUUID(),
-          name: `${user.name}'s Organization`,
-          slug: `instructor-${user.id}`,
-          kind: 'instructor',
-        })
-        .returning();
-
-      const [membership] = await this.database
-        .insert(schema.member)
-        .values({
-          id: randomUUID(),
-          organizationId: createdOrganization.id,
-          userId: user.id,
-          role: 'member',
-        })
-        .returning();
-
-      return membership;
-    } catch (error) {
-      const membership = await this.database.query.member.findFirst({
-        where: eq(schema.member.userId, user.id),
-      });
-      if (membership) {
-        return membership;
-      }
-      throw error;
-    }
   }
 }

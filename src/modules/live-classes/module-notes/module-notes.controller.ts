@@ -7,15 +7,14 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  UseGuards,
 } from '@nestjs/common';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { PermissionGuard } from '@shared/permission.guard';
 import { CourseModulesService } from '../course-modules/course-modules.service';
 import { ModuleNotesService } from './module-notes.service';
 import { CreateModuleNoteDto } from './dto/create-module-note.dto';
@@ -24,6 +23,7 @@ import { UpdateModuleNoteDto } from './dto/update-module-note.dto';
 @ApiTags('Module Notes')
 @ApiBearerAuth()
 @Controller()
+@UseGuards(PermissionGuard)
 export class ModuleNotesController {
   constructor(
     private readonly moduleNotesService: ModuleNotesService,
@@ -33,7 +33,7 @@ export class ModuleNotesController {
 
   @ApiExcludeEndpoint()
   @Post('modules/:moduleId/notes')
-  @MemberHasPermission({ permissions: { courses: ['create'] } })
+  @RequirePermission({ courses: ['create'] })
   create(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @Body() dto: CreateModuleNoteDto,
@@ -65,7 +65,7 @@ export class ModuleNotesController {
 
   @ApiExcludeEndpoint()
   @Patch('module-notes/:id')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateModuleNoteDto,
@@ -76,7 +76,7 @@ export class ModuleNotesController {
 
   @ApiExcludeEndpoint()
   @Delete('module-notes/:id')
-  @MemberHasPermission({ permissions: { courses: ['delete'] } })
+  @RequirePermission({ courses: ['delete'] })
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,

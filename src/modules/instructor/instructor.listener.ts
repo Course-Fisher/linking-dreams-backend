@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -27,7 +26,7 @@ export class InstructorListener {
     email: string;
     name: string;
   }) {
-    await this.tryUpgradeToOwner(payload);
+    await this.tryUpgradeRole(payload);
     await this.sendApprovalEmail(payload);
   }
 
@@ -78,10 +77,7 @@ export class InstructorListener {
     await this.email.send(payload.email, subject, html);
   }
 
-  private async tryUpgradeToOwner(payload: {
-    userId: string;
-    profileId: number;
-  }) {
+  private async tryUpgradeRole(payload: { userId: string; profileId: number }) {
     try {
       const profile = await this.database.query.instructorProfiles.findFirst({
         where: eq(schema.instructorProfiles.id, payload.profileId),
@@ -90,46 +86,10 @@ export class InstructorListener {
         return;
       }
 
-      const membership = await this.database.query.member.findFirst({
-        where: eq(schema.member.userId, payload.userId),
-      });
-
-      await this.database.transaction(async (tx) => {
-        if (membership) {
-          await tx
-            .update(schema.member)
-            .set({ role: 'instructor-owner' })
-            .where(eq(schema.member.id, membership.id));
-
-          await tx
-            .update(schema.instructorProfiles)
-            .set({ organizationId: membership.organizationId })
-            .where(eq(schema.instructorProfiles.id, payload.profileId));
-          return;
-        }
-
-        const [organization] = await tx
-          .insert(schema.organization)
-          .values({
-            id: randomUUID(),
-            name: `Instructor ${payload.profileId}`,
-            slug: `instructor-${payload.profileId}`,
-            kind: 'instructor',
-          })
-          .returning();
-
-        await tx.insert(schema.member).values({
-          id: randomUUID(),
-          organizationId: organization.id,
-          userId: payload.userId,
-          role: 'instructor-owner',
-        });
-
-        await tx
-          .update(schema.instructorProfiles)
-          .set({ organizationId: organization.id })
-          .where(eq(schema.instructorProfiles.id, payload.profileId));
-      });
+      await this.database
+        .update(schema.user)
+        .set({ role: 'instructor' })
+        .where(eq(schema.user.id, payload.userId));
     } catch (error) {
       this.logger.error('Failed to handle instructor.profile.approved', error);
     }

@@ -7,16 +7,15 @@ import {
   Patch,
   Post,
   UploadedFiles,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import {
-  MemberHasPermission,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
+import { RequirePermission } from '@decorators/require-permission.decorator';
+import { PermissionGuard } from '@shared/permission.guard';
 import { ModuleQueriesService } from './module-queries.service';
 import { CreateModuleQueryDto } from './dto/create-module-query.dto';
 import { CreateQueryMessageDto } from './dto/create-query-message.dto';
@@ -25,6 +24,7 @@ import { ResolveModuleQueryDto } from './dto/resolve-module-query.dto';
 @ApiTags('Module Queries')
 @ApiBearerAuth()
 @Controller()
+@UseGuards(PermissionGuard)
 export class ModuleQueriesController {
   constructor(private readonly moduleQueriesService: ModuleQueriesService) {}
 
@@ -54,7 +54,7 @@ export class ModuleQueriesController {
 
   @ApiExcludeEndpoint()
   @Get('modules/:moduleId/queries')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   findAll(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @Session() session: UserSession,
@@ -83,7 +83,7 @@ export class ModuleQueriesController {
 
   @ApiExcludeEndpoint()
   @Patch('module-queries/:id/resolve')
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   resolve(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ResolveModuleQueryDto,

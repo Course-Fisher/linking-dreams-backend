@@ -238,7 +238,7 @@ export class ForumModerationService {
 
   private async ownedCourseIds(session: UserSession) {
     const instructorId =
-      await this.instructorContext.tryResolveInstructorId(session);
+      this.instructorContext.tryResolveInstructorId(session);
     if (!instructorId) return [];
 
     const courses = await this.database

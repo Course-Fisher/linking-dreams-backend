@@ -12,7 +12,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  MemberHasPermission,
   OptionalAuth,
   Session,
   type UserSession,
@@ -21,9 +20,11 @@ import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 
 import { RequireCourseOwnership } from '@decorators/course-ownership.decorator';
 import { RequireCourseScope } from '@decorators/course-scope.decorator';
+import { RequirePermission } from '@decorators/require-permission.decorator';
 import { AuditAction } from '@decorators/audit-action.decorator';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
 import { CourseScopeGuard } from '@shared/course-scope.guard';
+import { PermissionGuard } from '@shared/permission.guard';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { MemberScopeService } from '@shared/member-scope.service';
 import { AuthorizationService } from '@shared/authorization.service';
@@ -44,7 +45,7 @@ import { UpdateCourseDto } from './dto/update-course.dto';
 @ApiTags('Courses')
 @OptionalAuth()
 @Controller('courses')
-@UseGuards(CourseOwnershipGuard, CourseScopeGuard)
+@UseGuards(CourseOwnershipGuard, CourseScopeGuard, PermissionGuard)
 export class CoursesController {
   constructor(
     private readonly coursesService: CoursesService,
@@ -109,7 +110,7 @@ export class CoursesController {
     table: 'courses',
     courseFrom: 'entity.id',
   })
-  @MemberHasPermission({ permissions: { courses: ['create'] } })
+  @RequirePermission({ courses: ['create'] })
   create(
     @Body() createCourseDto: CreateCourseDto,
     @Session() session: UserSession,
@@ -159,7 +160,7 @@ export class CoursesController {
     table: 'courses',
     courseFrom: 'params.id',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateCourseDto: UpdateCourseDto,
@@ -176,7 +177,7 @@ export class CoursesController {
     table: 'courses',
     courseFrom: 'params.id',
   })
-  @MemberHasPermission({ permissions: { courses: ['delete'] } })
+  @RequirePermission({ courses: ['delete'] })
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -192,7 +193,7 @@ export class CoursesController {
     table: 'courses',
     courseFrom: 'params.id',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   @RequireCourseOwnership('id')
   submitForReview(@Param('id', ParseIntPipe) id: number) {
     return this.courseReviewService.submitForReview(id);
@@ -206,7 +207,7 @@ export class CoursesController {
     table: 'courses',
     courseFrom: 'params.id',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   publish(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -223,7 +224,7 @@ export class CoursesController {
     table: 'courses',
     courseFrom: 'params.id',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   requestChanges(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: PostFeedbackDto,
@@ -245,7 +246,7 @@ export class CoursesController {
     table: 'courses',
     courseFrom: 'params.id',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   reject(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: PostFeedbackDto,
@@ -257,7 +258,7 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Get(':id/review-events')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   @RequireCourseOwnership('id')
   getReviewThread(@Param('id', ParseIntPipe) id: number) {
     return this.courseReviewService.getThread(id);
@@ -270,7 +271,7 @@ export class CoursesController {
     action: 'review_feedback',
     courseFrom: 'params.id',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   @RequireCourseOwnership('id')
   postFeedback(
     @Param('id', ParseIntPipe) id: number,
@@ -293,7 +294,7 @@ export class CoursesController {
     table: 'courses',
     courseFrom: 'params.id',
   })
-  @MemberHasPermission({ permissions: { courses: ['update'] } })
+  @RequirePermission({ courses: ['update'] })
   setSplit(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: SetSplitDto,
@@ -309,7 +310,7 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Get(':id/enrollments')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   @RequireCourseScope('id')
   findEnrollments(
     @Param('id', ParseIntPipe) id: number,
@@ -331,7 +332,7 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Get(':id/wishlists')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   @RequireCourseScope('id')
   findWishlists(
     @Param('id', ParseIntPipe) id: number,
@@ -347,7 +348,7 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Get(':id/students')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   @RequireCourseScope('id')
   findStudents(
     @Param('id', ParseIntPipe) id: number,
@@ -368,7 +369,7 @@ export class CoursesController {
 
   @ApiExcludeEndpoint()
   @Get(':id/attendance-summary')
-  @MemberHasPermission({ permissions: { courses: ['read'] } })
+  @RequirePermission({ courses: ['read'] })
   @RequireCourseScope('id')
   getAttendanceSummary(
     @Param('id', ParseIntPipe) id: number,

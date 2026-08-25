@@ -1046,7 +1046,7 @@ export class EnrollmentsService {
     const offset = (page - 1) * limit;
 
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.courses.teacherId, instructorId),
@@ -1117,7 +1117,7 @@ export class EnrollmentsService {
 
   async findOneForInstructor(id: number, session: UserSession) {
     const instructorId =
-      await this.instructorContext.resolveInstructorId(session);
+      this.instructorContext.resolveInstructorId(session);
     const [enrollment] = await this.database
       .select({
         id: schema.enrollments.id,
@@ -1312,7 +1312,7 @@ export class EnrollmentsService {
     }
 
     const isAdmin = this.authorizationService.isAdmin(session);
-    const isInstructor = this.authorizationService.isInstructor(session);
+    const isInstructor = await this.authorizationService.isInstructor(session);
 
     if (!isAdmin && !isInstructor && enrollment.studentId !== session.user.id) {
       throw new ForbiddenException();
