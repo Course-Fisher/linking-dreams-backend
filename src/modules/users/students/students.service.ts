@@ -345,7 +345,7 @@ export class StudentsService {
   }
 
   async getStudentDetail(studentId: string, session: UserSession) {
-    const teacherId = await this.resolveTeacherScope(session);
+    const teacherId = this.resolveTeacherScope(session);
     const student = await this.ensureStudentInScope(studentId, teacherId);
 
     const courseScope: SQL | undefined = teacherId
@@ -460,7 +460,7 @@ export class StudentsService {
     courseId: number,
     session: UserSession,
   ) {
-    const teacherId = await this.resolveTeacherScope(session);
+    const teacherId = this.resolveTeacherScope(session);
     await this.ensureStudentInScope(studentId, teacherId);
 
     const [assignmentStats, performanceRows, attendanceSummary, progressStats] =
@@ -570,7 +570,7 @@ export class StudentsService {
     courseId: number,
     session: UserSession,
   ) {
-    const teacherId = await this.resolveTeacherScope(session);
+    const teacherId = this.resolveTeacherScope(session);
     await this.ensureStudentInScope(studentId, teacherId);
 
     return this.assignmentSubmissions.listForUser(studentId, courseId);
@@ -581,7 +581,7 @@ export class StudentsService {
     session: UserSession,
     params: PaginationQueryDto,
   ) {
-    const teacherId = await this.resolveTeacherScope(session);
+    const teacherId = this.resolveTeacherScope(session);
     await this.ensureStudentInScope(studentId, teacherId);
 
     const limit = params.limit ?? 20;
@@ -715,9 +715,7 @@ export class StudentsService {
     return { data: activity };
   }
 
-  private async resolveTeacherScope(
-    session: UserSession,
-  ): Promise<string | null> {
+  private resolveTeacherScope(session: UserSession): string | null {
     if (this.authorizationService.isAdmin(session)) return null;
     return this.instructorContext.resolveInstructorId(session);
   }
