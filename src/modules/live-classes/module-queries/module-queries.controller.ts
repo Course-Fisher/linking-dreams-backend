@@ -4,27 +4,21 @@ import {
   Get,
   Param,
   ParseIntPipe,
-  Patch,
   Post,
   UploadedFiles,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
-import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
-import { RequirePermission } from '@decorators/require-permission.decorator';
-import { PermissionGuard } from '@shared/permission.guard';
 import { ModuleQueriesService } from './module-queries.service';
 import { CreateModuleQueryDto } from './dto/create-module-query.dto';
 import { CreateQueryMessageDto } from './dto/create-query-message.dto';
-import { ResolveModuleQueryDto } from './dto/resolve-module-query.dto';
 
 @ApiTags('Module Queries')
 @ApiBearerAuth()
 @Controller()
-@UseGuards(PermissionGuard)
 export class ModuleQueriesController {
   constructor(private readonly moduleQueriesService: ModuleQueriesService) {}
 
@@ -52,16 +46,6 @@ export class ModuleQueriesController {
     return this.moduleQueriesService.findMine(moduleId, session);
   }
 
-  @ApiExcludeEndpoint()
-  @Get('modules/:moduleId/queries')
-  @RequirePermission({ courses: ['read'] })
-  findAll(
-    @Param('moduleId', ParseIntPipe) moduleId: number,
-    @Session() session: UserSession,
-  ) {
-    return this.moduleQueriesService.findAllForModule(moduleId, session);
-  }
-
   @Get('module-queries/:id')
   findOne(
     @Param('id', ParseIntPipe) id: number,
@@ -79,16 +63,5 @@ export class ModuleQueriesController {
     @Session() session: UserSession,
   ) {
     return this.moduleQueriesService.reply(id, dto, session, files);
-  }
-
-  @ApiExcludeEndpoint()
-  @Patch('module-queries/:id/resolve')
-  @RequirePermission({ courses: ['update'] })
-  resolve(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: ResolveModuleQueryDto,
-    @Session() session: UserSession,
-  ) {
-    return this.moduleQueriesService.resolve(id, dto.isResolved, session);
   }
 }

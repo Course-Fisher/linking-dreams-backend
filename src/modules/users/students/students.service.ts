@@ -251,8 +251,7 @@ export class StudentsService {
     const { search, sortBy, sortOrder, page = 1, limit = 10 } = params;
 
     const offset = (page - 1) * limit;
-    const instructorId =
-      this.instructorContext.resolveInstructorId(session);
+    const instructorId = this.instructorContext.resolveInstructorId(session);
 
     const conditions: SQL[] = [
       eq(schema.courses.teacherId, instructorId),
@@ -286,8 +285,7 @@ export class StudentsService {
     session: UserSession,
     params: CourseStudentsParams,
   ) {
-    const instructorId =
-      this.instructorContext.resolveInstructorId(session);
+    const instructorId = this.instructorContext.resolveInstructorId(session);
 
     return this.queryCourseStudents(
       courseId,

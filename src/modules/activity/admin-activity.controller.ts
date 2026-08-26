@@ -9,8 +9,8 @@ import { ActivityQueryDto } from './dto/activity-query.dto';
 import { ActivityService } from './activity.service';
 
 @ApiExcludeController()
-@Controller('organization/activity')
-export class ActivityController {
+@Controller('admin/activity')
+export class AdminActivityController {
   constructor(
     private readonly activityService: ActivityService,
     private readonly memberScope: MemberScopeService,

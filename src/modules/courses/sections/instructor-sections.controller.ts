@@ -10,11 +10,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
-import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { ApiExcludeController } from '@nestjs/swagger';
 
 import { RequireCourseScope } from '@decorators/course-scope.decorator';
 import { RequirePermission } from '@decorators/require-permission.decorator';
@@ -28,15 +25,13 @@ import { UpdateSectionDto } from './dto/update-section.dto';
 import { SectionsService } from './sections.service';
 import { AuditAction } from '@decorators/audit-action.decorator';
 
-@ApiTags('Sections')
-@ApiBearerAuth()
-@Controller('courses/:courseId/sections')
+@ApiExcludeController()
+@Controller('instructor/courses/:courseId/sections')
 @UseGuards(CourseOwnershipGuard, CourseScopeGuard, PermissionGuard)
 @RequireCourseScope('courseId')
-export class SectionsController {
+export class InstructorSectionsController {
   constructor(private readonly sectionsService: SectionsService) {}
 
-  @ApiExcludeEndpoint()
   @Post()
   @AuditAction({
     resource: 'sections',
@@ -53,7 +48,6 @@ export class SectionsController {
     return this.sectionsService.create(courseId, createSectionDto, session);
   }
 
-  @ApiExcludeEndpoint()
   @Get()
   @RequirePermission({ courses: ['read'] })
   findAll(
@@ -72,7 +66,6 @@ export class SectionsController {
     );
   }
 
-  @ApiExcludeEndpoint()
   @Get(':id')
   @RequirePermission({ courses: ['read'] })
   findOne(
@@ -83,7 +76,6 @@ export class SectionsController {
     return this.sectionsService.findOneForInstructor(id, courseId, session);
   }
 
-  @ApiExcludeEndpoint()
   @Patch('reorder')
   @AuditAction({
     resource: 'sections',
@@ -100,7 +92,6 @@ export class SectionsController {
     return this.sectionsService.reorder(courseId, reorderDto.orders, session);
   }
 
-  @ApiExcludeEndpoint()
   @Patch(':id')
   @AuditAction({
     resource: 'sections',
@@ -118,7 +109,6 @@ export class SectionsController {
     return this.sectionsService.update(id, courseId, updateSectionDto, session);
   }
 
-  @ApiExcludeEndpoint()
   @Delete(':id')
   @AuditAction({
     resource: 'sections',

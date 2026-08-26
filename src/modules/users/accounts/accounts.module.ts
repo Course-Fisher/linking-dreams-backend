@@ -3,7 +3,7 @@ import {
   InstructorAccountsController,
   MemberAccountsController,
   StudentAccountsController,
-} from './accounts.controller';
+} from './admin-accounts.controller';
 import { AccountsService } from './accounts.service';
 
 @Module({

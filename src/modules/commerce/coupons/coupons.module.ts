@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
-import { CouponsController } from './coupons.controller';
+import { AdminCouponsController } from './admin-coupons.controller';
+import { InstructorCouponsController } from './instructor-coupons.controller';
 import { CouponsService } from './coupons.service';
 
 @Module({
-  controllers: [CouponsController],
+  controllers: [AdminCouponsController, InstructorCouponsController],
   providers: [CouponsService],
   exports: [CouponsService],
 })

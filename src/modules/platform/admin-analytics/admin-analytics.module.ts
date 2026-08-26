@@ -6,7 +6,8 @@ import { TransactionsModule } from '@modules/commerce/transactions/transactions.
 import { StudentsModule } from '@modules/users/students/students.module';
 import { InstructorAnalyticsModule } from '@modules/users/instructor-analytics/instructor-analytics.module';
 import { AdminService } from './admin.service';
-import { DashboardController } from './dashboard.controller';
+import { AdminDashboardController } from './admin-dashboard.controller';
+import { InstructorDashboardController } from './instructor-dashboard.controller';
 
 @Module({
   imports: [
@@ -17,7 +18,7 @@ import { DashboardController } from './dashboard.controller';
     StudentsModule,
     InstructorAnalyticsModule,
   ],
-  controllers: [DashboardController],
+  controllers: [AdminDashboardController, InstructorDashboardController],
   providers: [AdminService],
   exports: [AdminService],
 })
