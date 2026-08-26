@@ -9,7 +9,6 @@ import {
   ParseIntPipe,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
@@ -22,11 +21,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
-import { RequirePermission } from '@decorators/require-permission.decorator';
-import { AuthorizationService } from '@shared/authorization.service';
-import { InstructorContextService } from '@shared/instructor-context.service';
 import { MemberScopeService } from '@shared/member-scope.service';
-import { PermissionGuard } from '@shared/permission.guard';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { FinanceService } from './finance.service';
 import {
@@ -35,105 +30,21 @@ import {
   FinanceRangeQueryDto,
   ReleasePaymentDto,
 } from './dto/finance-query.dto';
-
-type CsvValue = string | number | boolean | Date | null | undefined;
-
-function toCsv(rows: Record<string, CsvValue>[], columns: string[]): string {
-  const escape = (value: CsvValue) => {
-    if (value === null || value === undefined) return '';
-    const text = value instanceof Date ? value.toISOString() : String(value);
-    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  const lines = [columns.join(',')];
-  for (const row of rows) {
-    lines.push(columns.map((column) => escape(row[column])).join(','));
-  }
-  return lines.join('\n');
-}
+import { ADMIN_EXPORT_COLUMNS, toCsv } from './finance-csv.util';
 
 @ApiExcludeController()
-@Controller('finance')
-@UseGuards(PermissionGuard)
-export class FinanceController {
+@Controller('admin/finance')
+export class AdminFinanceController {
   constructor(
     private readonly financeService: FinanceService,
-    private readonly instructorContext: InstructorContextService,
-    private readonly authorizationService: AuthorizationService,
     private readonly memberScope: MemberScopeService,
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
   ) {}
 
-  @Get('overview')
-  @RequirePermission({ finance: ['read'] })
-  async getOverview(@Session() session: UserSession) {
-    const instructorId =
-      this.instructorContext.resolveInstructorId(session);
-    return this.financeService.getInstructorBalance(instructorId);
-  }
-
-  @Get('overview/next-payout')
-  @RequirePermission({ finance: ['read'] })
-  async getOwnPayoutPreview(@Session() session: UserSession) {
-    const instructorId =
-      this.instructorContext.resolveInstructorId(session);
-    return this.financeService.getPayoutPreview(instructorId);
-  }
-
-  @Get('settlements')
-  @RequirePermission({ finance: ['read'] })
-  async getSettlements(
-    @Session() session: UserSession,
-    @Query() query: PaginationQueryDto,
-  ) {
-    const instructorId =
-      this.instructorContext.resolveInstructorId(session);
-    return this.financeService.getSettlementHistory(instructorId, query);
-  }
-
-  @Get('statement')
-  @RequirePermission({ finance: ['read'] })
-  async getOwnStatement(
-    @Session() session: UserSession,
-    @Query() query: DaybookQueryDto,
-  ) {
-    return this.financeService.getDaybook(
-      session,
-      await this.ownScope(session, query),
-    );
-  }
-
-  @Get('statement/summary')
-  @RequirePermission({ finance: ['read'] })
-  async getOwnStatementSummary(
-    @Session() session: UserSession,
-    @Query() query: DaybookQueryDto,
-  ) {
-    return this.financeService.getDaybookSummary(
-      session,
-      await this.ownScope(session, query),
-    );
-  }
-
-  @Get('statement/export')
-  @RequirePermission({ finance: ['read'] })
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="statement.csv"')
-  async exportOwnStatement(
-    @Session() session: UserSession,
-    @Query() query: DaybookQueryDto,
-  ) {
-    const rows = await this.financeService.exportDaybook(
-      session,
-      await this.ownScope(session, query),
-    );
-    return toCsv(rows, INSTRUCTOR_EXPORT_COLUMNS);
-  }
-
   @Get('daybook')
   @MemberHasPermission({ permissions: { finance_daybook: ['read'] } })
   getDaybook(@Session() session: UserSession, @Query() query: DaybookQueryDto) {
-    this.assertAdmin(session);
     return this.financeService.getDaybook(session, query);
   }
 
@@ -143,7 +54,6 @@ export class FinanceController {
     @Session() session: UserSession,
     @Query() query: DaybookQueryDto,
   ) {
-    this.assertAdmin(session);
     return this.financeService.getDaybookSummary(session, query);
   }
 
@@ -155,7 +65,6 @@ export class FinanceController {
     @Session() session: UserSession,
     @Query() query: DaybookQueryDto,
   ) {
-    this.assertAdmin(session);
     const rows = await this.financeService.exportDaybook(session, query);
     return toCsv(rows, ADMIN_EXPORT_COLUMNS);
   }
@@ -166,22 +75,20 @@ export class FinanceController {
     @Session() session: UserSession,
     @Query() query: FinanceRangeQueryDto,
   ) {
-    this.assertAdmin(session);
     return this.financeService.getLedger(session, query);
   }
 
   @Get('instructors')
-  @RequirePermission({ finance: ['read'] })
+  @MemberHasPermission({ permissions: { finance: ['read'] } })
   getInstructorBalances(
     @Session() session: UserSession,
     @Query() query: PaginationQueryDto,
   ) {
-    this.assertAdmin(session);
     return this.financeService.getInstructorBalances(session, query);
   }
 
   @Get('instructors/:instructorId')
-  @RequirePermission({ finance: ['read'] })
+  @MemberHasPermission({ permissions: { finance: ['read'] } })
   async getInstructorBalance(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
@@ -191,7 +98,7 @@ export class FinanceController {
   }
 
   @Get('instructors/:instructorId/settlements')
-  @RequirePermission({ finance: ['read'] })
+  @MemberHasPermission({ permissions: { finance: ['read'] } })
   async getSettlementsForInstructor(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
@@ -202,7 +109,7 @@ export class FinanceController {
   }
 
   @Get('instructors/:instructorId/settlements/:settlementId/entries')
-  @RequirePermission({ finance: ['read'] })
+  @MemberHasPermission({ permissions: { finance: ['read'] } })
   async getSettlementEntriesForInstructor(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
@@ -217,21 +124,8 @@ export class FinanceController {
     });
   }
 
-  @Get('settlements/:settlementId/entries')
-  @RequirePermission({ finance: ['read'] })
-  async getOwnSettlementEntries(
-    @Session() session: UserSession,
-    @Param('settlementId', ParseIntPipe) settlementId: number,
-    @Query() query: PaginationQueryDto,
-  ) {
-    return this.financeService.getDaybook(
-      session,
-      await this.ownScope(session, { ...query, settlementId }),
-    );
-  }
-
   @Get('instructors/:instructorId/next-payout')
-  @RequirePermission({ finance: ['read'] })
+  @MemberHasPermission({ permissions: { finance: ['read'] } })
   async getPayoutPreview(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
@@ -265,21 +159,10 @@ export class FinanceController {
     return this.financeService.createAdjustment(dto, session.user.id);
   }
 
-  private async ownScope<T extends DaybookQueryDto>(
-    session: UserSession,
-    query: T,
-  ): Promise<T> {
-    const instructorId =
-      this.instructorContext.resolveInstructorId(session);
-    return { ...query, instructorId };
-  }
-
   private async assertInstructorInScope(
     session: UserSession,
     instructorId: string,
   ) {
-    this.assertAdmin(session);
-
     const condition = await this.memberScope.courseCondition(session);
     if (!condition) return;
 
@@ -290,41 +173,4 @@ export class FinanceController {
       .limit(1);
     if (!taught) throw new ForbiddenException('errors.forbidden');
   }
-
-  private assertAdmin(session: UserSession) {
-    if (!this.authorizationService.isAdmin(session)) {
-      throw new ForbiddenException('Only platform admins can view this');
-    }
-  }
 }
-
-const INSTRUCTOR_EXPORT_COLUMNS = [
-  'occurredAt',
-  'type',
-  'direction',
-  'courseTitle',
-  'moduleTitle',
-  'studentName',
-  'grossAmount',
-  'splitPercentage',
-  'amount',
-  'runningBalance',
-  'isSettled',
-  'note',
-];
-
-const ADMIN_EXPORT_COLUMNS = [
-  'occurredAt',
-  'type',
-  'direction',
-  'instructorName',
-  'courseTitle',
-  'moduleTitle',
-  'studentName',
-  'grossAmount',
-  'splitPercentage',
-  'amount',
-  'settlementId',
-  'transactionId',
-  'note',
-];

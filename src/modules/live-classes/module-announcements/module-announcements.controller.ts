@@ -1,46 +1,20 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  ParseIntPipe,
-  Patch,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
-import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
-import { RequirePermission } from '@decorators/require-permission.decorator';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
-import { PermissionGuard } from '@shared/permission.guard';
 import { CourseModulesService } from '../course-modules/course-modules.service';
 import { ModuleAnnouncementsService } from './module-announcements.service';
-import { CreateModuleAnnouncementDto } from './dto/create-module-announcement.dto';
-import { UpdateModuleAnnouncementDto } from './dto/update-module-announcement.dto';
 
 @ApiTags('Module Announcements')
 @ApiBearerAuth()
 @Controller()
-@UseGuards(PermissionGuard)
 export class ModuleAnnouncementsController {
   constructor(
     private readonly moduleAnnouncementsService: ModuleAnnouncementsService,
     private readonly courseOwnership: CourseOwnershipService,
     private readonly courseModulesService: CourseModulesService,
   ) {}
-
-  @ApiExcludeEndpoint()
-  @Post('modules/:moduleId/announcements')
-  @RequirePermission({ announcements: ['create'] })
-  create(
-    @Param('moduleId', ParseIntPipe) moduleId: number,
-    @Body() dto: CreateModuleAnnouncementDto,
-    @Session() session: UserSession,
-  ) {
-    return this.moduleAnnouncementsService.create(moduleId, dto, session);
-  }
 
   @Get('modules/:moduleId/announcements')
   async findAll(
@@ -64,26 +38,5 @@ export class ModuleAnnouncementsController {
     @Session() session: UserSession,
   ) {
     return this.moduleAnnouncementsService.findOne(id, session);
-  }
-
-  @ApiExcludeEndpoint()
-  @Patch('module-announcements/:id')
-  @RequirePermission({ announcements: ['update'] })
-  update(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateModuleAnnouncementDto,
-    @Session() session: UserSession,
-  ) {
-    return this.moduleAnnouncementsService.update(id, dto, session);
-  }
-
-  @ApiExcludeEndpoint()
-  @Delete('module-announcements/:id')
-  @RequirePermission({ announcements: ['delete'] })
-  remove(
-    @Param('id', ParseIntPipe) id: number,
-    @Session() session: UserSession,
-  ) {
-    return this.moduleAnnouncementsService.remove(id, session);
   }
 }

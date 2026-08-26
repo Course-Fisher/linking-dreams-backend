@@ -10,16 +10,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { RequireSectionOwnership } from '@decorators/course-ownership.decorator';
 import { RequirePermission } from '@decorators/require-permission.decorator';
 import { CourseOwnershipGuard } from '@shared/course-ownership.guard';
-import { AuthorizationService } from '@shared/authorization.service';
 import { PermissionGuard } from '@shared/permission.guard';
 import { SearchQueryDto } from '@dto/pagination.dto';
 import { ReorderDto } from '@dto/reorder.dto';
@@ -31,14 +27,11 @@ import { CourseScopeGuard } from '@shared/course-scope.guard';
 import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiExcludeController()
-@Controller('sections/:sectionId/lessons')
+@Controller('instructor/sections/:sectionId/lessons')
 @UseGuards(CourseOwnershipGuard, CourseScopeGuard, PermissionGuard)
 @RequireSectionScope('sectionId')
-export class LessonsController {
-  constructor(
-    private readonly lessonsService: LessonsService,
-    private readonly authorizationService: AuthorizationService,
-  ) {}
+export class InstructorLessonsController {
+  constructor(private readonly lessonsService: LessonsService) {}
 
   @Post()
   @AuditAction({
@@ -76,9 +69,6 @@ export class LessonsController {
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
-    if (this.authorizationService.isAdmin(session)) {
-      return this.lessonsService.findOneForAdmin(id, sectionId);
-    }
     return this.lessonsService.findOneForInstructor(id, sectionId, session);
   }
 

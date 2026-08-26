@@ -8,10 +8,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { AnnouncementsQueryDto } from './dto/announcements-query.dto';
@@ -24,10 +21,10 @@ import { PermissionGuard } from '@shared/permission.guard';
 import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiExcludeController()
-@Controller('lessons/:lessonId/announcements')
+@Controller('instructor/lessons/:lessonId/announcements')
 @UseGuards(CourseScopeGuard, PermissionGuard)
 @RequireLessonScope('lessonId')
-export class LessonAnnouncementsController {
+export class InstructorLessonAnnouncementsController {
   constructor(private readonly announcementsService: AnnouncementsService) {}
 
   @Get()

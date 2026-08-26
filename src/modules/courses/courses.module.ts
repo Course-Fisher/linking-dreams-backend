@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { CoursesService } from './courses.service';
 import { CoursesController } from './courses.controller';
+import { AdminCoursesController } from './admin-courses.controller';
+import { InstructorCoursesController } from './instructor-courses.controller';
 import { AnnouncementsModule } from './announcements/announcements.module';
 import { AssignmentsModule } from './assignments/assignments.module';
 import { CourseReviewModule } from './course-review/course-review.module';
@@ -28,7 +30,11 @@ import { AttendanceModule } from '../learning/attendance/attendance.module';
     AttendanceModule,
   ],
   providers: [CoursesService],
-  controllers: [CoursesController],
+  controllers: [
+    CoursesController,
+    AdminCoursesController,
+    InstructorCoursesController,
+  ],
   exports: [CoursesService, CourseReviewModule],
 })
 export class CoursesModule {}

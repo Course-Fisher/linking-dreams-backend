@@ -9,16 +9,13 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { ReorderDto } from '@dto/reorder.dto';
-import { AssignmentsQueryDto } from './dto/assignments-query.dto';
-import { CreateAssignmentDto } from './dto/create-assignment.dto';
-import { AssignmentsService } from './assignments.service';
+import { CreateResourceDto } from './dto/create-resource.dto';
+import { ResourcesQueryDto } from './dto/resources-query.dto';
+import { ResourcesService } from './resources.service';
 import { RequireLessonScope } from '@decorators/course-scope.decorator';
 import { RequirePermission } from '@decorators/require-permission.decorator';
 import { CourseScopeGuard } from '@shared/course-scope.guard';
@@ -26,43 +23,43 @@ import { PermissionGuard } from '@shared/permission.guard';
 import { AuditAction } from '@decorators/audit-action.decorator';
 
 @ApiExcludeController()
-@Controller('lessons/:lessonId/assignments')
+@Controller('instructor/lessons/:lessonId/resources')
 @UseGuards(CourseScopeGuard, PermissionGuard)
 @RequireLessonScope('lessonId')
-export class LessonAssignmentsController {
-  constructor(private readonly assignmentsService: AssignmentsService) {}
+export class InstructorLessonResourcesController {
+  constructor(private readonly resourcesService: ResourcesService) {}
 
   @Get()
   @RequirePermission({ courses: ['read'] })
   findAll(
     @Param('lessonId', ParseIntPipe) lessonId: number,
-    @Query() query: AssignmentsQueryDto,
+    @Query() query: ResourcesQueryDto,
     @Session() session: UserSession,
   ) {
-    return this.assignmentsService.findByLessonForInstructor(
-      lessonId,
-      session,
-      { page: query.page ?? 1, limit: query.limit },
-    );
+    return this.resourcesService.findByLessonForInstructor(lessonId, session, {
+      page: query.page ?? 1,
+      limit: query.limit,
+      type: query.type,
+    });
   }
 
   @Post()
   @AuditAction({
-    resource: 'assignments',
+    resource: 'resources',
     action: 'create',
   })
   @RequirePermission({ courses: ['create'] })
   create(
     @Param('lessonId', ParseIntPipe) lessonId: number,
-    @Body() dto: CreateAssignmentDto,
+    @Body() dto: CreateResourceDto,
     @Session() session: UserSession,
   ) {
-    return this.assignmentsService.createForLesson(lessonId, dto, session);
+    return this.resourcesService.createForLesson(lessonId, dto, session);
   }
 
   @Patch('reorder')
   @AuditAction({
-    resource: 'assignments',
+    resource: 'resources',
     action: 'update',
   })
   @RequirePermission({ courses: ['update'] })
@@ -71,7 +68,7 @@ export class LessonAssignmentsController {
     @Body() reorderDto: ReorderDto,
     @Session() session: UserSession,
   ) {
-    return this.assignmentsService.reorderForLesson(
+    return this.resourcesService.reorderForLesson(
       lessonId,
       reorderDto.orders,
       session,

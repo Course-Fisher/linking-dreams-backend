@@ -2,25 +2,20 @@ import {
   Body,
   Controller,
   Delete,
-  ForbiddenException,
   Get,
   Param,
   ParseIntPipe,
   Patch,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 import {
   MemberHasPermission,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
-import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
+import { ApiExcludeController } from '@nestjs/swagger';
 
-import { AuthorizationService } from '@shared/authorization.service';
-import { PermissionGuard } from '@shared/permission.guard';
-import { RequirePermission } from '@decorators/require-permission.decorator';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { ReorderDto } from '@dto/reorder.dto';
 import { CourseModulesService } from './course-modules.service';
@@ -31,19 +26,13 @@ import { SetModuleBundlesDto } from './dto/set-module-bundles.dto';
 import { UpdateModuleOfferDto } from './dto/update-module-offer.dto';
 import { isSlotType } from './module-type.util';
 
-@ApiTags('Course Modules')
-@ApiBearerAuth()
-@Controller('courses/:courseId/manage-modules')
-@UseGuards(PermissionGuard)
-export class CourseModulesStaffController {
-  constructor(
-    private readonly courseModulesService: CourseModulesService,
-    private readonly authorizationService: AuthorizationService,
-  ) {}
+@ApiExcludeController()
+@Controller('admin/courses/:courseId/manage-modules')
+export class AdminCourseModulesController {
+  constructor(private readonly courseModulesService: CourseModulesService) {}
 
-  @ApiExcludeEndpoint()
   @Post()
-  @RequirePermission({ courses: ['create'] })
+  @MemberHasPermission({ permissions: { courses: ['create'] } })
   create(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() dto: CreateCourseModuleDto,
@@ -52,9 +41,8 @@ export class CourseModulesStaffController {
     return this.courseModulesService.create(courseId, dto, session);
   }
 
-  @ApiExcludeEndpoint()
   @Get()
-  @RequirePermission({ courses: ['read'] })
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   findAll(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Query() query: PaginationQueryDto,
@@ -66,9 +54,8 @@ export class CourseModulesStaffController {
     });
   }
 
-  @ApiExcludeEndpoint()
   @Get('matrix')
-  @RequirePermission({ courses: ['read'] })
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   getMatrix(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Session() session: UserSession,
@@ -76,23 +63,18 @@ export class CourseModulesStaffController {
     return this.courseModulesService.getMatrix(courseId, session);
   }
 
-  @ApiExcludeEndpoint()
   @Patch('price-split')
-  @RequirePermission({ courses: ['update'] })
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
   setPriceSplit(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() dto: PriceSplitDto,
     @Session() session: UserSession,
   ) {
-    if (!this.authorizationService.isAdmin(session)) {
-      throw new ForbiddenException('Only platform admins can set price splits');
-    }
     return this.courseModulesService.setPriceSplit(courseId, dto, session);
   }
 
-  @ApiExcludeEndpoint()
   @Get('bundles')
-  @RequirePermission({ courses: ['read'] })
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   getBundles(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Session() session: UserSession,
@@ -100,23 +82,18 @@ export class CourseModulesStaffController {
     return this.courseModulesService.getBundles(courseId, session);
   }
 
-  @ApiExcludeEndpoint()
   @Patch('bundles')
-  @RequirePermission({ courses: ['update'] })
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
   setBundles(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() dto: SetModuleBundlesDto,
     @Session() session: UserSession,
   ) {
-    if (!this.authorizationService.isAdmin(session)) {
-      throw new ForbiddenException('Only platform admins can set price splits');
-    }
     return this.courseModulesService.setBundles(courseId, dto, session);
   }
 
-  @ApiExcludeEndpoint()
   @Patch('reorder')
-  @RequirePermission({ courses: ['update'] })
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
   reorder(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() reorderDto: ReorderDto,
@@ -129,7 +106,6 @@ export class CourseModulesStaffController {
     );
   }
 
-  @ApiExcludeEndpoint()
   @Post('offers')
   @MemberHasPermission({ permissions: { module_offers: ['create'] } })
   createOffer(
@@ -141,9 +117,8 @@ export class CourseModulesStaffController {
     return this.courseModulesService.create(courseId, dto, session, type);
   }
 
-  @ApiExcludeEndpoint()
   @Get(':id')
-  @RequirePermission({ courses: ['read'] })
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   findOne(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -151,9 +126,8 @@ export class CourseModulesStaffController {
     return this.courseModulesService.findOneForInstructor(id, session);
   }
 
-  @ApiExcludeEndpoint()
   @Patch(':id')
-  @RequirePermission({ courses: ['update'] })
+  @MemberHasPermission({ permissions: { courses: ['update'] } })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateCourseModuleDto,
@@ -162,7 +136,6 @@ export class CourseModulesStaffController {
     return this.courseModulesService.update(id, dto, session);
   }
 
-  @ApiExcludeEndpoint()
   @Patch(':id/offers')
   @MemberHasPermission({ permissions: { module_offers: ['update'] } })
   updateOffer(
@@ -173,7 +146,6 @@ export class CourseModulesStaffController {
     return this.courseModulesService.updateOfferData(id, dto, session);
   }
 
-  @ApiExcludeEndpoint()
   @Get(':id/responses')
   @MemberHasPermission({ permissions: { module_offers: ['read'] } })
   getOfferResponses(
@@ -183,21 +155,12 @@ export class CourseModulesStaffController {
     return this.courseModulesService.getOfferResponses(id, session);
   }
 
-  @ApiExcludeEndpoint()
   @Delete(':id')
-  @RequirePermission({ courses: ['delete'] })
-  async remove(
+  @MemberHasPermission({ permissions: { courses: ['delete'] } })
+  remove(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
   ) {
-    const courseModule = await this.courseModulesService.getModuleOrThrow(id);
-    if (isSlotType(courseModule.type)) {
-      if (!this.authorizationService.isAdmin(session)) {
-        throw new ForbiddenException(
-          'Only platform admins can delete offer, payment, notification, or ad modules',
-        );
-      }
-    }
     return this.courseModulesService.remove(id, session);
   }
 }

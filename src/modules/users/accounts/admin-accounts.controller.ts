@@ -21,7 +21,7 @@ import { SetAccountBannedDto } from './dto/set-account-banned.dto';
 import { SetPasswordDto } from './dto/set-password.dto';
 
 @ApiExcludeController()
-@Controller('students')
+@Controller('admin/students')
 export class StudentAccountsController {
   constructor(private readonly accountsService: AccountsService) {}
 
@@ -113,7 +113,7 @@ export class StudentAccountsController {
 }
 
 @ApiExcludeController()
-@Controller('instructors')
+@Controller('admin/instructors')
 export class InstructorAccountsController {
   constructor(private readonly accountsService: AccountsService) {}
 
@@ -202,7 +202,7 @@ export class InstructorAccountsController {
 }
 
 @ApiExcludeController()
-@Controller('organization/accounts')
+@Controller('admin/organization/accounts')
 export class MemberAccountsController {
   constructor(private readonly accountsService: AccountsService) {}
 
