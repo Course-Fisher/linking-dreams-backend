@@ -62,6 +62,40 @@ export const TIME_COMMITMENTS = [
   { value: 'unsure', label: "I don't know yet" },
 ] as const satisfies readonly IOption[];
 
+export const SUBJECTS = [
+  { value: 'web_development', label: 'Web development' },
+  { value: 'mobile_development', label: 'Mobile development' },
+  { value: 'programming_fundamentals', label: 'Programming fundamentals' },
+  { value: 'data_science', label: 'Data science' },
+  { value: 'artificial_intelligence', label: 'Artificial intelligence' },
+  { value: 'graphic_design', label: 'Graphic design' },
+  { value: 'design_and_animation', label: 'Design and animation' },
+  { value: 'digital_marketing', label: 'Digital marketing' },
+  { value: 'business_and_management', label: 'Business and management' },
+  { value: 'accounting_and_finance', label: 'Accounting and finance' },
+  { value: 'mathematics', label: 'Mathematics' },
+  { value: 'science', label: 'Science' },
+  { value: 'english_language', label: 'English language' },
+  { value: 'nepali_language', label: 'Nepali language' },
+  { value: 'test_preparation', label: 'Test preparation' },
+  { value: 'political_economy', label: 'Political economy' },
+] as const satisfies readonly IOption[];
+
+export const SKILLS = [
+  { value: 'curriculum_design', label: 'Curriculum design' },
+  { value: 'lesson_planning', label: 'Lesson planning' },
+  { value: 'classroom_management', label: 'Classroom management' },
+  { value: 'public_speaking', label: 'Public speaking' },
+  { value: 'mentoring', label: 'Mentoring' },
+  { value: 'assessment_design', label: 'Assessment design' },
+  { value: 'live_instruction', label: 'Live instruction' },
+  { value: 'video_production', label: 'Video production' },
+  { value: 'content_writing', label: 'Content writing' },
+  { value: 'research', label: 'Research' },
+  { value: 'project_supervision', label: 'Project supervision' },
+  { value: 'exam_coaching', label: 'Exam coaching' },
+] as const satisfies readonly IOption[];
+
 export const GENDER_VALUES = GENDERS.map((o) => o.value);
 export const TEACHING_LEVEL_VALUES = TEACHING_LEVELS.map((o) => o.value);
 export const TEACHING_LANGUAGE_VALUES = TEACHING_LANGUAGES.map((o) => o.value);
@@ -69,6 +103,8 @@ export const TEACHING_MODE_VALUES = TEACHING_MODES.map((o) => o.value);
 export const QUALIFICATION_VALUES = QUALIFICATIONS.map((o) => o.value);
 export const TIME_SLOT_VALUES = TIME_SLOTS.map((o) => o.value);
 export const TIME_COMMITMENT_VALUES = TIME_COMMITMENTS.map((o) => o.value);
+export const SUBJECT_VALUES = SUBJECTS.map((o) => o.value);
+export const SKILL_VALUES = SKILLS.map((o) => o.value);
 
 export type DocumentFieldType =
   'text' | 'textarea' | 'number' | 'date' | 'select';
@@ -211,22 +247,7 @@ export const DOCUMENT_TYPE_SPECS = [
     value: 'certificates',
     entryLabel: 'certification',
     allowsFileless: false,
-    fields: [
-      {
-        key: 'issuer',
-        label: 'Issued by',
-        type: 'text',
-        required: true,
-        placeholder: 'e.g. Google',
-      },
-      { key: 'issueDate', label: 'Issued on', type: 'date', required: false },
-      {
-        key: 'credentialId',
-        label: 'Credential ID',
-        type: 'text',
-        required: false,
-      },
-    ],
+    fields: [],
   },
   {
     value: 'awards',

@@ -12,8 +12,11 @@ import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import {
+  DOCUMENT_TYPE_SPECS,
   GENDERS,
   QUALIFICATIONS,
+  SKILLS,
+  SUBJECTS,
   TEACHING_LANGUAGES,
   TEACHING_LEVELS,
   TEACHING_MODES,
@@ -49,8 +52,11 @@ export class InstructorProfilesController {
       teachingLanguages: TEACHING_LANGUAGES,
       teachingModes: TEACHING_MODES,
       qualifications: QUALIFICATIONS,
+      subjects: SUBJECTS,
+      skills: SKILLS,
       timeSlots: TIME_SLOTS,
       timeCommitments: TIME_COMMITMENTS,
+      documentTypes: DOCUMENT_TYPE_SPECS,
     };
   }
 

@@ -35,12 +35,6 @@ export const KYC_ID_TYPES = [
     label: 'Passport',
     requiresBackImage: false,
     fields: [
-      {
-        key: 'issuingCountry',
-        label: 'Issuing country',
-        type: 'text',
-        required: true,
-      },
       { key: 'expiryDate', label: 'Expiry date', type: 'date', required: true },
     ],
   },

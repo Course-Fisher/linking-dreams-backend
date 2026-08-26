@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
@@ -19,6 +20,7 @@ export class InstructorReviewService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async listThread(profileId: number) {
@@ -107,13 +109,25 @@ export class InstructorReviewService {
       })
       .where(eq(schema.instructorProfiles.id, profile.id));
 
-    return this.append({
+    const event = await this.append({
       profileId: profile.id,
       authorId: userId,
       authorRole: 'instructor',
       kind: 'resubmitted',
       message,
     });
+
+    const applicant = await this.database.query.user.findFirst({
+      where: eq(schema.user.id, userId),
+      columns: { name: true },
+    });
+    this.eventEmitter.emit('instructor.profile.resubmitted', {
+      userId,
+      profileId: profile.id,
+      name: applicant?.name ?? 'An applicant',
+    });
+
+    return event;
   }
 
   async latestRejectionReason(profileId: number): Promise<string | null> {
