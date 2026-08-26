@@ -56,6 +56,33 @@ export class NotificationsListener {
     }
   }
 
+  @OnEvent('instructor.profile.resubmitted')
+  async handleInstructorResubmitted(payload: {
+    userId: string;
+    profileId: number;
+    name: string;
+  }) {
+    try {
+      await this.notificationsService.create({
+        userId: payload.userId,
+        type: 'instructor_application',
+        relatedId: payload.profileId,
+        message: 'Your updated application is back under review.',
+      });
+
+      await this.notificationsService.notifyAdmins({
+        type: 'instructor_application',
+        relatedId: payload.profileId,
+        message: `${payload.name} resubmitted their instructor application.`,
+      });
+    } catch (error) {
+      this.logger.error(
+        'Failed to handle instructor.profile.resubmitted',
+        error,
+      );
+    }
+  }
+
   @OnEvent('instructor.profile.approved')
   async handleInstructorApproved(payload: {
     userId: string;

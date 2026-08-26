@@ -42,8 +42,6 @@ const REQUIRED_FOR_SUBMISSION = [
   { field: 'headline', label: 'headline' },
   { field: 'bio', label: 'bio' },
   { field: 'phoneNumber', label: 'phone number' },
-  { field: 'subjects', label: 'subjects you want to teach' },
-  { field: 'skills', label: 'skills' },
   { field: 'timeCommitment', label: 'how much time you can give' },
   { field: 'revenueExpectation', label: 'revenue expectation' },
 ] as const satisfies ReadonlyArray<{
@@ -53,7 +51,6 @@ const REQUIRED_FOR_SUBMISSION = [
 
 const REQUIRED_NULLABLE_FOR_SUBMISSION = [
   { field: 'yearsOfExperience', label: 'years of teaching experience' },
-  { field: 'hasTaughtBefore', label: 'whether you have taught before' },
 ] as const satisfies ReadonlyArray<{
   field: keyof typeof schema.instructorProfiles.$inferSelect;
   label: string;
@@ -107,7 +104,6 @@ function collectMissingKyc(
 }
 
 function collectMissingDocumentEntries(
-  profile: typeof schema.instructorProfiles.$inferSelect,
   documents: Array<typeof schema.instructorDocuments.$inferSelect>,
 ): string[] {
   const missing: string[] = [];
@@ -129,10 +125,6 @@ function collectMissingDocumentEntries(
   };
 
   check('academics', 'at least one qualification');
-
-  if (profile.hasTaughtBefore) {
-    check('teaching', 'at least one previous teaching role');
-  }
 
   return missing;
 }
@@ -264,7 +256,7 @@ export class InstructorOnboardingService {
         ? ['teaching categories']
         : []),
       ...collectMissingKyc(profile, identityDocument),
-      ...collectMissingDocumentEntries(profile, documents),
+      ...collectMissingDocumentEntries(documents),
     ];
     if (missing.length > 0) {
       throw new BadRequestException(
