@@ -16,7 +16,6 @@ interface HookUser {
   id: string;
   name: string;
   role?: string;
-  accountType?: string;
 }
 
 interface HookSession {
@@ -27,7 +26,7 @@ interface HookSession {
 
 @DatabaseHook()
 @Injectable()
-export class InstructorOrganizationHook {
+export class SessionOrganizationHook {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,

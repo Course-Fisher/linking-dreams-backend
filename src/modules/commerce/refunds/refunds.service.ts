@@ -124,8 +124,7 @@ export class RefundsService {
   async findAllForInstructor(session: UserSession, params: RefundsQueryDto) {
     const { id, status, page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;
-    const instructorId =
-      this.instructorContext.resolveInstructorId(session);
+    const instructorId = this.instructorContext.resolveInstructorId(session);
 
     const rows = await this.database
       .select({
@@ -200,8 +199,7 @@ export class RefundsService {
   }
 
   async findOneForInstructor(id: number, session: UserSession) {
-    const instructorId =
-      this.instructorContext.resolveInstructorId(session);
+    const instructorId = this.instructorContext.resolveInstructorId(session);
     const refundRequest = await this.findOneWithOwnership(id);
 
     if (refundRequest.transaction.course.teacherId !== instructorId) {
