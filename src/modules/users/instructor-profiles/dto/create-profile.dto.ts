@@ -75,6 +75,10 @@ export class CreateProfileDto {
 
   @IsOptional()
   @IsString()
+  location?: string;
+
+  @IsOptional()
+  @IsString()
   profileImage?: string;
 
   @IsOptional()

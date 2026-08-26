@@ -38,8 +38,7 @@ export class CourseOwnershipService {
 
     if (course.teacherId === session.user.id) return true;
 
-    const instructorId =
-      this.instructorContext.tryResolveInstructorId(session);
+    const instructorId = this.instructorContext.tryResolveInstructorId(session);
     return instructorId !== null && course.teacherId === instructorId;
   }
 
@@ -58,8 +57,7 @@ export class CourseOwnershipService {
 
     if (section.course.teacherId === session.user.id) return true;
 
-    const instructorId =
-      this.instructorContext.tryResolveInstructorId(session);
+    const instructorId = this.instructorContext.tryResolveInstructorId(session);
     return instructorId !== null && section.course.teacherId === instructorId;
   }
 

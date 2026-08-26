@@ -1,4 +1,9 @@
-import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthService, UserSession } from '@thallesp/nestjs-better-auth';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -63,8 +68,7 @@ export class PermissionGuard implements CanActivate {
     return Object.entries(meta.permissions).every(([resource, actions]) =>
       actions.every((action) =>
         (
-          (role.statements as Record<string, readonly string[]>)[resource] ??
-          []
+          (role.statements as Record<string, readonly string[]>)[resource] ?? []
         ).includes(action),
       ),
     );

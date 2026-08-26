@@ -414,6 +414,13 @@
       "when": 1787211199082,
       "tag": "0058_eminent_venom",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1787670740370,
+      "tag": "0059_add_instructor_location",
+      "breakpoints": true
     }
   ]
 }

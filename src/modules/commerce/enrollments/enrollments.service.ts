@@ -1045,8 +1045,7 @@ export class EnrollmentsService {
 
     const offset = (page - 1) * limit;
 
-    const instructorId =
-      this.instructorContext.resolveInstructorId(session);
+    const instructorId = this.instructorContext.resolveInstructorId(session);
 
     const conditions: (SQL | undefined)[] = [
       eq(schema.courses.teacherId, instructorId),
@@ -1116,8 +1115,7 @@ export class EnrollmentsService {
   }
 
   async findOneForInstructor(id: number, session: UserSession) {
-    const instructorId =
-      this.instructorContext.resolveInstructorId(session);
+    const instructorId = this.instructorContext.resolveInstructorId(session);
     const [enrollment] = await this.database
       .select({
         id: schema.enrollments.id,

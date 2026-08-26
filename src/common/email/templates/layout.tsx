@@ -1,4 +1,11 @@
-import { Body, Container, Head, Html, Preview, Text } from '@react-email/components';
+import {
+  Body,
+  Container,
+  Head,
+  Html,
+  Preview,
+  Text,
+} from '@react-email/components';
 import type { ReactNode } from 'react';
 
 export function EmailLayout({

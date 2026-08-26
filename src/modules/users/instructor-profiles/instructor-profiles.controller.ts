@@ -11,6 +11,15 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
 
+import {
+  GENDERS,
+  QUALIFICATIONS,
+  TEACHING_LANGUAGES,
+  TEACHING_LEVELS,
+  TEACHING_MODES,
+  TIME_COMMITMENTS,
+  TIME_SLOTS,
+} from './onboarding-fields';
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { InstructorOnboardingService } from './instructor-onboarding.service';
@@ -30,6 +39,19 @@ export class InstructorProfilesController {
     @Session() session: UserSession,
   ) {
     return this.onboardingService.createProfile(session, dto, documents);
+  }
+
+  @Get('options')
+  getOnboardingOptions() {
+    return {
+      genders: GENDERS,
+      teachingLevels: TEACHING_LEVELS,
+      teachingLanguages: TEACHING_LANGUAGES,
+      teachingModes: TEACHING_MODES,
+      qualifications: QUALIFICATIONS,
+      timeSlots: TIME_SLOTS,
+      timeCommitments: TIME_COMMITMENTS,
+    };
   }
 
   @Get('me')

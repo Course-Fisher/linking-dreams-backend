@@ -27,6 +27,7 @@ export const instructorProfiles = pgTable('instructor_profiles', {
   phoneNumber: text('phone_number'),
   profileImage: text('profile_image'),
   gender: text(),
+  location: text(),
 
   currentOccupation: text('current_occupation'),
   currentOrganization: text('current_organization'),
