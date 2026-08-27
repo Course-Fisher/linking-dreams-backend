@@ -15,6 +15,7 @@ import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
+import { isDiscountActive } from '@modules/courses/pricing-rules';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { MemberScopeService } from '@shared/member-scope.service';
 import { TransactionsService } from '../transactions/transactions.service';
@@ -214,6 +215,7 @@ export class EnrollmentsService {
           title: true,
           price: true,
           discountedPrice: true,
+          discountStartsAt: true,
           discountEndsAt: true,
           isFree: true,
           isPublished: true,
@@ -368,7 +370,7 @@ export class EnrollmentsService {
       course.discountedPrice != null &&
       Number(course.discountedPrice) > 0 &&
       Number(course.discountedPrice) < Number(originalAmount) &&
-      (!course.discountEndsAt || course.discountEndsAt > new Date())
+      isDiscountActive(course.discountStartsAt, course.discountEndsAt)
     ) {
       baseAmount = course.discountedPrice;
     }

@@ -13,6 +13,8 @@ export interface CoursePricingFields {
   isFree?: boolean | null;
   price?: number | string | null;
   discountedPrice?: number | string | null;
+  discountStartsAt?: Date | string | null;
+  discountEndsAt?: Date | string | null;
 }
 
 export interface NormalizedCoursePricing {
@@ -57,6 +59,12 @@ export function assertCoursePricingUnlocked(
 ): void {
   if (!isPublished) return;
 
+  const time = (value: Date | string | null | undefined): number | null => {
+    if (value == null || value === '') return null;
+    const date = value instanceof Date ? value : new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date.getTime();
+  };
+
   const changed =
     (patch.isFree !== undefined &&
       patch.isFree !== null &&
@@ -64,7 +72,11 @@ export function assertCoursePricingUnlocked(
     (patch.price !== undefined &&
       toNumber(patch.price) !== toNumber(existing.price)) ||
     (patch.discountedPrice !== undefined &&
-      toNumber(patch.discountedPrice) !== toNumber(existing.discountedPrice));
+      toNumber(patch.discountedPrice) !== toNumber(existing.discountedPrice)) ||
+    (patch.discountStartsAt !== undefined &&
+      time(patch.discountStartsAt) !== time(existing.discountStartsAt)) ||
+    (patch.discountEndsAt !== undefined &&
+      time(patch.discountEndsAt) !== time(existing.discountEndsAt));
 
   if (changed) throw new ForbiddenException(PRICING_LOCKED_MESSAGE);
 }
@@ -94,4 +106,58 @@ export function assertSectionPricingUnlocked(
   if (price !== undefined && toNumber(price) !== toNumber(existingPrice)) {
     throw new ForbiddenException(PRICING_LOCKED_MESSAGE);
   }
+}
+
+export interface NormalizedDiscountWindow {
+  discountStartsAt: Date | null;
+  discountEndsAt: Date | null;
+}
+
+const toDate = (value: Date | string | null | undefined): Date | null => {
+  if (value == null || value === '') return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new BadRequestException('Discount dates must be valid dates.');
+  }
+  return date;
+};
+
+export function normalizeDiscountWindow(
+  discountedPrice: number,
+  startsAt: Date | string | null | undefined,
+  endsAt: Date | string | null | undefined,
+): NormalizedDiscountWindow {
+  const discountStartsAt = toDate(startsAt);
+  const discountEndsAt = toDate(endsAt);
+
+  if (discountedPrice <= 0) {
+    if (discountStartsAt || discountEndsAt) {
+      throw new BadRequestException(
+        'Set a discounted price before scheduling a discount.',
+      );
+    }
+    return { discountStartsAt: null, discountEndsAt: null };
+  }
+
+  if (
+    discountStartsAt &&
+    discountEndsAt &&
+    discountEndsAt.getTime() <= discountStartsAt.getTime()
+  ) {
+    throw new BadRequestException('The discount must end after it starts.');
+  }
+
+  return { discountStartsAt, discountEndsAt };
+}
+
+export function isDiscountActive(
+  startsAt: Date | string | null | undefined,
+  endsAt: Date | string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  const start = startsAt ? new Date(startsAt) : null;
+  const end = endsAt ? new Date(endsAt) : null;
+  if (start && start.getTime() > now.getTime()) return false;
+  if (end && end.getTime() <= now.getTime()) return false;
+  return true;
 }

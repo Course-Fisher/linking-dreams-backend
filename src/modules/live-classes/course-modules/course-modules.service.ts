@@ -587,6 +587,12 @@ export class CourseModulesService {
       }
     });
 
+    await this.announceSplitChange(
+      courseId,
+      session,
+      `Live-class price split updated across ${dto.allocations.length} class${dto.allocations.length === 1 ? '' : 'es'}`,
+    );
+
     return { success: true };
   }
 
@@ -667,7 +673,40 @@ export class CourseModulesService {
       }
     });
 
+    await this.announceSplitChange(
+      courseId,
+      session,
+      dto.bundles.length === 0
+        ? 'Price-split bundles removed, the course sells as a single purchase'
+        : `Price-split bundles updated (${dto.bundles.length} group${dto.bundles.length === 1 ? '' : 's'})`,
+    );
+
     return { success: true };
+  }
+  private async announceSplitChange(
+    courseId: number,
+    session: UserSession,
+    summary: string,
+  ) {
+    const course = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: { title: true, teacherId: true },
+    });
+    if (!course) return;
+
+    await this.database.insert(schema.courseReviewEvents).values({
+      courseId,
+      authorId: session.user.id,
+      authorRole: 'admin',
+      message: summary,
+    });
+
+    this.eventEmitter.emit('course.price_split.updated', {
+      courseId,
+      title: course.title,
+      teacherId: course.teacherId,
+      summary,
+    });
   }
 
   private async backfillBundleAccess(

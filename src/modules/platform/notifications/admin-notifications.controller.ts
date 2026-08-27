@@ -7,13 +7,18 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { MemberHasPermission } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { BroadcastNotificationDto } from './dto/broadcast-notification.dto';
 import { CreateNotificationDto } from './dto/create-notification.dto';
-import { getSendableTypes as resolveSendableTypes } from './notification-categories';
+import {
+  getSendableTypes as resolveSendableTypes,
+  resolveTypeFilter,
+} from './notification-categories';
+import { NotificationsQueryDto } from './dto/notifications-query.dto';
 import { UpdateNotificationDto } from './dto/update-notification.dto';
 import { NotificationsService } from './notifications.service';
 
@@ -21,6 +26,22 @@ import { NotificationsService } from './notifications.service';
 @Controller('admin/notifications')
 export class AdminNotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
+
+  @Get()
+  @MemberHasPermission({ permissions: { notifications: ['read'] } })
+  async findAll(@Query() query: NotificationsQueryDto) {
+    return this.notificationsService.findAllForAdmin({
+      userId: query.studentId,
+      type: resolveTypeFilter(query.type, query.category),
+      audience: query.audience,
+      isRead: query.isRead,
+      broadcastId: query.broadcastId,
+      page: query.page ?? 1,
+      limit: query.limit,
+      sortBy: query.sortBy,
+      sortOrder: query.sortOrder,
+    });
+  }
 
   @Get('sendable-types')
   @MemberHasPermission({ permissions: { notifications: ['create'] } })

@@ -104,6 +104,7 @@ export const courses = pgTable(
 
     language: varchar({ length: 50 }).default('English'),
     captions: jsonb('captions').default([]),
+    discountStartsAt: timestamp('discount_starts_at'),
     discountEndsAt: timestamp('discount_ends_at'),
     hasCertificate: boolean('has_certificate').default(false).notNull(),
 

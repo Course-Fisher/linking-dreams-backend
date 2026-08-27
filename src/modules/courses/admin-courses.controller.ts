@@ -136,8 +136,15 @@ export class AdminCoursesController {
   })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
   @RequireCourseOwnership('id')
-  submitForReview(@Param('id', ParseIntPipe) id: number) {
-    return this.courseReviewService.submitForReview(id);
+  submitForReview(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    return this.courseReviewService.submitForReview(
+      id,
+      session.user.id,
+      'admin',
+    );
   }
 
   @Post(':id/publish')
@@ -148,8 +155,11 @@ export class AdminCoursesController {
     courseFrom: 'params.id',
   })
   @MemberHasPermission({ permissions: { courses: ['update'] } })
-  publish(@Param('id', ParseIntPipe) id: number) {
-    return this.courseReviewService.publish(id);
+  publish(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    return this.courseReviewService.publish(id, session.user.id);
   }
 
   @Post(':id/request-changes')

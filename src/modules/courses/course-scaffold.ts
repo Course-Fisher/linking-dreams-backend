@@ -6,9 +6,10 @@ export const DEFAULT_END_HOUR = '10:00:00';
 export const DEFAULT_RUN_MONTHS = 3;
 export const MODULE_SPACING_DAYS = 7;
 export const MIN_SCAFFOLD_MODULES = 1;
-export const MAX_DERIVED_MODULES = 12;
 export const MAX_REQUESTED_MODULES = 52;
 export const DEFAULT_SECTION_TITLE = 'Introduction';
+export const DEFAULT_MODULE_DESCRIPTION =
+  'Introductory session. Update this with what the class will cover.';
 export const DEFAULT_BUNDLE_TITLE = 'Full course';
 
 export interface CourseScheduleInput {
@@ -27,6 +28,7 @@ export interface ResolvedCourseSchedule {
 
 export interface PlannedModule {
   title: string;
+  description: string;
   order: number;
   liveStartedAt: Date;
   liveEndedAt: Date;
@@ -121,10 +123,7 @@ export function resolveCourseSchedule(
   return { startTime, endTime, startHour, endHour };
 }
 
-export function resolveModuleCount(
-  schedule: ResolvedCourseSchedule,
-  requested?: number | null,
-): number {
+export function resolveModuleCount(requested?: number | null): number {
   if (requested != null && Number.isFinite(requested)) {
     return clamp(
       Math.trunc(requested),
@@ -133,16 +132,7 @@ export function resolveModuleCount(
     );
   }
 
-  const windowDays = Math.max(
-    Math.floor(
-      (startOfDay(schedule.endTime).getTime() -
-        startOfDay(schedule.startTime).getTime()) /
-        DAY_MS,
-    ),
-    0,
-  );
-  const weeks = Math.floor(windowDays / MODULE_SPACING_DAYS) + 1;
-  return clamp(weeks, MIN_SCAFFOLD_MODULES, MAX_DERIVED_MODULES);
+  return MIN_SCAFFOLD_MODULES;
 }
 
 export function planCourseScaffold(
@@ -150,7 +140,7 @@ export function planCourseScaffold(
   options: { moduleCount?: number | null; now?: Date } = {},
 ): CourseScaffoldPlan {
   const schedule = resolveCourseSchedule(input, options.now);
-  const total = resolveModuleCount(schedule, options.moduleCount);
+  const total = resolveModuleCount(options.moduleCount);
 
   const windowDays = Math.max(
     Math.floor(
@@ -173,6 +163,7 @@ export function planCourseScaffold(
     const liveStartedAt = atHour(day, schedule.startHour);
     return {
       title: `Class ${index + 1}`,
+      description: DEFAULT_MODULE_DESCRIPTION,
       order: index + 1,
       liveStartedAt,
       liveEndedAt: new Date(liveStartedAt.getTime() + duration),

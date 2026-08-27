@@ -421,6 +421,20 @@
       "when": 1787670740370,
       "tag": "0059_add_instructor_location",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1787678860455,
+      "tag": "0060_tan_skreet",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1787684091695,
+      "tag": "0061_fair_marrow",
+      "breakpoints": true
     }
   ]
 }

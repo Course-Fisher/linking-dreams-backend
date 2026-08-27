@@ -130,8 +130,15 @@ export class InstructorCoursesController {
   })
   @RequirePermission({ courses: ['update'] })
   @RequireCourseOwnership('id')
-  submitForReview(@Param('id', ParseIntPipe) id: number) {
-    return this.courseReviewService.submitForReview(id);
+  submitForReview(
+    @Param('id', ParseIntPipe) id: number,
+    @Session() session: UserSession,
+  ) {
+    return this.courseReviewService.submitForReview(
+      id,
+      session.user.id,
+      'instructor',
+    );
   }
 
   @Get(':id/review-events')

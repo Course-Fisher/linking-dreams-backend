@@ -50,6 +50,7 @@ export const ne: Record<TranslationKey, string> = {
   'nav.courses': 'पाठ्यक्रम',
   'nav.categories': 'श्रेणीहरू',
   'nav.advertisements': 'विज्ञापनहरू',
+  'nav.banners': 'ब्यानरहरू',
   'nav.balances': 'मौज्दात',
   'nav.daybook': 'दैनिक खाता',
   'nav.ledger': 'खाता बही',
