@@ -21,6 +21,7 @@ const DEFAULT_TARGET: Record<NotificationType, NotificationTargetType | null> =
     course_rejected: 'course',
     course_review_reply: 'course',
     course_review_submitted: 'course',
+    course_price_split: 'course',
     course_completed: 'course',
     transaction_initiated: 'transaction',
     transaction_completed: 'course',

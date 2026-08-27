@@ -49,6 +49,7 @@ export const en = {
   'nav.courses': 'Courses',
   'nav.categories': 'Categories',
   'nav.advertisements': 'Advertisements',
+  'nav.banners': 'Banners',
   'nav.balances': 'Balances',
   'nav.daybook': 'Daybook',
   'nav.ledger': 'Ledger',
@@ -180,12 +181,15 @@ export const en = {
   'errors.forumCannotModify': "You can't change this.",
   'errors.forumThreadNotFound': "We couldn't find that thread.",
   'errors.forumPostNotFound': "We couldn't find that reply.",
-  'errors.forumParentNotFound': "The reply you're responding to no longer exists.",
+  'errors.forumParentNotFound':
+    "The reply you're responding to no longer exists.",
   'errors.forumReportNotFound': "We couldn't find that report.",
-  'errors.forumSectionNotInCourse': 'That section belongs to a different course.',
+  'errors.forumSectionNotInCourse':
+    'That section belongs to a different course.',
   'errors.forumThreadLocked': 'This thread is locked, no new replies.',
   'errors.forumDepthExceeded': "You can't reply any deeper in this thread.",
-  'errors.chatNotMember': 'You must be enrolled in this course to use the chat.',
+  'errors.chatNotMember':
+    'You must be enrolled in this course to use the chat.',
   'errors.chatMessageNotFound': "We couldn't find that message.",
   'errors.chatParentNotFound': 'The message you replied to no longer exists.',
   'errors.chatCannotEdit': 'You can only edit your own messages.',

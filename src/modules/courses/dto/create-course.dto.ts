@@ -88,7 +88,11 @@ export class CreateCourseDto {
 
   @IsString()
   @IsOptional()
-  discountEndsAt?: string;
+  discountStartsAt?: string | null;
+
+  @IsString()
+  @IsOptional()
+  discountEndsAt?: string | null;
 
   @IsBoolean()
   @IsOptional()

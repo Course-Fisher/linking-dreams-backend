@@ -29,7 +29,11 @@ export class CourseReviewService {
     });
   }
 
-  async submitForReview(courseId: number) {
+  async submitForReview(
+    courseId: number,
+    authorId: string,
+    authorRole: 'admin' | 'instructor',
+  ) {
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, courseId),
       columns: { status: true, title: true, teacherId: true },
@@ -39,10 +43,19 @@ export class CourseReviewService {
       throw new ConflictException('Course has already been submitted');
     }
 
-    await this.database
-      .update(schema.courses)
-      .set({ status: 'pending' })
-      .where(eq(schema.courses.id, courseId));
+    await this.database.transaction(async (tx) => {
+      await tx
+        .update(schema.courses)
+        .set({ status: 'pending', updatedAt: new Date() })
+        .where(eq(schema.courses.id, courseId));
+
+      await tx.insert(schema.courseReviewEvents).values({
+        courseId,
+        authorId,
+        authorRole,
+        message: 'Submitted for review',
+      });
+    });
 
     this.eventEmitter.emit('course.review.submitted', {
       courseId,
@@ -134,11 +147,10 @@ export class CourseReviewService {
       });
     });
 
-    this.eventEmitter.emit('course.review.replied', {
+    this.eventEmitter.emit('course.review.changes_requested', {
       courseId,
       title: course.title,
       teacherId: course.teacherId,
-      authorRole: 'admin',
       message,
     });
 
@@ -179,7 +191,7 @@ export class CourseReviewService {
     return { message: 'Course rejected' };
   }
 
-  async publish(courseId: number) {
+  async publish(courseId: number, authorId: string) {
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, courseId),
       columns: { splitPercentage: true, isPublished: true, teacherId: true },
@@ -191,11 +203,22 @@ export class CourseReviewService {
       );
     }
 
-    const [updated] = await this.database
-      .update(schema.courses)
-      .set({ status: 'reviewed', isPublished: true, updatedAt: new Date() })
-      .where(eq(schema.courses.id, courseId))
-      .returning();
+    const [updated] = await this.database.transaction(async (tx) => {
+      const rows = await tx
+        .update(schema.courses)
+        .set({ status: 'reviewed', isPublished: true, updatedAt: new Date() })
+        .where(eq(schema.courses.id, courseId))
+        .returning();
+
+      await tx.insert(schema.courseReviewEvents).values({
+        courseId,
+        authorId,
+        authorRole: 'admin',
+        message: 'Course approved and published',
+      });
+
+      return rows;
+    });
 
     if (!course.isPublished) {
       const enrollments = await this.database

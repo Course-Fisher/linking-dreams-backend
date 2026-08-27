@@ -39,6 +39,7 @@ import { UpdateCourseDto } from './dto/update-course.dto';
 import {
   assertCoursePricingUnlocked,
   normalizeCoursePricing,
+  normalizeDiscountWindow,
 } from './pricing-rules';
 import {
   DEFAULT_BUNDLE_TITLE,
@@ -117,6 +118,7 @@ const STAFF_COURSE_COLUMNS = {
   updatedAt: true,
   language: true,
   captions: true,
+  discountStartsAt: true,
   discountEndsAt: true,
   hasCertificate: true,
 } as const;
@@ -170,6 +172,7 @@ export class CoursesService {
     );
 
     const {
+      discountStartsAt,
       discountEndsAt,
       startTime,
       endTime,
@@ -182,6 +185,12 @@ export class CoursesService {
     const { schedule, modules } = planCourseScaffold(
       { startTime, endTime, startHour, endHour },
       { moduleCount },
+    );
+
+    const discountWindow = normalizeDiscountWindow(
+      pricing.discountedPrice,
+      discountStartsAt,
+      discountEndsAt,
     );
 
     const teacherId = this.instructorContext.resolveInstructorId(session);
@@ -201,7 +210,8 @@ export class CoursesService {
           isFree: pricing.isFree,
           price: pricing.price.toString(),
           discountedPrice: pricing.discountedPrice.toString(),
-          ...(discountEndsAt && { discountEndsAt: new Date(discountEndsAt) }),
+          discountStartsAt: discountWindow.discountStartsAt,
+          discountEndsAt: discountWindow.discountEndsAt,
           startTime: schedule.startTime,
           endTime: schedule.endTime,
           startHour: schedule.startHour,
@@ -237,6 +247,7 @@ export class CoursesService {
           courseId: newCourse.id,
           bundleId: bundle.id,
           title: plannedModule.title,
+          description: plannedModule.description,
           order: plannedModule.order,
           type: 'regular' as const,
           status: 'draft' as const,
@@ -675,6 +686,7 @@ export class CoursesService {
         requirements: true,
         language: true,
         captions: true,
+        discountStartsAt: true,
         discountEndsAt: true,
         hasCertificate: true,
       },
@@ -1001,6 +1013,7 @@ export class CoursesService {
       price,
       discountedPrice,
       isPublished,
+      discountStartsAt,
       discountEndsAt,
       startTime,
       endTime,
@@ -1017,6 +1030,8 @@ export class CoursesService {
         isFree: true,
         price: true,
         discountedPrice: true,
+        discountStartsAt: true,
+        discountEndsAt: true,
       },
     });
 
@@ -1061,7 +1076,9 @@ export class CoursesService {
     const touchesPricing =
       rest.isFree !== undefined ||
       price !== undefined ||
-      discountedPrice !== undefined;
+      discountedPrice !== undefined ||
+      discountStartsAt !== undefined ||
+      discountEndsAt !== undefined;
 
     let pricingPayload: Partial<typeof schema.courses.$inferInsert> = {
       ...(price !== undefined && { price: price?.toString() }),
@@ -1076,6 +1093,8 @@ export class CoursesService {
         isFree: rest.isFree,
         price,
         discountedPrice,
+        discountStartsAt,
+        discountEndsAt,
       });
 
       const effectiveIsFree = rest.isFree ?? existingCourse.isFree;
@@ -1086,10 +1105,21 @@ export class CoursesService {
           ? discountedPrice
           : existingCourse.discountedPrice,
       );
+      const discountWindow = normalizeDiscountWindow(
+        normalized.discountedPrice,
+        discountStartsAt !== undefined
+          ? discountStartsAt
+          : existingCourse.discountStartsAt,
+        discountEndsAt !== undefined
+          ? discountEndsAt
+          : existingCourse.discountEndsAt,
+      );
       pricingPayload = {
         isFree: normalized.isFree,
         price: normalized.price.toString(),
         discountedPrice: normalized.discountedPrice.toString(),
+        discountStartsAt: discountWindow.discountStartsAt,
+        discountEndsAt: discountWindow.discountEndsAt,
       };
       cascadeFreeToSections = normalized.isFree;
     }
@@ -1098,7 +1128,6 @@ export class CoursesService {
       ...rest,
       ...(title && { title, slug: newSlug }),
       ...pricingPayload,
-      ...(discountEndsAt && { discountEndsAt: new Date(discountEndsAt) }),
       ...(startTime !== undefined && {
         startTime: startTime ? new Date(startTime) : null,
       }),

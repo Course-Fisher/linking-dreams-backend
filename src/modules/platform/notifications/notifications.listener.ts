@@ -2,6 +2,15 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { NotificationsService } from './notifications.service';
 
+const EXCERPT_LENGTH = 120;
+
+function excerpt(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > EXCERPT_LENGTH
+    ? `${flat.slice(0, EXCERPT_LENGTH - 1)}…`
+    : flat;
+}
+
 @Injectable()
 export class NotificationsListener {
   private readonly logger = new Logger(NotificationsListener.name);
@@ -178,10 +187,54 @@ export class NotificationsListener {
         userId: payload.teacherId,
         type: 'course_rejected',
         relatedId: payload.courseId,
-        message: `Your course "${payload.title}" was rejected. Reply in the review thread to discuss it.`,
+        message: `Your course "${payload.title}" was rejected: ${excerpt(payload.reason)}`,
       });
     } catch (error) {
       this.logger.error('Failed to handle course.rejected', error);
+    }
+  }
+
+  @OnEvent('course.review.changes_requested')
+  async handleCourseChangesRequested(payload: {
+    courseId: number;
+    title: string;
+    teacherId: string;
+    message: string;
+  }) {
+    try {
+      if (!payload.teacherId) return;
+
+      await this.notificationsService.create({
+        userId: payload.teacherId,
+        type: 'course_review_reply',
+        relatedId: payload.courseId,
+        message: `Changes requested on "${payload.title}": ${excerpt(payload.message)}`,
+      });
+    } catch (error) {
+      this.logger.error(
+        'Failed to handle course.review.changes_requested',
+        error,
+      );
+    }
+  }
+
+  @OnEvent('course.price_split.updated')
+  async handleCoursePriceSplitUpdated(payload: {
+    courseId: number;
+    title: string;
+    teacherId: string | null;
+    summary: string;
+  }) {
+    try {
+      if (!payload.teacherId) return;
+      await this.notificationsService.create({
+        userId: payload.teacherId,
+        type: 'course_price_split',
+        relatedId: payload.courseId,
+        message: `${payload.summary} for "${payload.title}".`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle course.price_split.updated', error);
     }
   }
 

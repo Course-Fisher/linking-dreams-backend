@@ -53,22 +53,8 @@ export class NotificationsController {
     @Session() session: UserSession,
     @Query() query: NotificationsQueryDto,
   ) {
-    const type = resolveTypeFilter(query.type, query.category);
-
-    if (this.authorizationService.isAdmin(session))
-      return this.notificationsService.findAllForAdmin({
-        userId: query.studentId,
-        type,
-        audience: query.audience,
-        isRead: query.isRead,
-        broadcastId: query.broadcastId,
-        page: query.page ?? 1,
-        limit: query.limit,
-        sortBy: query.sortBy,
-        sortOrder: query.sortOrder,
-      });
     return this.notificationsService.findAllForUser(session, {
-      type,
+      type: resolveTypeFilter(query.type, query.category),
       isRead: query.isRead,
       page: query.page ?? 1,
       limit: query.limit,

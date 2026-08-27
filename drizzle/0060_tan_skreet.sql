@@ -1,0 +1,1 @@
+ALTER TABLE "courses" ADD COLUMN "discount_starts_at" timestamp;
