@@ -7,11 +7,11 @@ import {
 } from '@nestjs/common';
 import { and, asc, count, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import slugify from 'slugify';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import slugify from 'slugify';
 import { paginate } from '@utils/pagination.util';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
@@ -87,9 +87,12 @@ export class SectionsService {
         eq(schema.sections.courseId, courseId),
         eq(schema.sections.slug, slug),
       ),
+      columns: { id: true },
     });
     if (existingSection) {
-      throw new ConflictException(`"${title}" section already exists`);
+      throw new ConflictException(
+        `A section called "${title}" already exists in this course`,
+      );
     }
 
     const [{ count: maxOrder }] = await this.database
@@ -322,9 +325,12 @@ export class SectionsService {
           eq(schema.sections.slug, newSlug),
           ne(schema.sections.id, sectionId),
         ),
+        columns: { id: true },
       });
       if (existingSection) {
-        throw new ConflictException(`"${title}" section already exists`);
+        throw new ConflictException(
+          `A section called "${title}" already exists in this course`,
+        );
       }
     }
 

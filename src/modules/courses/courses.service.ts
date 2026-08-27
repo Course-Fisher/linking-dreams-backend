@@ -162,7 +162,7 @@ export class CoursesService {
       columns: { id: true },
     });
     if (existingCourse) {
-      throw new ConflictException('Course with this title already exists');
+      throw new ConflictException('A course with this title already exists');
     }
 
     const pricing = normalizeCoursePricing(
@@ -1065,7 +1065,7 @@ export class CoursesService {
         columns: { id: true },
       });
       if (slugConflict) {
-        throw new ConflictException('Course with this title already exists');
+        throw new ConflictException('A course with this title already exists');
       }
     }
 
