@@ -1,10 +1,11 @@
 import {
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 import { UserSession } from '@thallesp/nestjs-better-auth';
@@ -72,6 +73,19 @@ export class LessonsService {
     const finalSlug = slug
       ? slugify(slug, { lower: true })
       : slugify(title, { lower: true });
+
+    const existingLesson = await this.database.query.lessons.findFirst({
+      where: and(
+        eq(schema.lessons.sectionId, sectionId),
+        eq(schema.lessons.slug, finalSlug),
+      ),
+      columns: { id: true },
+    });
+    if (existingLesson) {
+      throw new ConflictException(
+        `A lesson called "${title}" already exists in this section`,
+      );
+    }
 
     const [{ count: maxOrder }] = await this.database
       .select({ count: count(schema.lessons.order) })
@@ -255,6 +269,22 @@ export class LessonsService {
       newSlug = slugify(slug, { lower: true });
     } else if (title) {
       newSlug = slugify(title, { lower: true });
+    }
+
+    if (newSlug) {
+      const conflict = await this.database.query.lessons.findFirst({
+        where: and(
+          eq(schema.lessons.sectionId, sectionId),
+          eq(schema.lessons.slug, newSlug),
+          ne(schema.lessons.id, lessonId),
+        ),
+        columns: { id: true },
+      });
+      if (conflict) {
+        throw new ConflictException(
+          `A lesson called "${title ?? newSlug}" already exists in this section`,
+        );
+      }
     }
 
     const payload: Partial<typeof schema.lessons.$inferInsert> = {
