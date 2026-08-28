@@ -1,27 +1,28 @@
 import { BadRequestException } from '@nestjs/common';
 import type { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
 
-const IMAGE_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-]);
+import {
+  isAcceptedDocument,
+  isAcceptedImage,
+  MAX_DOCUMENT_SIZE_BYTES,
+  MAX_IMAGE_SIZE_BYTES,
+} from '@shared/upload-file-types';
 
-const DOCUMENT_MIME_TYPES = new Set([...IMAGE_MIME_TYPES, 'application/pdf']);
+type AcceptCheck = (file: {
+  mimetype?: string;
+  originalname?: string;
+}) => boolean;
 
 function multerOptions(
-  allowedMimeTypes: Set<string>,
+  isAccepted: AcceptCheck,
   maxFileSizeBytes: number,
+  rejectionMessage: string,
 ): MulterOptions {
   return {
     limits: { fileSize: maxFileSizeBytes },
     fileFilter: (_req, file, callback) => {
-      if (!allowedMimeTypes.has(file.mimetype)) {
-        callback(
-          new BadRequestException(`Unsupported file type: ${file.mimetype}`),
-          false,
-        );
+      if (!isAccepted(file)) {
+        callback(new BadRequestException(rejectionMessage), false);
         return;
       }
       callback(null, true);
@@ -30,11 +31,13 @@ function multerOptions(
 }
 
 export const IMAGE_UPLOAD_OPTIONS: MulterOptions = multerOptions(
-  IMAGE_MIME_TYPES,
-  5 * 1024 * 1024,
+  isAcceptedImage,
+  MAX_IMAGE_SIZE_BYTES,
+  `Unsupported image, upload a JPEG, PNG, WebP, GIF, HEIC, TIFF or BMP file under ${MAX_IMAGE_SIZE_BYTES / (1024 * 1024)}MB`,
 );
 
 export const DOCUMENT_UPLOAD_OPTIONS: MulterOptions = multerOptions(
-  DOCUMENT_MIME_TYPES,
-  10 * 1024 * 1024,
+  isAcceptedDocument,
+  MAX_DOCUMENT_SIZE_BYTES,
+  `Unsupported file type, upload an image, PDF, Word, Excel, or CSV file under ${MAX_DOCUMENT_SIZE_BYTES / (1024 * 1024)}MB`,
 );

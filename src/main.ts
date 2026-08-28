@@ -59,7 +59,7 @@ async function bootstrap() {
   app.useGlobalFilters(new AllExceptionsFilter(app.get(I18nService)));
 
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('Linking Dreams, Student API')
+    .setTitle('Coursefisher, Student API')
     .setDescription(
       'Student/mobile-facing endpoints only. Admin and instructor routes are not documented here.',
     )

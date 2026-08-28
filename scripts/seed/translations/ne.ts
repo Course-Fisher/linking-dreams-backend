@@ -112,7 +112,7 @@ export const ne: Record<TranslationKey, string> = {
   'auth.signup.kicker': 'शिक्षक बन्नुहोस्',
   'auth.signup.title': 'आफ्नो खाता खोल्नुहोस्',
   'auth.signup.description':
-    'Linking Dreams मा पाठ्यक्रम बनाउन र पढाउन सुरु गर्नुहोस्।',
+    'Coursefisher मा पाठ्यक्रम बनाउन र पढाउन सुरु गर्नुहोस्।',
   'auth.signup.submit': 'खाता खोल्नुहोस्',
   'auth.signup.failed': 'खाता खोल्न सकिएन',
   'auth.signup.genericError': 'खाता खोल्दा त्रुटि भयो',

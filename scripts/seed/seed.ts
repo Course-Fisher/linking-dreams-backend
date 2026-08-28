@@ -47,7 +47,7 @@ async function seedAdmin(db: Database): Promise<SeededAccount> {
   const now = new Date();
   await db.insert(schema.user).values({
     id: userId,
-    name: 'Linking Dreams Admin',
+    name: 'Coursefisher Admin',
     email: ADMIN_EMAIL,
     emailVerified: true,
     role: 'admin',

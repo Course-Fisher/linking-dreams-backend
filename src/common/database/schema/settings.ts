@@ -21,7 +21,7 @@ export const appSettings = pgTable('app_settings', {
 
   siteName: varchar('site_name', { length: 255 })
     .notNull()
-    .default('Linking Dreams'),
+    .default('Coursefisher'),
   siteDescription: text('site_description'),
   supportEmail: varchar('support_email', { length: 255 }),
   contactPhone: varchar('contact_phone', { length: 50 }),
