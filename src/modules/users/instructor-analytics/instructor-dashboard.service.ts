@@ -5,7 +5,10 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
-import { CloudinaryService } from '@cloudinary/cloudinary.service';
+import {
+  CloudinaryService,
+  resolveAssetFormat,
+} from '@cloudinary/cloudinary.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { InstructorDocumentsService } from '../../users/instructor-documents/instructor-documents.service';
 interface RevenueQueryParams {
@@ -296,6 +299,7 @@ export class InstructorDashboardService {
           ? this.cloudinary.signUrl(file.cloudinaryPublicId, {
               expiresIn: 3600,
               resourceType: file.resourceType ?? undefined,
+              format: resolveAssetFormat(file),
             })
           : file.url,
       })),

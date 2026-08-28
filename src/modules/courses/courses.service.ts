@@ -34,7 +34,7 @@ import {
 } from '@modules/commerce/enrollments/enrollment-state';
 import { InstructorPublicProfileService } from '../users/instructor-profiles/instructor-public-profile.service';
 import { ResourcesService } from './resources/resources.service';
-import { CreateCourseDto } from './dto/create-course.dto';
+import { CreateCourseDto, type CourseType } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 import {
   assertCoursePricingUnlocked,
@@ -59,7 +59,7 @@ interface CoursesQueryParams {
   teacherId?: string;
   isFeatured?: boolean;
   level?: 'beginner' | 'intermediate' | 'advanced';
-  type?: 'online' | 'offline' | 'private';
+  type?: CourseType;
   sortBy?: 'newest' | 'popular' | 'trending';
   sortField?: 'title' | 'price' | 'createdAt' | 'status';
   sortOrder?: 'asc' | 'desc';
@@ -94,6 +94,8 @@ export const PUBLIC_COURSE_CARD_COLUMNS = {
   endTime: true,
   startHour: true,
   endHour: true,
+  durationValue: true,
+  durationUnit: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -269,7 +271,7 @@ export class CoursesService {
     teacherId?: string;
     isFeatured?: boolean;
     level?: 'beginner' | 'intermediate' | 'advanced';
-    type?: 'online' | 'offline' | 'private';
+    type?: CourseType;
     isPublished?: boolean;
     status?: 'draft' | 'pending' | 'reviewed' | 'rejected';
     search?: string;

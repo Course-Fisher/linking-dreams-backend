@@ -11,6 +11,7 @@ import { admin } from 'better-auth/plugins/admin';
 import { bearer } from 'better-auth/plugins/bearer';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { organization } from 'better-auth/plugins/organization';
+import { username } from 'better-auth/plugins/username';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { createElement } from 'react';
 
@@ -80,7 +81,7 @@ function buildSocialProviders(config: ConfigService) {
               enabled: true,
               requireEmailVerification: true,
               sendResetPassword: async ({ user, url }) => {
-                const subject = 'Reset your Linking Dreams password';
+                const subject = 'Reset your Coursefisher password';
                 await emailService.send(
                   user.email,
                   subject,
@@ -98,7 +99,7 @@ function buildSocialProviders(config: ConfigService) {
               sendOnSignUp: false,
               autoSignInAfterVerification: true,
               sendVerificationEmail: async ({ user, url }) => {
-                const subject = 'Verify your Linking Dreams email address';
+                const subject = 'Verify your Coursefisher email address';
                 await emailService.send(
                   user.email,
                   subject,
@@ -140,7 +141,7 @@ function buildSocialProviders(config: ConfigService) {
               expo(),
               passkey({
                 rpID: passkeyRpId,
-                rpName: 'Linking Dreams',
+                rpName: 'Coursefisher',
                 origin: trustedOrigins,
               }),
               admin(),
@@ -162,12 +163,12 @@ function buildSocialProviders(config: ConfigService) {
                   }
                   const subject =
                     type === 'forget-password'
-                      ? 'Reset your Linking Dreams password'
+                      ? 'Reset your Coursefisher password'
                       : type === 'email-verification'
-                        ? 'Verify your Linking Dreams email address'
+                        ? 'Verify your Coursefisher email address'
                         : type === 'change-email'
-                          ? 'Confirm your new Linking Dreams email'
-                          : 'Your Linking Dreams sign-in code';
+                          ? 'Confirm your new Coursefisher email'
+                          : 'Your Coursefisher sign-in code';
                   const intro =
                     type === 'forget-password'
                       ? 'Use the code below to reset your password.'
@@ -184,6 +185,10 @@ function buildSocialProviders(config: ConfigService) {
                 },
               }),
               bearer(),
+              username({
+                minUsernameLength: 3,
+                maxUsernameLength: 30,
+              }),
               lastLoginMethod(),
               i18n({
                 translations: {
@@ -191,11 +196,27 @@ function buildSocialProviders(config: ConfigService) {
                     USER_NOT_FOUND: 'User not found',
                     INVALID_EMAIL_OR_PASSWORD: 'Invalid email or password',
                     INVALID_PASSWORD: 'Invalid password',
+                    INVALID_USERNAME_OR_PASSWORD:
+                      'Invalid username or password',
+                    USERNAME_IS_ALREADY_TAKEN:
+                      'That username is already taken. Please try another.',
+                    USERNAME_TOO_SHORT: 'Username is too short',
+                    USERNAME_TOO_LONG: 'Username is too long',
+                    INVALID_USERNAME:
+                      'A username can only contain letters, numbers and underscores',
                   },
                   ne: {
                     USER_NOT_FOUND: 'प्रयोगकर्ता फेला परेन',
                     INVALID_EMAIL_OR_PASSWORD: 'इमेल वा पासवर्ड अमान्य छ',
                     INVALID_PASSWORD: 'पासवर्ड अमान्य छ',
+                    INVALID_USERNAME_OR_PASSWORD:
+                      'प्रयोगकर्ता नाम वा पासवर्ड अमान्य छ',
+                    USERNAME_IS_ALREADY_TAKEN:
+                      'यो प्रयोगकर्ता नाम पहिले नै लिइएको छ। अर्को प्रयास गर्नुहोस्।',
+                    USERNAME_TOO_SHORT: 'प्रयोगकर्ता नाम धेरै छोटो छ',
+                    USERNAME_TOO_LONG: 'प्रयोगकर्ता नाम धेरै लामो छ',
+                    INVALID_USERNAME:
+                      'प्रयोगकर्ता नाममा अक्षर, अंक र अन्डरस्कोर मात्र हुन सक्छ',
                   },
                 },
               }),
@@ -221,7 +242,7 @@ function buildSocialProviders(config: ConfigService) {
                 },
                 sendInvitationEmail: async (data) => {
                   const inviteUrl = `${dashboardUrl}/accept-invite?id=${data.invitation.id}`;
-                  const subject = `You're invited to join ${data.organization.name} on Linking Dreams`;
+                  const subject = `You're invited to join ${data.organization.name} on Coursefisher`;
                   await emailService.send(
                     data.email,
                     subject,
@@ -235,6 +256,7 @@ function buildSocialProviders(config: ConfigService) {
                 },
               }),
             ],
+            disabledPaths: ['/is-username-available'],
             databaseHooks: {},
             trustedOrigins: [
               ...trustedOrigins,

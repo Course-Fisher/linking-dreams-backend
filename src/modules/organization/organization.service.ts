@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthService, UserSession } from '@thallesp/nestjs-better-auth';
-import { and, count, eq, ilike, inArray, or, type SQL } from 'drizzle-orm';
+import { and, count, eq, ilike, inArray, ne, or, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 
@@ -283,6 +283,41 @@ export class OrganizationService implements OnApplicationBootstrap {
         role: 'owner',
       })),
     );
+
+    for (const admin of adminsWithoutMembership) {
+      if (admin.username) continue;
+      await this.seedUsernameFromEmail(admin.id, admin.email);
+    }
+  }
+
+  private async seedUsernameFromEmail(userId: string, email: string) {
+    const base =
+      email
+        .split('@')[0]
+        .toLowerCase()
+        .replace(/[^a-z0-9_.]/g, '.')
+        .replace(/^\.+|\.+$/g, '')
+        .slice(0, 24) || 'admin';
+
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const candidate = attempt === 0 ? base : `${base}${attempt + 1}`;
+      const taken = await this.database.query.user.findFirst({
+        where: eq(schema.user.username, candidate),
+        columns: { id: true },
+      });
+      if (taken) continue;
+
+      await this.database
+        .update(schema.user)
+        .set({ username: candidate, displayUsername: candidate })
+        .where(eq(schema.user.id, userId));
+      this.logger.log(`Seeded username "${candidate}" for ${email}`);
+      return;
+    }
+
+    this.logger.warn(
+      `Could not seed a username for ${email}, set one from the dashboard.`,
+    );
   }
 
   private async getActiveOrganization(session: {
@@ -458,7 +493,11 @@ export class OrganizationService implements OnApplicationBootstrap {
         department: true,
         lineManagerId: true,
       },
-      with: { user: { columns: { banned: true } } },
+      with: {
+        user: {
+          columns: { banned: true, username: true, displayUsername: true },
+        },
+      },
     });
     const byId = new Map(profiles.map((profile) => [profile.id, profile]));
 
@@ -472,6 +511,8 @@ export class OrganizationService implements OnApplicationBootstrap {
           department: profile?.department ?? null,
           lineManagerId: profile?.lineManagerId ?? null,
           suspended: profile?.user?.banned ?? false,
+          username:
+            profile?.user?.displayUsername ?? profile?.user?.username ?? null,
         };
       }),
     };
@@ -512,6 +553,10 @@ export class OrganizationService implements OnApplicationBootstrap {
           'Line manager must be a member of this organization',
         );
       }
+    }
+
+    if (dto.username !== undefined) {
+      await this.writeUsername(target.userId, dto.username);
     }
 
     if (dto.role !== undefined && dto.role !== target.role) {
@@ -621,6 +666,31 @@ export class OrganizationService implements OnApplicationBootstrap {
     });
   }
 
+  private async writeUsername(
+    userId: string,
+    rawUsername: string,
+  ): Promise<void> {
+    const normalized = rawUsername.toLowerCase();
+
+    const taken = await this.database.query.user.findFirst({
+      where: and(
+        eq(schema.user.username, normalized),
+        ne(schema.user.id, userId),
+      ),
+      columns: { id: true },
+    });
+    if (taken) {
+      throw new BadRequestException(
+        `The username "${rawUsername}" is already taken.`,
+      );
+    }
+
+    await this.database
+      .update(schema.user)
+      .set({ username: normalized, displayUsername: rawUsername })
+      .where(eq(schema.user.id, userId));
+  }
+
   async createMember(
     headers: Headers,
     session: { activeOrganizationId?: string },
@@ -651,6 +721,16 @@ export class OrganizationService implements OnApplicationBootstrap {
       );
     }
 
+    const usernameTaken = await this.database.query.user.findFirst({
+      where: eq(schema.user.username, dto.username.toLowerCase()),
+      columns: { id: true },
+    });
+    if (usernameTaken) {
+      throw new BadRequestException(
+        `The username "${dto.username}" is already taken.`,
+      );
+    }
+
     const { user } = await this.authService.api.createUser({
       body: {
         email: dto.email,
@@ -659,6 +739,8 @@ export class OrganizationService implements OnApplicationBootstrap {
         data: { emailVerified: true },
       },
     });
+
+    await this.writeUsername(user.id, dto.username);
 
     const member = await this.authService.api.addMember({
       headers,

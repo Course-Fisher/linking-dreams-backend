@@ -88,6 +88,69 @@ export class RefundsService {
     return refundRequest;
   }
 
+  async findAllForStudent(session: UserSession, params: RefundsQueryDto) {
+    const { id, status, page = 1, limit = 10 } = params;
+    const offset = (page - 1) * limit;
+
+    const rows = await this.database.query.refundRequests.findMany({
+      where: and(
+        eq(schema.refundRequests.studentId, session.user.id),
+        id !== undefined ? eq(schema.refundRequests.id, id) : undefined,
+        status ? eq(schema.refundRequests.status, status) : undefined,
+      ),
+      columns: {
+        id: true,
+        transactionId: true,
+        reason: true,
+        status: true,
+        adminRemarks: true,
+        reviewedAt: true,
+        createdAt: true,
+      },
+      with: {
+        transaction: {
+          columns: { id: true, amount: true, courseId: true },
+          with: { course: { columns: { title: true, thumbnail: true } } },
+        },
+      },
+      orderBy: desc(schema.refundRequests.createdAt),
+      limit: limit + 1,
+      offset,
+    });
+
+    return paginate(rows, limit, page);
+  }
+
+  async findOneForStudent(id: number, session: UserSession) {
+    const refundRequest = await this.database.query.refundRequests.findFirst({
+      where: and(
+        eq(schema.refundRequests.id, id),
+        eq(schema.refundRequests.studentId, session.user.id),
+      ),
+      columns: {
+        id: true,
+        transactionId: true,
+        reason: true,
+        status: true,
+        adminRemarks: true,
+        reviewedAt: true,
+        createdAt: true,
+      },
+      with: {
+        transaction: {
+          columns: { id: true, amount: true, courseId: true },
+          with: { course: { columns: { title: true, thumbnail: true } } },
+        },
+      },
+    });
+
+    if (!refundRequest) {
+      throw new NotFoundException('Refund request not found');
+    }
+
+    return refundRequest;
+  }
+
   async findAllForAdmin(params: AdminRefundsQueryParams) {
     const { id, status, page = 1, limit = 10 } = params;
     const offset = (page - 1) * limit;

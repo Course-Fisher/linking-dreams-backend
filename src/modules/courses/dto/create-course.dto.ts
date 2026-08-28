@@ -2,6 +2,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsDateString,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -11,10 +12,17 @@ import {
   Min,
 } from 'class-validator';
 
+import { schema } from '@db/schema';
 import {
   MAX_REQUESTED_MODULES,
   MIN_SCAFFOLD_MODULES,
 } from '../course-scaffold';
+
+export const COURSE_TYPES = schema.courseTypeEnum.enumValues;
+export type CourseType = (typeof COURSE_TYPES)[number];
+
+export const COURSE_DURATION_UNITS = schema.courseDurationUnitEnum.enumValues;
+export type CourseDurationUnit = (typeof COURSE_DURATION_UNITS)[number];
 
 export class CreateCourseDto {
   @IsString()
@@ -71,9 +79,9 @@ export class CreateCourseDto {
   @IsOptional()
   level?: 'beginner' | 'intermediate' | 'advanced';
 
-  @IsString()
+  @IsIn(COURSE_TYPES)
   @IsOptional()
-  type?: 'online' | 'offline' | 'private';
+  type?: CourseType;
 
   @IsString()
   @IsOptional()
@@ -115,6 +123,16 @@ export class CreateCourseDto {
   @IsOptional()
   @IsString()
   endHour?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  durationValue?: number | null;
+
+  @IsOptional()
+  @IsIn(COURSE_DURATION_UNITS)
+  durationUnit?: CourseDurationUnit | null;
 
   @IsOptional()
   @IsInt()

@@ -9,6 +9,7 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { SearchQueryDto } from '@dto/pagination.dto';
+import { COURSE_TYPES, type CourseType } from './create-course.dto';
 
 const toBoolean = ({ value }: { value: unknown }) =>
   value === 'false' ? false : value === 'true' ? true : value;
@@ -40,7 +41,8 @@ export class CoursesQueryDto extends SearchQueryDto {
   level?: 'beginner' | 'intermediate' | 'advanced';
 
   @IsOptional()
-  type?: 'online' | 'offline' | 'private';
+  @IsIn(COURSE_TYPES)
+  type?: CourseType;
 
   @IsOptional()
   sortBy?: 'newest' | 'popular' | 'trending';

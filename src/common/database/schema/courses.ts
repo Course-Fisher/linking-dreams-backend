@@ -27,6 +27,15 @@ export const courseTypeEnum = pgEnum('course_type', [
   'online',
   'offline',
   'private',
+  'blended',
+  'video',
+  'physical',
+]);
+
+export const courseDurationUnitEnum = pgEnum('course_duration_unit', [
+  'days',
+  'weeks',
+  'months',
 ]);
 
 export const courseStatusEnum = pgEnum('course_status', [
@@ -112,6 +121,9 @@ export const courses = pgTable(
     endTime: timestamp('end_time', { withTimezone: true }),
     startHour: time('start_hour'),
     endHour: time('end_hour'),
+
+    durationValue: integer('duration_value'),
+    durationUnit: courseDurationUnitEnum('duration_unit'),
 
     teacherId: text('teacher_id')
       .notNull()

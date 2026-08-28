@@ -16,7 +16,7 @@ jest.mock('firebase-admin/messaging', () => ({
 
 import { PushService } from './push.service';
 
-const NOTIFICATION = { title: 'Linking Dreams', body: 'Class starts soon' };
+const NOTIFICATION = { title: 'Coursefisher', body: 'Class starts soon' };
 
 function batchResponse(codes: (string | null)[]) {
   return {

@@ -8,6 +8,27 @@ function inferResourceType(publicId: string): CloudinaryResourceType {
   return /\.[a-z0-9]{1,8}$/i.test(publicId) ? 'raw' : 'image';
 }
 
+function normalizeFormat(format?: string | null): string | null {
+  if (!format) return null;
+  const cleaned = format.trim().replace(/^\./, '').toLowerCase();
+  return /^[a-z0-9]{1,8}$/.test(cleaned) ? cleaned : null;
+}
+
+export function resolveAssetFormat(file: {
+  url?: string | null;
+  name?: string | null;
+  mimeType?: string | null;
+}): string | null {
+  const fromUrl = file.url?.split('?')[0].match(/\.([a-z0-9]{1,8})$/i)?.[1];
+  if (fromUrl) return normalizeFormat(fromUrl);
+
+  const fromName = file.name?.match(/\.([a-z0-9]{1,8})$/i)?.[1];
+  if (fromName) return normalizeFormat(fromName);
+
+  const subtype = file.mimeType?.split('/')[1];
+  return normalizeFormat(subtype === 'jpeg' ? 'jpg' : subtype);
+}
+
 @Injectable()
 export class CloudinaryService {
   constructor(
@@ -77,14 +98,20 @@ export class CloudinaryService {
 
   signUrl(
     publicId: string,
-    options?: { expiresIn?: number; resourceType?: CloudinaryResourceType },
+    options?: {
+      expiresIn?: number;
+      resourceType?: CloudinaryResourceType;
+      format?: string | null;
+    },
   ): string {
     const resourceType = options?.resourceType ?? inferResourceType(publicId);
     const expiresAt = options?.expiresIn
       ? Math.floor(Date.now() / 1000) + options.expiresIn
       : undefined;
+    const format =
+      resourceType === 'raw' ? '' : (normalizeFormat(options?.format) ?? '');
 
-    return this.cloudinary.utils.private_download_url(publicId, '', {
+    return this.cloudinary.utils.private_download_url(publicId, format, {
       resource_type: resourceType,
       type: 'authenticated',
       expires_at: expiresAt,

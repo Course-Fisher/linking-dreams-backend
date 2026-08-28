@@ -3,17 +3,16 @@ import { ConfigService } from '@nestjs/config';
 import type { ReactNode } from 'react';
 import { Resend } from 'resend';
 
+import { EMAIL_FROM } from '@config/email';
+
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
   private readonly resend: Resend | null;
-  private readonly from: string;
+  private readonly from = EMAIL_FROM;
 
   constructor(config: ConfigService) {
     const apiKey = config.get<string>('RESEND_API_KEY');
-    this.from =
-      config.get<string>('EMAIL_FROM') ??
-      'Linking Dreams <onboarding@resend.dev>';
 
     if (!apiKey) {
       this.resend = null;

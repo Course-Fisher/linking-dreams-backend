@@ -14,6 +14,7 @@ import { DocumentFile, schema } from '@db/schema';
 import {
   CloudinaryResourceType,
   CloudinaryService,
+  resolveAssetFormat,
 } from '@cloudinary/cloudinary.service';
 import {
   isAcceptedDocument,
@@ -53,6 +54,7 @@ export class InstructorDocumentsService {
           ? this.cloudinary.signUrl(file.cloudinaryPublicId, {
               expiresIn: SIGNED_URL_TTL_SECONDS,
               resourceType: file.resourceType ?? undefined,
+              format: resolveAssetFormat(file),
             })
           : file.url,
       })),
@@ -243,6 +245,7 @@ export class InstructorDocumentsService {
           url: this.cloudinary.signUrl(file.cloudinaryPublicId, {
             expiresIn: SIGNED_URL_TTL_SECONDS,
             resourceType: file.resourceType ?? undefined,
+            format: resolveAssetFormat(file),
           }),
           expiresAt: Math.floor(Date.now() / 1000) + SIGNED_URL_TTL_SECONDS,
         };

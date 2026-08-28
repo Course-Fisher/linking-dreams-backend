@@ -21,6 +21,8 @@ export const user = pgTable('user', {
     .$onUpdate(() =>  new Date())
     .notNull(),
   role: text('role').default('user').notNull(),
+  username: text('username').unique(),
+  displayUsername: text('display_username'),
   accountType: text('account_type'),
   phoneNumber: text('phone_number'),
   bio: text('bio'),

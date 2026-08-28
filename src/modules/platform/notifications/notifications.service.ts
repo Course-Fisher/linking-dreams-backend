@@ -249,7 +249,7 @@ export class NotificationsService {
 
       const result = await this.pushService.sendToTokens(
         tokens,
-        { title: 'Linking Dreams', body: notification.message },
+        { title: 'Coursefisher', body: notification.message },
         {
           notificationId: String(notification.id),
           type: notification.type,

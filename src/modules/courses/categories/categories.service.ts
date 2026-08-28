@@ -7,6 +7,7 @@ import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
 import { CoursesService } from '../courses.service';
+import type { CourseType } from '../dto/create-course.dto';
 import { CategoriesQueryDto } from './dto/categories-query.dto';
 import { MemberScopeService } from '@shared/member-scope.service';
 
@@ -24,7 +25,7 @@ interface CategoryCoursesQueryParams {
   limit?: number;
   isFeatured?: boolean;
   level?: 'beginner' | 'intermediate' | 'advanced';
-  type?: 'online' | 'offline' | 'private';
+  type?: CourseType;
   sortBy?: 'newest' | 'popular' | 'trending';
   minPrice?: number;
   maxPrice?: number;

@@ -22,7 +22,10 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import PDFDocument from 'pdfkit';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { CloudinaryService } from '@cloudinary/cloudinary.service';
+import {
+  CloudinaryService,
+  resolveAssetFormat,
+} from '@cloudinary/cloudinary.service';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { MemberScopeService } from '@shared/member-scope.service';
@@ -185,18 +188,24 @@ export class TransactionsService {
     return {
       ...row,
       paymentProofUrl: row.paymentProofPublicId
-        ? this.cloudinary.signUrl(row.paymentProofPublicId)
+        ? this.signImage(row.paymentProofPublicId, row.paymentProofUrl)
         : row.paymentProofUrl,
       billImage: row.billImagePublicId
-        ? this.cloudinary.signUrl(row.billImagePublicId)
+        ? this.signImage(row.billImagePublicId, row.billImage)
         : row.billImage,
       systemImage: row.systemImagePublicId
-        ? this.cloudinary.signUrl(row.systemImagePublicId)
+        ? this.signImage(row.systemImagePublicId, row.systemImage)
         : row.systemImage,
       invoiceImage: row.invoiceImagePublicId
-        ? this.cloudinary.signUrl(row.invoiceImagePublicId)
+        ? this.signImage(row.invoiceImagePublicId, row.invoiceImage)
         : row.invoiceImage,
     };
+  }
+
+  private signImage(publicId: string, storedUrl: string | null): string {
+    return this.cloudinary.signUrl(publicId, {
+      format: resolveAssetFormat({ url: storedUrl }),
+    });
   }
 
   private withStudentSignedImageUrls<
@@ -223,13 +232,13 @@ export class TransactionsService {
     return {
       ...rest,
       paymentProofUrl: paymentProofPublicId
-        ? this.cloudinary.signUrl(paymentProofPublicId)
+        ? this.signImage(paymentProofPublicId, row.paymentProofUrl)
         : row.paymentProofUrl,
       billImage: billImagePublicId
-        ? this.cloudinary.signUrl(billImagePublicId)
+        ? this.signImage(billImagePublicId, row.billImage)
         : row.billImage,
       invoiceImage: invoiceImagePublicId
-        ? this.cloudinary.signUrl(invoiceImagePublicId)
+        ? this.signImage(invoiceImagePublicId, row.invoiceImage)
         : row.invoiceImage,
     };
   }
@@ -606,7 +615,7 @@ export class TransactionsService {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
 
-      doc.fontSize(20).text('Linking Dreams');
+      doc.fontSize(20).text('Coursefisher');
       doc.fontSize(10).fillColor('#666666').text('Invoice');
       doc.moveDown(1.5);
 
@@ -630,14 +639,14 @@ export class TransactionsService {
       const right = 500;
       let y = doc.y;
       doc.text('Original amount', left, y);
-      doc.text(`$${invoice.originalAmount}`, right - 100, y, {
+      doc.text(`NPR ${invoice.originalAmount}`, right - 100, y, {
         width: 100,
         align: 'right',
       });
 
       y += 20;
       doc.text('Discount', left, y);
-      doc.text(`-$${invoice.discountAmount}`, right - 100, y, {
+      doc.text(`-NPR ${invoice.discountAmount}`, right - 100, y, {
         width: 100,
         align: 'right',
       });
@@ -647,7 +656,7 @@ export class TransactionsService {
 
       y += 10;
       doc.fontSize(13).text('Total paid', left, y);
-      doc.text(`$${invoice.amount}`, right - 100, y, {
+      doc.text(`NPR ${invoice.amount}`, right - 100, y, {
         width: 100,
         align: 'right',
       });

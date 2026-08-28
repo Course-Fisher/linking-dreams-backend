@@ -8,6 +8,8 @@ import {
 } from '@react-email/components';
 import type { ReactNode } from 'react';
 
+import { EMAIL_BRAND_NAME } from '@config/email';
+
 export function EmailLayout({
   preview,
   children,
@@ -21,7 +23,7 @@ export function EmailLayout({
       <Preview>{preview}</Preview>
       <Body style={body}>
         <Container style={container}>
-          <Text style={brand}>Linking Dreams</Text>
+          <Text style={brand}>{EMAIL_BRAND_NAME}</Text>
           {children}
         </Container>
       </Body>

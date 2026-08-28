@@ -5,6 +5,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { ACTIVE_ENROLLMENT_STATUSES } from '@modules/courses/courses.service';
+import type { CourseType } from '@modules/courses/dto/create-course.dto';
 
 type CourseRow = {
   id: number;
@@ -13,7 +14,7 @@ type CourseRow = {
   isFree: boolean;
   isFeatured: boolean;
   level: 'beginner' | 'intermediate' | 'advanced';
-  type: 'online' | 'offline' | 'private';
+  type: CourseType;
   price: string | null;
   discountedPrice: string | null;
   thumbnail: string | null;
@@ -41,7 +42,7 @@ export interface IInstructorPublicProfile {
     isFree: boolean;
     isFeatured: boolean;
     level: 'beginner' | 'intermediate' | 'advanced';
-    type: 'online' | 'offline' | 'private';
+    type: CourseType;
     price: string | null;
     discountedPrice: string | null;
     thumbnail: string | null;

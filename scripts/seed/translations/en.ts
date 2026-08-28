@@ -30,7 +30,7 @@ export const en = {
   'site.nav.signUp': 'Sign up',
   'site.nav.browseAllCourses': 'Browse all courses',
   'site.nav.menu': 'Menu',
-  'site.footer.copyright': '© {year} Linking Dreams. All rights reserved.',
+  'site.footer.copyright': '© {year} Coursefisher. All rights reserved.',
   'site.footer.browseCourses': 'Browse courses',
   'site.footer.myLearning': 'My learning',
 
@@ -110,7 +110,7 @@ export const en = {
   'auth.signup.kicker': 'Become an instructor',
   'auth.signup.title': 'Create your account',
   'auth.signup.description':
-    'Start building courses and teaching on Linking Dreams.',
+    'Start building courses and teaching on Coursefisher.',
   'auth.signup.submit': 'Create account',
   'auth.signup.failed': "Couldn't create your account",
   'auth.signup.genericError': 'Error while signing up',
