@@ -68,8 +68,7 @@ export const ownerRole = ac.newRole({
   module_offers: ['create', 'read', 'update', 'delete'],
 });
 
-export const instructorOwnerRole = ac.newRole({
-  ...ORG_ADMIN_GRANTS,
+export const instructorRole = ac.newRole({
   dashboard: ['read'],
   courses: ['create', 'read', 'update', 'delete'],
   categories: ['create', 'read'],
@@ -81,12 +80,10 @@ export const instructorOwnerRole = ac.newRole({
   forums: ['create', 'read', 'update', 'delete'],
   banners: ['read'],
   faqs: ['read'],
-  organization: ['read', 'manage', 'update'],
   notifications: ['create', 'update', 'delete'],
   coupons: ['read'],
   refunds: ['read', 'update'],
   finance: ['read'],
-  ac: ['read'],
 });
 
 export const memberRole = ac.newRole({

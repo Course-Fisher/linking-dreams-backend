@@ -13,7 +13,7 @@ import type { Request } from 'express';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
-import { instructorOwnerRole, memberRole } from '@config/auth';
+import { instructorRole, memberRole } from '@config/auth';
 import {
   REQUIRE_PERMISSION_KEY,
   RequirePermissionMeta,
@@ -64,7 +64,7 @@ export class PermissionGuard implements CanActivate {
     if (!profile) return false;
 
     const role =
-      session.user.role === 'instructor' ? instructorOwnerRole : memberRole;
+      session.user.role === 'instructor' ? instructorRole : memberRole;
     return Object.entries(meta.permissions).every(([resource, actions]) =>
       actions.every((action) =>
         (

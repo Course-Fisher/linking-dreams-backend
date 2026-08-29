@@ -17,7 +17,7 @@ export const organization = pgTable('organization', {
   slug: text('slug').notNull().unique(),
   logo: text('logo'),
   metadata: text('metadata'),
-  kind: text('kind').default('instructor').notNull(),
+  kind: text('kind').default('platform').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 

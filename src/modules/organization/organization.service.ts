@@ -10,14 +10,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthService, UserSession } from '@thallesp/nestjs-better-auth';
-import { and, count, eq, ilike, inArray, ne, or, type SQL } from 'drizzle-orm';
+import { and, eq, ilike, inArray, ne, or, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import {
-  instructorOwnerRole,
   memberRole,
   ownerRole,
   PLATFORM_ORG_NAME,
@@ -38,14 +37,11 @@ import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberProfileDto } from './dto/update-member-profile.dto';
 import { InviteMemberDto } from './dto/invite-member.dto';
 
-const INSTRUCTOR_FULL_ACCESS_ROLE = 'instructor-owner';
-
 const STATIC_ROLES_BY_KIND: Record<
   string,
   Record<string, { statements: Record<string, readonly string[]> }>
 > = {
   platform: { owner: ownerRole, member: memberRole },
-  instructor: { 'instructor-owner': instructorOwnerRole, member: memberRole },
 };
 
 export const SCOPE_AWARE_RESOURCES = [
@@ -115,7 +111,6 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
     'settings',
     'activity',
   ],
-  instructor: [],
 };
 
 interface OrganizationApi {
@@ -339,10 +334,6 @@ export class OrganizationService implements OnApplicationBootstrap {
     headers: Headers,
     session: { activeOrganizationId?: string; userId?: string },
   ) {
-    if (!session.activeOrganizationId) {
-      return this.getInstructorOrganization(session.userId);
-    }
-
     const organization = await this.getActiveOrganization(session);
 
     const hasFullAccess = await this.hasFullAccess(headers, organization.id);
@@ -366,41 +357,6 @@ export class OrganizationService implements OnApplicationBootstrap {
         organization.id,
         organization.kind,
       ),
-    };
-  }
-
-  private async getInstructorOrganization(userId?: string) {
-    const profile = userId
-      ? await this.database.query.instructorProfiles.findFirst({
-          where: eq(schema.instructorProfiles.userId, userId),
-        })
-      : undefined;
-    if (!profile) {
-      throw new ForbiddenException('No active organization for this session');
-    }
-
-    const user = await this.database.query.user.findFirst({
-      where: eq(schema.user.id, userId as string),
-      columns: { id: true, name: true, role: true, createdAt: true },
-    });
-    if (!user) {
-      throw new ForbiddenException('No active organization for this session');
-    }
-
-    const hasFullAccess = user.role === 'instructor';
-    const role = hasFullAccess ? instructorOwnerRole : memberRole;
-
-    return {
-      id: user.id,
-      name: user.name,
-      slug: `instructor-${user.id}`,
-      kind: 'instructor',
-      resources: hasFullAccess ? (ORG_KIND_RESOURCES.instructor ?? []) : [],
-      scopeAwareResources: SCOPE_AWARE_RESOURCES,
-      scope: null,
-      resourceActions: hasFullAccess ? statement : {},
-      permissions: role.statements,
-      createdAt: user.createdAt,
     };
   }
 
@@ -767,12 +723,6 @@ export class OrganizationService implements OnApplicationBootstrap {
     role: string,
   ) {
     const organization = await this.getActiveOrganization(session);
-    await this.assertNotRemovingLastFullAccessMember(
-      organization.id,
-      organization.kind,
-      memberId,
-      role,
-    );
     return this.authService.api.updateMemberRole({
       headers,
       body: { organizationId: organization.id, memberId, role },
@@ -785,59 +735,10 @@ export class OrganizationService implements OnApplicationBootstrap {
     memberId: string,
   ) {
     const organization = await this.getActiveOrganization(session);
-    await this.assertNotRemovingLastFullAccessMember(
-      organization.id,
-      organization.kind,
-      memberId,
-    );
     return this.authService.api.removeMember({
       headers,
       body: { organizationId: organization.id, memberIdOrEmail: memberId },
     });
-  }
-
-  private async assertNotRemovingLastFullAccessMember(
-    organizationId: string,
-    organizationKind: string,
-    memberId: string,
-    newRole?: string,
-  ): Promise<void> {
-    if (organizationKind !== 'instructor') return;
-
-    const member = await this.database.query.member.findFirst({
-      where: eq(schema.member.id, memberId),
-    });
-    if (!member) return;
-
-    const currentRoles = member.role.split(',').map((r) => r.trim());
-    const isCurrentlyFullAccess = currentRoles.includes(
-      INSTRUCTOR_FULL_ACCESS_ROLE,
-    );
-    if (!isCurrentlyFullAccess) return;
-
-    const stillFullAccess =
-      newRole !== undefined &&
-      newRole
-        .split(',')
-        .map((r) => r.trim())
-        .includes(INSTRUCTOR_FULL_ACCESS_ROLE);
-    if (stillFullAccess) return;
-
-    const [{ value: fullAccessCount }] = await this.database
-      .select({ value: count() })
-      .from(schema.member)
-      .where(
-        and(
-          eq(schema.member.organizationId, organizationId),
-          eq(schema.member.role, INSTRUCTOR_FULL_ACCESS_ROLE),
-        ),
-      );
-
-    if (fullAccessCount <= 1) {
-      throw new ForbiddenException(
-        'Cannot remove or demote the last owner of this organization',
-      );
-    }
   }
 
   async listScopeCategoryOptions(

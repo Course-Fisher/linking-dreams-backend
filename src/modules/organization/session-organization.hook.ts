@@ -6,7 +6,7 @@ import {
   BeforeUpdate,
   DatabaseHook,
 } from '@thallesp/nestjs-better-auth';
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -68,11 +68,13 @@ export class SessionOrganizationHook {
         schema.organization,
         eq(schema.member.organizationId, schema.organization.id),
       )
-      .where(eq(schema.member.userId, userId))
-      .orderBy(
-        sql`CASE WHEN ${schema.organization.kind} = 'platform' THEN 0 ELSE 1 END`,
-        asc(schema.member.createdAt),
+      .where(
+        and(
+          eq(schema.member.userId, userId),
+          eq(schema.organization.kind, 'platform'),
+        ),
       )
+      .orderBy(asc(schema.member.createdAt))
       .limit(1);
 
     return membership ?? null;
