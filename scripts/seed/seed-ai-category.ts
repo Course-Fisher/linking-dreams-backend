@@ -58,7 +58,12 @@ interface CourseSeed {
   pdfResource: { title: string; url: string };
   textResource: { title: string; body: string };
   sectionResource: { title: string; url: string };
-  assignment: { title: string; description: string; dueInDays: number; maxScore: number };
+  assignment: {
+    title: string;
+    description: string;
+    dueInDays: number;
+    maxScore: number;
+  };
   quiz: {
     title: string;
     passingScore: number;
@@ -81,7 +86,8 @@ const COURSES: CourseSeed[] = [
     sections: [
       {
         title: 'Introduction to Machine Learning',
-        description: 'What machine learning is, and the landscape of model types.',
+        description:
+          'What machine learning is, and the landscape of model types.',
         lessons: [
           {
             title: 'Machine Learning Explained in 100 Seconds',
@@ -109,7 +115,8 @@ const COURSES: CourseSeed[] = [
             videoDuration: 8460,
           },
           {
-            title: 'Machine Learning Full Course, Learn Machine Learning 10 Hours',
+            title:
+              'Machine Learning Full Course, Learn Machine Learning 10 Hours',
             type: 'video',
             videoId: 'GwIo3gDZCVQ',
             videoDuration: 36000,
@@ -118,10 +125,12 @@ const COURSES: CourseSeed[] = [
       },
       {
         title: 'Reinforcement Learning & Wrap-up',
-        description: 'A different paradigm, learning from reward, plus course wrap-up.',
+        description:
+          'A different paradigm, learning from reward, plus course wrap-up.',
         lessons: [
           {
-            title: 'Reinforcement Learning in 3 Hours | Full Course using Python',
+            title:
+              'Reinforcement Learning in 3 Hours | Full Course using Python',
             type: 'video',
             videoId: 'Mut_u40Sqz4',
             videoDuration: 10800,
@@ -164,7 +173,12 @@ const COURSES: CourseSeed[] = [
       questions: [
         {
           prompt: 'Which type of learning uses labeled input/output pairs?',
-          options: ['Supervised learning', 'Unsupervised learning', 'Reinforcement learning', 'Federated learning'],
+          options: [
+            'Supervised learning',
+            'Unsupervised learning',
+            'Reinforcement learning',
+            'Federated learning',
+          ],
           correctIndex: 0,
         },
         {
@@ -178,19 +192,25 @@ const COURSES: CourseSeed[] = [
           correctIndex: 1,
         },
         {
-          prompt: 'Which library is most commonly used for classical ML in Python?',
+          prompt:
+            'Which library is most commonly used for classical ML in Python?',
           options: ['TensorFlow', 'React', 'scikit-learn', 'Django'],
           correctIndex: 2,
         },
         {
-          prompt: 'In reinforcement learning, what does an "agent" try to maximize?',
+          prompt:
+            'In reinforcement learning, what does an "agent" try to maximize?',
           options: ['Loss', 'Cumulative reward', 'Dataset size', 'Epoch count'],
           correctIndex: 1,
         },
       ],
     },
     sessions: [
-      { title: 'Live Q&A: Getting Started with ML', offsetDays: -7, durationMinutes: 60 },
+      {
+        title: 'Live Q&A: Getting Started with ML',
+        offsetDays: -7,
+        durationMinutes: 60,
+      },
       { title: 'Live Q&A: Project Review', offsetDays: 7, durationMinutes: 45 },
     ],
   },
@@ -217,7 +237,8 @@ const COURSES: CourseSeed[] = [
             isFreePreview: true,
           },
           {
-            title: 'Gradient descent, how neural networks learn | Deep Learning Chapter 2',
+            title:
+              'Gradient descent, how neural networks learn | Deep Learning Chapter 2',
             type: 'video',
             videoId: 'IHZwWFHWa-w',
             videoDuration: 1260,
@@ -235,7 +256,8 @@ const COURSES: CourseSeed[] = [
             videoDuration: 1800,
           },
           {
-            title: 'TensorFlow 2.0 Complete Course, Python Neural Networks for Beginners',
+            title:
+              'TensorFlow 2.0 Complete Course, Python Neural Networks for Beginners',
             type: 'video',
             videoId: 'tPYj3fFJGjk',
             videoDuration: 25200,
@@ -300,12 +322,22 @@ const COURSES: CourseSeed[] = [
         },
         {
           prompt: 'Which layer type is most associated with image recognition?',
-          options: ['Recurrent layer', 'Convolutional layer', 'Embedding layer', 'Dropout layer'],
+          options: [
+            'Recurrent layer',
+            'Convolutional layer',
+            'Embedding layer',
+            'Dropout layer',
+          ],
           correctIndex: 1,
         },
         {
           prompt: 'What does a learning rate that is too high typically cause?',
-          options: ['Faster convergence always', 'Training loss diverging or oscillating', 'No effect', 'Smaller model size'],
+          options: [
+            'Faster convergence always',
+            'Training loss diverging or oscillating',
+            'No effect',
+            'Smaller model size',
+          ],
           correctIndex: 1,
         },
         {
@@ -316,8 +348,16 @@ const COURSES: CourseSeed[] = [
       ],
     },
     sessions: [
-      { title: 'Live Q&A: Backprop Deep-dive', offsetDays: -5, durationMinutes: 60 },
-      { title: 'Live Q&A: CNN Project Review', offsetDays: 9, durationMinutes: 60 },
+      {
+        title: 'Live Q&A: Backprop Deep-dive',
+        offsetDays: -5,
+        durationMinutes: 60,
+      },
+      {
+        title: 'Live Q&A: CNN Project Review',
+        offsetDays: 9,
+        durationMinutes: 60,
+      },
     ],
   },
   {
@@ -333,10 +373,12 @@ const COURSES: CourseSeed[] = [
     sections: [
       {
         title: 'How LLMs Work',
-        description: 'The transformer architecture and what "large" language models actually are.',
+        description:
+          'The transformer architecture and what "large" language models actually are.',
         lessons: [
           {
-            title: 'Transformers, the tech behind LLMs | Deep Learning Chapter 5',
+            title:
+              'Transformers, the tech behind LLMs | Deep Learning Chapter 5',
             type: 'video',
             videoId: 'wjZofJX0v4M',
             videoDuration: 1320,
@@ -352,7 +394,8 @@ const COURSES: CourseSeed[] = [
       },
       {
         title: 'The Bigger Picture',
-        description: 'Interpretability, limitations, and the broader AI landscape.',
+        description:
+          'Interpretability, limitations, and the broader AI landscape.',
         lessons: [
           {
             title: "The People Who Built AI Can't Explain It",
@@ -361,7 +404,8 @@ const COURSES: CourseSeed[] = [
             videoDuration: 1080,
           },
           {
-            title: 'Artificial Intelligence Full Course | AI Tutorial for Beginners',
+            title:
+              'Artificial Intelligence Full Course | AI Tutorial for Beginners',
             type: 'video',
             videoId: 'JMUxmLyrhSk',
             videoDuration: 36000,
@@ -370,7 +414,8 @@ const COURSES: CourseSeed[] = [
       },
       {
         title: 'Capstone Project',
-        description: 'Put it together: design and prompt-engineer your own assistant.',
+        description:
+          'Put it together: design and prompt-engineer your own assistant.',
         lessons: [
           {
             title: 'Capstone: Build Your Own AI Assistant',
@@ -409,8 +454,14 @@ const COURSES: CourseSeed[] = [
       passingScore: 70,
       questions: [
         {
-          prompt: 'What architecture underlies most modern large language models?',
-          options: ['Convolutional networks', 'Transformers', 'Decision trees', 'Support vector machines'],
+          prompt:
+            'What architecture underlies most modern large language models?',
+          options: [
+            'Convolutional networks',
+            'Transformers',
+            'Decision trees',
+            'Support vector machines',
+          ],
           correctIndex: 1,
         },
         {
@@ -424,12 +475,19 @@ const COURSES: CourseSeed[] = [
           correctIndex: 1,
         },
         {
-          prompt: 'What mechanism lets transformers weigh relationships between all tokens in a sequence?',
-          options: ['Self-attention', 'Max pooling', 'Batch normalization', 'Dropout'],
+          prompt:
+            'What mechanism lets transformers weigh relationships between all tokens in a sequence?',
+          options: [
+            'Self-attention',
+            'Max pooling',
+            'Batch normalization',
+            'Dropout',
+          ],
           correctIndex: 0,
         },
         {
-          prompt: 'What is a common risk of large language models mentioned in interpretability discussions?',
+          prompt:
+            'What is a common risk of large language models mentioned in interpretability discussions?',
           options: [
             'They are too slow to ever be useful',
             'Their internal reasoning is often not fully understood, even by their creators',
@@ -441,8 +499,16 @@ const COURSES: CourseSeed[] = [
       ],
     },
     sessions: [
-      { title: 'Live Q&A: Transformers Explained', offsetDays: -3, durationMinutes: 60 },
-      { title: 'Live Q&A: Capstone Showcase', offsetDays: 12, durationMinutes: 90 },
+      {
+        title: 'Live Q&A: Transformers Explained',
+        offsetDays: -3,
+        durationMinutes: 60,
+      },
+      {
+        title: 'Live Q&A: Capstone Showcase',
+        offsetDays: 12,
+        durationMinutes: 90,
+      },
     ],
   },
 ];
@@ -518,9 +584,7 @@ async function cleanupPrevious(db: Database): Promise<void> {
             ),
             columns: { id: true },
           });
-        const assignmentSubmissionIds = assignmentSubmissions.map(
-          (s) => s.id,
-        );
+        const assignmentSubmissionIds = assignmentSubmissions.map((s) => s.id);
         if (assignmentSubmissionIds.length > 0) {
           await db
             .delete(schema.documents)
@@ -560,10 +624,14 @@ async function cleanupPrevious(db: Database): Promise<void> {
   );
 
   if (orgIdToDelete) {
-    await db.delete(schema.organization).where(eq(schema.organization.id, orgIdToDelete));
+    await db
+      .delete(schema.organization)
+      .where(eq(schema.organization.id, orgIdToDelete));
   }
 
-  await db.delete(schema.categories).where(eq(schema.categories.slug, CATEGORY_SLUG));
+  await db
+    .delete(schema.categories)
+    .where(eq(schema.categories.slug, CATEGORY_SLUG));
 }
 
 async function seedCategory(db: Database): Promise<number> {
@@ -596,30 +664,17 @@ async function seedInstructor(db: Database): Promise<string> {
     createdAt: timestamp,
     updatedAt: timestamp,
   });
-  await db.insert(schema.account).values(await buildCredentialAccount(userId, INSTRUCTOR_PASSWORD));
-
-  const organizationId = randomUUID();
-  await db.insert(schema.organization).values({
-    id: organizationId,
-    name: "Dr. Maya Chen's Organization",
-    slug: `instructor-${userId}`,
-    kind: 'instructor',
-    createdAt: timestamp,
-  });
-  await db.insert(schema.member).values({
-    id: randomUUID(),
-    organizationId,
-    userId,
-    role: 'instructor-owner',
-    createdAt: timestamp,
-  });
+  await db
+    .insert(schema.account)
+    .values(await buildCredentialAccount(userId, INSTRUCTOR_PASSWORD));
 
   await db.insert(schema.instructorProfiles).values({
     userId,
-    organizationId,
     bio: 'AI researcher and educator with 10+ years building and teaching machine learning systems.',
-    qualifications: 'PhD in Computer Science (Machine Learning), Stanford University',
-    expertiseAreas: 'Machine Learning, Deep Learning, Natural Language Processing',
+    qualifications:
+      'PhD in Computer Science (Machine Learning), Stanford University',
+    expertiseAreas:
+      'Machine Learning, Deep Learning, Natural Language Processing',
     yearsOfExperience: 10,
     phoneNumber: '+1-555-0142',
     verificationStatus: 'approved',
@@ -643,7 +698,9 @@ async function seedStudents(db: Database): Promise<string[]> {
       createdAt: timestamp,
       updatedAt: timestamp,
     });
-    await db.insert(schema.account).values(await buildCredentialAccount(userId, STUDENT_PASSWORD));
+    await db
+      .insert(schema.account)
+      .values(await buildCredentialAccount(userId, STUDENT_PASSWORD));
     ids.push(userId);
   }
   return ids;
@@ -754,7 +811,9 @@ async function seedCourse(
   await db.insert(schema.documents).values({
     ownerType: 'resource',
     ownerId: pdfResource.id,
-    files: [{ id: randomUUID(), url: data.pdfResource.url, cloudinaryPublicId: null }],
+    files: [
+      { id: randomUUID(), url: data.pdfResource.url, cloudinaryPublicId: null },
+    ],
   });
 
   await db.insert(schema.courseResources).values({
@@ -840,7 +899,13 @@ async function seedCourse(
       .values({
         ownerType: 'submission',
         ownerId: 0,
-        files: [{ id: randomUUID(), url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', cloudinaryPublicId: null }],
+        files: [
+          {
+            id: randomUUID(),
+            url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+            cloudinaryPublicId: null,
+          },
+        ],
       })
       .returning();
     const [gradedSubmission] = await db
@@ -853,7 +918,10 @@ async function seedCourse(
         score: '92',
         gradedAt: now(),
         gradedById: teacherId,
-        metadata: { feedback: 'Solid work, clean feature engineering and a well-reasoned write-up.' },
+        metadata: {
+          feedback:
+            'Solid work, clean feature engineering and a well-reasoned write-up.',
+        },
       })
       .returning();
     await db
@@ -866,7 +934,13 @@ async function seedCourse(
       .values({
         ownerType: 'submission',
         ownerId: 0,
-        files: [{ id: randomUUID(), url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf', cloudinaryPublicId: null }],
+        files: [
+          {
+            id: randomUUID(),
+            url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+            cloudinaryPublicId: null,
+          },
+        ],
       })
       .returning();
     const [pendingSubmission] = await db
@@ -946,7 +1020,13 @@ async function seedCourse(
       .returning();
 
     if (s.offsetDays < 0) {
-      const statuses: ('present' | 'absent' | 'late')[] = ['present', 'present', 'late', 'absent', 'present'];
+      const statuses: ('present' | 'absent' | 'late')[] = [
+        'present',
+        'present',
+        'late',
+        'absent',
+        'present',
+      ];
       for (let i = 0; i < enrolledStudents.length; i++) {
         await db.insert(schema.attendanceRecords).values({
           sessionId: session.id,
@@ -962,11 +1042,21 @@ async function seedCourse(
 function printSummary(instructorId: string): void {
   console.log('\nAI category seed complete.\n');
   console.table([
-    { role: 'instructor', email: INSTRUCTOR_EMAIL, password: INSTRUCTOR_PASSWORD },
-    ...STUDENTS.map((s) => ({ role: 'student', email: s.email, password: STUDENT_PASSWORD })),
+    {
+      role: 'instructor',
+      email: INSTRUCTOR_EMAIL,
+      password: INSTRUCTOR_PASSWORD,
+    },
+    ...STUDENTS.map((s) => ({
+      role: 'student',
+      email: s.email,
+      password: STUDENT_PASSWORD,
+    })),
   ]);
   console.log(`\nInstructor userId: ${instructorId}`);
-  console.log(`Seeded ${COURSES.length} courses under the "Artificial Intelligence" category.\n`);
+  console.log(
+    `Seeded ${COURSES.length} courses under the "Artificial Intelligence" category.\n`,
+  );
 }
 
 async function main(): Promise<void> {

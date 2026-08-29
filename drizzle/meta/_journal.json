@@ -449,6 +449,13 @@
       "when": 1787810421188,
       "tag": "0063_staff_username",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1787831962881,
+      "tag": "0064_instructors_leave_organizations",
+      "breakpoints": true
     }
   ]
 }

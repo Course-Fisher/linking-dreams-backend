@@ -35,7 +35,6 @@
     "db:backfill:ledger": "tsx scripts/backfill-ledger.ts",
     "prepare": "husky",
     "db:backfill:schedules": "tsx scripts/backfill-course-schedules.ts",
-    "db:backfill:instructor-roles": "tsx scripts/backfill-instructor-roles.ts",
     "db:backfill:staff-usernames": "tsx scripts/backfill-staff-usernames.ts"
   },
   "dependencies": {
@@ -88,6 +87,7 @@
     "@types/node": "^22.20.1",
     "@types/pdfkit": "^0.17.6",
     "@types/pg": "^8.20.0",
+    "@types/react": "^19.2.18",
     "@types/supertest": "^6.0.3",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9.39.5",

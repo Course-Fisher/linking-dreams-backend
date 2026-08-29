@@ -324,7 +324,7 @@ export class InstructorOnboardingService {
       profile.id,
     );
 
-    const { userId: _, organizationId: __, ...rest } = profile;
+    const { userId: _, ...rest } = profile;
     return {
       ...rest,
       rejectionReason: await this.reviewThread.latestRejectionReason(
@@ -373,7 +373,7 @@ export class InstructorOnboardingService {
         .where(eq(schema.user.id, userId));
     }
 
-    const { userId: _, organizationId: __, ...rest } = updated;
+    const { userId: _, ...rest } = updated;
     return rest;
   }
 
@@ -470,7 +470,7 @@ export class InstructorOnboardingService {
       profile.id,
     );
 
-    const { userId: _, organizationId: __, ...rest } = profile;
+    const { userId: _, ...rest } = profile;
     return {
       ...rest,
       rejectionReason: await this.reviewThread.latestRejectionReason(

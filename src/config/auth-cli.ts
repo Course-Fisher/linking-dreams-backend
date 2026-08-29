@@ -13,7 +13,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 
 import { schema } from '@db/schema';
-import { ac, instructorOwnerRole, memberRole, ownerRole } from './auth';
+import { ac, memberRole, ownerRole } from './auth';
 
 export const auth = betterAuth({
   database: drizzleAdapter(
@@ -73,7 +73,6 @@ export const auth = betterAuth({
       roles: {
         owner: ownerRole,
         member: memberRole,
-        'instructor-owner': instructorOwnerRole,
       },
       dynamicAccessControl: { enabled: true },
       teams: { enabled: false },
@@ -82,7 +81,7 @@ export const auth = betterAuth({
           additionalFields: {
             kind: {
               type: 'string',
-              defaultValue: 'instructor',
+              defaultValue: 'platform',
               input: false,
             },
           },

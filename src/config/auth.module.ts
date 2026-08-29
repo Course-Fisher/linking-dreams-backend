@@ -20,7 +20,7 @@ import type { schema } from '@db/schema';
 import { EmailService } from '@email/email.service';
 import { ActionEmail } from '@email/templates/action-email';
 import { OtpEmail } from '@email/templates/otp-email';
-import { ac, instructorOwnerRole, memberRole, ownerRole } from './auth';
+import { ac, memberRole, ownerRole } from './auth';
 
 function buildSocialProviders(config: ConfigService) {
   return {
@@ -225,7 +225,6 @@ function buildSocialProviders(config: ConfigService) {
                 roles: {
                   owner: ownerRole,
                   member: memberRole,
-                  'instructor-owner': instructorOwnerRole,
                 },
                 dynamicAccessControl: { enabled: true },
                 teams: { enabled: false },
@@ -234,7 +233,7 @@ function buildSocialProviders(config: ConfigService) {
                     additionalFields: {
                       kind: {
                         type: 'string',
-                        defaultValue: 'instructor',
+                        defaultValue: 'platform',
                         input: false,
                       },
                     },
