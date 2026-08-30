@@ -30,7 +30,7 @@ import { StudentsQueryDto } from '@modules/users/students/dto/students-query.dto
 @ApiExcludeController()
 @Controller('instructor/dashboard')
 @UseGuards(PermissionGuard)
-@RequirePermission({ organization: ['read'] })
+@RequirePermission({ dashboard: ['read'] })
 export class InstructorDashboardController {
   constructor(
     private readonly instructorDashboardService: InstructorDashboardService,

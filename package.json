@@ -22,7 +22,8 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:migrate:kit": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "auth:generate": "npx @better-auth/cli@latest generate --config src/config/auth-cli.ts",
@@ -38,7 +39,8 @@
     "db:backfill:ledger": "tsx scripts/backfill-ledger.ts",
     "prepare": "husky",
     "db:backfill:schedules": "tsx scripts/backfill-course-schedules.ts",
-    "db:backfill:staff-usernames": "tsx scripts/backfill-staff-usernames.ts"
+    "db:backfill:staff-usernames": "tsx scripts/backfill-staff-usernames.ts",
+    "db:backfill:instructor-user-roles": "tsx scripts/backfill-instructor-user-roles.ts"
   },
   "dependencies": {
     "@better-auth/expo": "^1.6.23",
