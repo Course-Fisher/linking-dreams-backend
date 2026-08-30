@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -38,6 +38,7 @@ export class InstructorListener {
     name: string;
     reason: string;
   }) {
+    await this.tryDowngradeRole(payload);
     await this.sendRejectionEmail(payload);
   }
 
@@ -75,6 +76,32 @@ export class InstructorListener {
     `;
 
     await this.email.send(payload.email, subject, html);
+  }
+
+  private async tryDowngradeRole(payload: {
+    userId: string;
+    profileId: number;
+  }) {
+    try {
+      const profile = await this.database.query.instructorProfiles.findFirst({
+        where: eq(schema.instructorProfiles.id, payload.profileId),
+      });
+      if (!profile || profile.verificationStatus === 'approved') {
+        return;
+      }
+
+      await this.database
+        .update(schema.user)
+        .set({ role: 'user' })
+        .where(
+          and(
+            eq(schema.user.id, payload.userId),
+            eq(schema.user.role, 'instructor'),
+          ),
+        );
+    } catch (error) {
+      this.logger.error('Failed to handle instructor.profile.rejected', error);
+    }
   }
 
   private async tryUpgradeRole(payload: { userId: string; profileId: number }) {
