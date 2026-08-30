@@ -21,6 +21,12 @@ import { EmailService } from '@email/email.service';
 import { ActionEmail } from '@email/templates/action-email';
 import { OtpEmail } from '@email/templates/otp-email';
 import { ac, memberRole, ownerRole } from './auth';
+import {
+  hashPassword,
+  SCRYPT_PARAMS,
+  VERIFY_CANDIDATES,
+  verifyPassword,
+} from './password';
 
 function buildSocialProviders(config: ConfigService) {
   return {
@@ -80,6 +86,17 @@ function buildSocialProviders(config: ConfigService) {
             emailAndPassword: {
               enabled: true,
               requireEmailVerification: true,
+              password: {
+                hash: (password: string) =>
+                  hashPassword(password, SCRYPT_PARAMS),
+                verify: ({
+                  hash,
+                  password,
+                }: {
+                  hash: string;
+                  password: string;
+                }) => verifyPassword(hash, password, VERIFY_CANDIDATES),
+              },
               sendResetPassword: async ({ user, url }) => {
                 const subject = 'Reset your Coursefisher password';
                 await emailService.send(
