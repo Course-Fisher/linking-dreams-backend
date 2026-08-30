@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -23,7 +23,10 @@ export class AuthorizationService {
 
   async isInstructor(session: UserSession): Promise<boolean> {
     const profile = await this.database.query.instructorProfiles.findFirst({
-      where: eq(schema.instructorProfiles.userId, session.user.id),
+      where: and(
+        eq(schema.instructorProfiles.userId, session.user.id),
+        eq(schema.instructorProfiles.verificationStatus, 'approved'),
+      ),
       columns: { id: true },
     });
     return profile !== undefined;

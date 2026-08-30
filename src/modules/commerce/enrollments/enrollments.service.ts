@@ -1312,9 +1312,12 @@ export class EnrollmentsService {
     }
 
     const isAdmin = this.authorizationService.isAdmin(session);
-    const isInstructor = await this.authorizationService.isInstructor(session);
+    const isOwnEnrollment = enrollment.studentId === session.user.id;
+    const isInstructor =
+      !isOwnEnrollment &&
+      (await this.authorizationService.isInstructor(session));
 
-    if (!isAdmin && !isInstructor && enrollment.studentId !== session.user.id) {
+    if (!isAdmin && !isInstructor && !isOwnEnrollment) {
       throw new ForbiddenException();
     }
 
