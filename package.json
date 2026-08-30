@@ -40,7 +40,8 @@
     "prepare": "husky",
     "db:backfill:schedules": "tsx scripts/backfill-course-schedules.ts",
     "db:backfill:staff-usernames": "tsx scripts/backfill-staff-usernames.ts",
-    "db:backfill:instructor-user-roles": "tsx scripts/backfill-instructor-user-roles.ts"
+    "db:backfill:instructor-user-roles": "tsx scripts/backfill-instructor-user-roles.ts",
+    "db:set-password": "tsx scripts/set-password.ts"
   },
   "dependencies": {
     "@better-auth/expo": "^1.6.23",

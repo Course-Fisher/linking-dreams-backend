@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { hashPassword, SCRYPT_PARAMS } from '../../src/config/password';
+
 export interface CredentialAccount {
   id: string;
   accountId: string;
@@ -14,8 +16,7 @@ export async function buildCredentialAccount(
   userId: string,
   password: string,
 ): Promise<CredentialAccount> {
-  const { hashPassword } = await import('better-auth/crypto');
-  const hashed = await hashPassword(password);
+  const hashed = await hashPassword(password, SCRYPT_PARAMS);
   const now = new Date();
   return {
     id: randomUUID(),
