@@ -1,4 +1,4 @@
-import { Global, Module } from '@nestjs/common';
+import { Global, Logger, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -13,9 +13,19 @@ import { schema } from './schema';
     {
       provide: DATABASE_CONNECTION,
       useFactory: (configService: ConfigService) => {
+        const logger = new Logger('DatabasePool');
         const pool = new Pool({
           connectionString: configService.getOrThrow('DATABASE_URL'),
+          max: 10,
+          idleTimeoutMillis: 30_000,
+          connectionTimeoutMillis: 10_000,
+          keepAlive: true,
         });
+
+        pool.on('error', (error) => {
+          logger.error('Idle client error', error.stack);
+        });
+
         return drizzle(pool, {
           schema,
         });

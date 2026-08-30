@@ -20,6 +20,10 @@ async function bootstrap() {
     logger.error('Unhandled promise rejection', reason as Error);
   });
 
+  process.on('uncaughtException', (error) => {
+    logger.error('Uncaught exception', error.stack);
+  });
+
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
     logger: ['error', 'warn'],
@@ -27,6 +31,8 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   app.set('trust proxy', 1);
+
+  app.set('etag', false);
 
   const config = app.get(ConfigService);
   app.enableCors({
