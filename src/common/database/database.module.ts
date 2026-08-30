@@ -16,10 +16,6 @@ import { schema } from './schema';
         const logger = new Logger('DatabasePool');
         const pool = new Pool({
           connectionString: configService.getOrThrow('DATABASE_URL'),
-          max: 10,
-          idleTimeoutMillis: 30_000,
-          connectionTimeoutMillis: 10_000,
-          keepAlive: true,
         });
 
         pool.on('error', (error) => {
