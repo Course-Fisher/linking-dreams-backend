@@ -85,7 +85,7 @@ export class RefundsService {
       courseTitle: transaction.course.title,
     });
 
-    return refundRequest;
+    return this.findOneForStudent(refundRequest.id, session);
   }
 
   async findAllForStudent(session: UserSession, params: RefundsQueryDto) {
