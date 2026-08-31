@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PRIMARY_URL='postgresql://...primary.../neondb?sslmode=require'
+export STANDBY_URL='postgresql://...standby.../neondb?sslmode=require'
+
+cd "$(dirname "${BASH_SOURCE[0]}")"
+./db-failover-copy.sh

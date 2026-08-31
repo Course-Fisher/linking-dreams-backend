@@ -41,6 +41,9 @@ lerna-debug.log*
 .temp
 .tmp
 
+/scripts/db-failover-copy.local.sh
+/scripts/db.dump
+
 pids
 *.pid
 *.seed
