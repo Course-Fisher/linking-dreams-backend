@@ -5,14 +5,17 @@ import {
   StudentAccountsController,
 } from './admin-accounts.controller';
 import { AccountsService } from './accounts.service';
+import { SelfDeletionController } from './self-deletion.controller';
+import { SelfDeletionService } from './self-deletion.service';
 
 @Module({
   controllers: [
     StudentAccountsController,
     InstructorAccountsController,
     MemberAccountsController,
+    SelfDeletionController,
   ],
-  providers: [AccountsService],
+  providers: [AccountsService, SelfDeletionService],
   exports: [AccountsService],
 })
 export class AccountsModule {}
