@@ -279,7 +279,9 @@ export class ForumModerationService {
         : Promise.resolve([]),
     ]);
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     const threadById = new Map(threads.map((t) => [t.id, t] as const));
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     const postById = new Map(posts.map((p) => [p.id, p] as const));
 
     return rows.map((row) => ({

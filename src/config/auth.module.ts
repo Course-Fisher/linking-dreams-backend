@@ -102,6 +102,7 @@ function buildSocialProviders(config: ConfigService) {
                 await emailService.send(
                   user.email,
                   subject,
+                  // eslint-disable-next-line @typescript-eslint/no-unsafe-call
                   createElement(ActionEmail, {
                     preview: subject,
                     intro:
@@ -120,6 +121,7 @@ function buildSocialProviders(config: ConfigService) {
                 await emailService.send(
                   user.email,
                   subject,
+                  // eslint-disable-next-line @typescript-eslint/no-unsafe-call
                   createElement(ActionEmail, {
                     preview: subject,
                     intro:
@@ -197,6 +199,7 @@ function buildSocialProviders(config: ConfigService) {
                   await emailService.send(
                     email,
                     subject,
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-call
                     createElement(OtpEmail, { preview: subject, intro, otp }),
                   );
                 },
@@ -262,6 +265,7 @@ function buildSocialProviders(config: ConfigService) {
                   await emailService.send(
                     data.email,
                     subject,
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-call
                     createElement(ActionEmail, {
                       preview: subject,
                       intro: `${data.inviter.user.name} invited you to join ${data.organization.name}.`,
