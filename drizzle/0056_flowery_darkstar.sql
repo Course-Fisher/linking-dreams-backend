@@ -1,1 +1,0 @@
-ALTER TYPE "public"."module_status" ADD VALUE 'upcoming';

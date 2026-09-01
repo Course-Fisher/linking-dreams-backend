@@ -96,7 +96,7 @@ describe('class_reminder deep links', () => {
     });
 
     expect(target).toEqual({ type: 'module', id: 7, courseId: 42 });
-    expect(buildDeepLink(target)).toBe('linkingdreams://module/7?courseId=42');
+    expect(buildDeepLink(target)).toBe('coursefisher://module/7?courseId=42');
   });
 
   it('still opens the course for the older, course-keyed rows', () => {
@@ -108,6 +108,6 @@ describe('class_reminder deep links', () => {
     });
 
     expect(target).toEqual({ type: 'course', id: 42, courseId: 42 });
-    expect(buildDeepLink(target)).toBe('linkingdreams://course/42');
+    expect(buildDeepLink(target)).toBe('coursefisher://course/42');
   });
 });

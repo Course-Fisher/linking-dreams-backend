@@ -24,8 +24,7 @@ export class PaymentsController {
     config: ConfigService,
   ) {
     this.returnDeeplink =
-      config.get<string>('PAYMENT_RETURN_DEEPLINK') ??
-      'linking_dreams://payment';
+      config.get<string>('PAYMENT_RETURN_DEEPLINK') ?? 'coursefisher://payment';
     this.webReturnUrl =
       config.get<string>('FRONTEND_URL') ?? 'http://localhost:8000';
   }
