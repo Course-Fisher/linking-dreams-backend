@@ -1,1 +1,0 @@
-ALTER TYPE "public"."notification_type" ADD VALUE 'course_price_split' BEFORE 'course_completed';

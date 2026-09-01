@@ -8,7 +8,6 @@ import * as instructorProfile from './instructor-profile';
 import * as banner from './banner';
 import * as advertisement from './advertisement';
 import * as faq from './faq';
-import * as organization from './organization';
 import * as certificate from './certificate';
 import * as quiz from './quiz';
 import * as qa from './qa';
@@ -40,7 +39,6 @@ export * from './instructor-profile';
 export * from './banner';
 export * from './advertisement';
 export * from './faq';
-export * from './organization';
 export * from './certificate';
 export * from './quiz';
 export * from './qa';
@@ -67,7 +65,6 @@ export const schema = {
   ...banner,
   ...advertisement,
   ...faq,
-  ...organization,
   ...certificate,
   ...quiz,
   ...qa,

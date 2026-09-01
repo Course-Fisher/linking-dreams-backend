@@ -126,7 +126,7 @@ export class SelfDeletionService {
       .update(schema.user)
       .set({
         name: 'Deleted user',
-        email: `deleted-${userId}@deleted.linkingdreams.local`,
+        email: `deleted-${userId}@deleted.coursefisher.local`,
         image: null,
         phoneNumber: null,
         bio: null,

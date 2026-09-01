@@ -83,7 +83,7 @@ export function buildDeepLink(
 ): string | null {
   if (!target) return null;
 
-  const path = `linkingdreams://${target.type}/${target.id}`;
+  const path = `coursefisher://${target.type}/${target.id}`;
   const needsCourseContext = target.type !== 'course' && target.courseId;
   return needsCourseContext ? `${path}?courseId=${target.courseId}` : path;
 }

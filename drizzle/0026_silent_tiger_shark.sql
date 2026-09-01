@@ -1,1 +1,0 @@
-ALTER TABLE "module_resources" ADD COLUMN "metadata" jsonb DEFAULT '{}'::jsonb;

@@ -35,16 +35,4 @@ export class CreateMemberDto {
   @IsString()
   @IsNotEmpty()
   role?: string;
-
-  @IsOptional()
-  @IsString()
-  designation?: string;
-
-  @IsOptional()
-  @IsString()
-  department?: string;
-
-  @IsOptional()
-  @IsString()
-  lineManagerId?: string;
 }

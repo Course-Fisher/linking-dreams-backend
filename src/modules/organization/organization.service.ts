@@ -443,12 +443,7 @@ export class OrganizationService implements OnApplicationBootstrap {
 
     const profiles = await this.database.query.member.findMany({
       where: eq(schema.member.organizationId, organization.id),
-      columns: {
-        id: true,
-        designation: true,
-        department: true,
-        lineManagerId: true,
-      },
+      columns: { id: true },
       with: {
         user: {
           columns: { banned: true, username: true, displayUsername: true },
@@ -463,9 +458,6 @@ export class OrganizationService implements OnApplicationBootstrap {
         const profile = byId.get((member as { id?: string }).id ?? '');
         return {
           ...member,
-          designation: profile?.designation ?? null,
-          department: profile?.department ?? null,
-          lineManagerId: profile?.lineManagerId ?? null,
           suspended: profile?.user?.banned ?? false,
           username:
             profile?.user?.displayUsername ?? profile?.user?.username ?? null,
@@ -492,25 +484,6 @@ export class OrganizationService implements OnApplicationBootstrap {
       throw new NotFoundException('Member not found in this organization');
     }
 
-    if (dto.lineManagerId) {
-      if (dto.lineManagerId === memberId) {
-        throw new BadRequestException(
-          'A member cannot be their own line manager',
-        );
-      }
-      const manager = await this.database.query.member.findFirst({
-        where: and(
-          eq(schema.member.id, dto.lineManagerId),
-          eq(schema.member.organizationId, organization.id),
-        ),
-      });
-      if (!manager) {
-        throw new BadRequestException(
-          'Line manager must be a member of this organization',
-        );
-      }
-    }
-
     if (dto.username !== undefined) {
       await this.writeUsername(target.userId, dto.username);
     }
@@ -518,8 +491,6 @@ export class OrganizationService implements OnApplicationBootstrap {
     if (dto.role !== undefined && dto.role !== target.role) {
       await this.updateMemberRole(headers, session, memberId, dto.role);
     }
-
-    await this.writeProfile(memberId, dto);
 
     return { success: true };
   }
@@ -549,32 +520,6 @@ export class OrganizationService implements OnApplicationBootstrap {
     await this.accountsService.setMemberBanned(target.userId, suspended);
 
     return { success: true };
-  }
-
-  private async writeProfile(
-    memberId: string,
-    profileFields: {
-      designation?: string;
-      department?: string;
-      lineManagerId?: string | null;
-    },
-  ): Promise<void> {
-    const profile: Record<string, string | null> = {};
-    if (profileFields.designation !== undefined) {
-      profile.designation = profileFields.designation;
-    }
-    if (profileFields.department !== undefined) {
-      profile.department = profileFields.department;
-    }
-    if (profileFields.lineManagerId !== undefined) {
-      profile.lineManagerId = profileFields.lineManagerId;
-    }
-    if (Object.keys(profile).length === 0) return;
-
-    await this.database
-      .update(schema.member)
-      .set(profile)
-      .where(eq(schema.member.id, memberId));
   }
 
   private async writeRoleScope(
@@ -654,20 +599,6 @@ export class OrganizationService implements OnApplicationBootstrap {
   ) {
     const organization = await this.getActiveOrganization(session);
 
-    if (dto.lineManagerId) {
-      const manager = await this.database.query.member.findFirst({
-        where: and(
-          eq(schema.member.id, dto.lineManagerId),
-          eq(schema.member.organizationId, organization.id),
-        ),
-      });
-      if (!manager) {
-        throw new BadRequestException(
-          'Line manager must be a member of this organization',
-        );
-      }
-    }
-
     const existing = await this.database.query.user.findFirst({
       where: eq(schema.user.email, dto.email.toLowerCase()),
     });
@@ -705,12 +636,6 @@ export class OrganizationService implements OnApplicationBootstrap {
         userId: user.id,
         role: dto.role ?? 'member',
       },
-    });
-
-    await this.writeProfile(member.id, {
-      designation: dto.designation,
-      department: dto.department,
-      lineManagerId: dto.lineManagerId ?? null,
     });
 
     return member;

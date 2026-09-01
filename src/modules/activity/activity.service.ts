@@ -72,7 +72,7 @@ export class ActivityService {
     query: ActivityQuery = {},
   ) {
     const page = Math.max(1, query.page ?? 1);
-    const limit = Math.min(100, Math.max(1, query.limit ?? 20));
+    const limit = Math.min(100, Math.max(1, query.limit ?? 10));
 
     const filters: SQL[] = [eq(activityLogs.organizationId, organizationId)];
 
