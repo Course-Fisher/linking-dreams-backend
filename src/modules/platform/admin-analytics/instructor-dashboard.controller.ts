@@ -24,6 +24,7 @@ import { TransactionsQueryDto } from '@modules/commerce/transactions/dto/transac
 import { TransactionsService } from '@modules/commerce/transactions/transactions.service';
 import { StudentsService } from '@modules/users/students/students.service';
 import { InstructorDashboardService } from '@modules/users/instructor-analytics/instructor-dashboard.service';
+import { InstructorClassesQueryDto } from '@modules/users/instructor-analytics/dto/instructor-classes-query.dto';
 import { RevenueQueryDto } from '@dto/revenue-query.dto';
 import { StudentsQueryDto } from '@modules/users/students/dto/students-query.dto';
 
@@ -126,5 +127,23 @@ export class InstructorDashboardController {
   @Get('documents')
   getDocuments(@Session() session: UserSession) {
     return this.instructorDashboardService.getDocuments(session);
+  }
+
+  @Get('teaching-today')
+  getTeachingToday(@Session() session: UserSession) {
+    return this.instructorDashboardService.getTeachingToday(session);
+  }
+
+  @Get('action-items')
+  getActionItems(@Session() session: UserSession) {
+    return this.instructorDashboardService.getActionItems(session);
+  }
+
+  @Get('classes')
+  getClasses(
+    @Session() session: UserSession,
+    @Query() query: InstructorClassesQueryDto,
+  ) {
+    return this.instructorDashboardService.getClasses(session, query);
   }
 }
