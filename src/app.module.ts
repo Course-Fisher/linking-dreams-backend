@@ -66,6 +66,7 @@ import { ModuleQueriesModule } from '@modules/live-classes/module-queries/module
 import { ModuleAttendanceModule } from '@modules/live-classes/module-attendance/module-attendance.module';
 import { ModuleProgressModule } from '@modules/live-classes/module-progress/module-progress.module';
 import { ClassRemindersModule } from '@modules/live-classes/class-reminders/class-reminders.module';
+import { ModuleLifecycleModule } from '@modules/live-classes/module-lifecycle/module-lifecycle.module';
 
 @Module({
   imports: [
@@ -143,6 +144,7 @@ import { ClassRemindersModule } from '@modules/live-classes/class-reminders/clas
     ModuleAttendanceModule,
     ModuleProgressModule,
     ClassRemindersModule,
+    ModuleLifecycleModule,
   ],
   controllers: [],
   providers: [

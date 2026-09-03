@@ -68,6 +68,7 @@ export const en = {
   'nav.roles': 'Roles',
   'nav.team': 'Team',
   'nav.refunds': 'Refunds',
+  'nav.createCourse': 'Create a course',
   'nav.chats': 'Chats',
   'nav.notifications': 'Notifications',
   'nav.classes': 'Classes',
