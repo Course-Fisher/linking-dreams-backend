@@ -44,6 +44,10 @@ export const en = {
   'nav.group.account': 'Account',
   'nav.group.other': 'Other',
   'nav.group.communication': 'Communication',
+  'nav.group.catalog': 'Catalog',
+  'nav.group.instructors': 'Instructors',
+  'nav.group.students': 'Students',
+  'nav.group.marketing': 'Marketing',
 
   'nav.dashboard': 'Dashboard',
   'nav.courses': 'Courses',
@@ -64,6 +68,7 @@ export const en = {
   'nav.roles': 'Roles',
   'nav.team': 'Team',
   'nav.refunds': 'Refunds',
+  'nav.chats': 'Chats',
   'nav.notifications': 'Notifications',
   'nav.classes': 'Classes',
   'nav.students': 'Students',

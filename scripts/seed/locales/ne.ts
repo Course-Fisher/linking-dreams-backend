@@ -45,6 +45,10 @@ export const ne: Record<TranslationKey, string> = {
   'nav.group.account': 'खाता',
   'nav.group.other': 'अन्य',
   'nav.group.communication': 'सञ्चार',
+  'nav.group.catalog': 'क्याटलग',
+  'nav.group.instructors': 'प्रशिक्षकहरू',
+  'nav.group.students': 'विद्यार्थीहरू',
+  'nav.group.marketing': 'मार्केटिङ',
 
   'nav.dashboard': 'ड्यासबोर्ड',
   'nav.courses': 'पाठ्यक्रम',
@@ -65,6 +69,7 @@ export const ne: Record<TranslationKey, string> = {
   'nav.roles': 'भूमिकाहरू',
   'nav.team': 'टोली',
   'nav.refunds': 'फिर्ताहरू',
+  'nav.chats': 'च्याटहरू',
   'nav.notifications': 'सूचनाहरू',
   'nav.classes': 'कक्षाहरू',
   'nav.students': 'विद्यार्थीहरू',
