@@ -129,6 +129,11 @@ export class InstructorDashboardController {
     return this.instructorDashboardService.getDocuments(session);
   }
 
+  @Get('home')
+  getHome(@Session() session: UserSession) {
+    return this.instructorDashboardService.getHome(session);
+  }
+
   @Get('teaching-today')
   getTeachingToday(@Session() session: UserSession) {
     return this.instructorDashboardService.getTeachingToday(session);

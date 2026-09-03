@@ -24,6 +24,7 @@ import {
   CloudinaryService,
   resolveAssetFormat,
 } from '@cloudinary/cloudinary.service';
+import { CoursesService } from '@modules/courses/courses.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { InstructorDocumentsService } from '../../users/instructor-documents/instructor-documents.service';
 const HOUR_MS = 60 * 60 * 1000;
@@ -33,6 +34,8 @@ const LOOKAHEAD_DAYS = 7;
 const TEACHING_WINDOW_LIMIT = 60;
 const UPCOMING_LIMIT = 5;
 const ASSUMED_CLASS_MINUTES = 90;
+
+const HOME_COURSES_LIMIT = 6;
 
 interface RevenueQueryParams {
   range?: 'day' | 'weekly' | 'monthly' | '3month';
@@ -48,6 +51,7 @@ export class InstructorDashboardService {
     private readonly cloudinary: CloudinaryService,
     private readonly documentsService: InstructorDocumentsService,
     private readonly instructorContext: InstructorContextService,
+    private readonly coursesService: CoursesService,
   ) {}
 
   async getOverview(session: UserSession) {
@@ -610,6 +614,30 @@ export class InstructorDashboardService {
         total: totalCount,
         totalPages: Math.ceil(totalCount / limit),
       },
+    };
+  }
+
+  async getHome(session: UserSession) {
+    const [overview, revenue, enrollmentTrend, teaching, actionItems, courses] =
+      await Promise.all([
+        this.getOverview(session),
+        this.getRevenue(session, {}),
+        this.getEnrollmentTrend(session, {}),
+        this.getTeachingToday(session),
+        this.getActionItems(session),
+        this.coursesService.findAllForInstructor(session, {
+          page: 1,
+          limit: HOME_COURSES_LIMIT,
+        }),
+      ]);
+
+    return {
+      overview,
+      revenue,
+      enrollmentTrend,
+      teaching,
+      actionItems,
+      courses: courses.data,
     };
   }
 
