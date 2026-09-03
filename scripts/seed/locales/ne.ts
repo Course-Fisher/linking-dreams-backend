@@ -69,6 +69,7 @@ export const ne: Record<TranslationKey, string> = {
   'nav.roles': 'भूमिकाहरू',
   'nav.team': 'टोली',
   'nav.refunds': 'फिर्ताहरू',
+  'nav.createCourse': 'पाठ्यक्रम सिर्जना गर्नुहोस्',
   'nav.chats': 'च्याटहरू',
   'nav.notifications': 'सूचनाहरू',
   'nav.classes': 'कक्षाहरू',
