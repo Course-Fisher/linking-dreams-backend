@@ -497,7 +497,7 @@ async function attachDocument(
     ownerType,
     ownerId,
     name,
-    files: [{ id: randomUUID(), url, cloudinaryPublicId: null }],
+    files: [{ id: randomUUID(), url }],
   });
 }
 

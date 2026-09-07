@@ -480,7 +480,7 @@ export class FinanceService {
   async releasePayment(
     instructorId: string,
     releasedById: string,
-    invoice?: { invoiceImage?: string; invoiceImagePublicId?: string },
+    invoice?: { invoiceImage?: string },
   ) {
     const settlement = await this.database.transaction(async (tx) => {
       const outstanding = await this.ledger.getOutstandingEntries(
@@ -507,7 +507,6 @@ export class FinanceService {
           amount: payable.toFixed(2),
           releasedById,
           invoiceImage: invoice?.invoiceImage,
-          invoiceImagePublicId: invoice?.invoiceImagePublicId,
         })
         .returning();
 

@@ -8,7 +8,7 @@
     "paths": {
       "@db/*": ["src/common/database/*"],
       "@shared/*": ["src/common/shared/*"],
-      "@cloudinary/*": ["src/common/cloudinary/*"],
+      "@storage/*": ["src/common/storage/*"],
       "@email/*": ["src/common/email/*"],
       "@decorators/*": ["src/common/decorators/*"],
       "@dto/*": ["src/common/dto/*"],

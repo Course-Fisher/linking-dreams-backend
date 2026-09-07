@@ -9,7 +9,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { Page } from '@dto/cursor-page.dto';
 import { paginate } from '@utils/pagination.util';
-import { CloudinaryService } from '@cloudinary/cloudinary.service';
+import { StorageService } from '@storage/storage.service';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { BannersQueryDto } from './dto/banners-query.dto';
@@ -34,12 +34,12 @@ export class BannersService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
-    private readonly cloudinary: CloudinaryService,
+    private readonly storage: StorageService,
   ) {}
 
   async create(createBannerDto: CreateBannerDto, image?: Express.Multer.File) {
     const imageUrl = image
-      ? (await this.cloudinary.upload(image, 'banners')).secureUrl
+      ? (await this.storage.uploadPublic(image, 'banners')).url
       : createBannerDto.imageUrl;
 
     if (!imageUrl) {
@@ -140,7 +140,7 @@ export class BannersService {
     const values = image
       ? {
           ...updateBannerDto,
-          imageUrl: (await this.cloudinary.upload(image, 'banners')).secureUrl,
+          imageUrl: (await this.storage.uploadPublic(image, 'banners')).url,
         }
       : updateBannerDto;
 

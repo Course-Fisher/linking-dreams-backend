@@ -7,23 +7,11 @@ export class UpdateTransactionDto {
 
   @IsOptional()
   @IsString()
-  billImagePublicId?: string;
-
-  @IsOptional()
-  @IsString()
   systemImage?: string;
 
   @IsOptional()
   @IsString()
-  systemImagePublicId?: string;
-
-  @IsOptional()
-  @IsString()
   invoiceImage?: string;
-
-  @IsOptional()
-  @IsString()
-  invoiceImagePublicId?: string;
 
   @IsOptional()
   @IsString()

@@ -18,8 +18,4 @@ export class ReviewTransactionDto {
   @IsOptional()
   @IsString()
   invoiceImage?: string;
-
-  @IsOptional()
-  @IsString()
-  invoiceImagePublicId?: string;
 }

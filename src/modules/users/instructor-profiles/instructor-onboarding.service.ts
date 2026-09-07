@@ -20,7 +20,7 @@ import {
 import { InstructorReviewService } from '../instructor-review/instructor-review.service';
 import { findKycIdType } from './kyc-fields';
 import { missingDocumentFields } from './onboarding-fields';
-import { CloudinaryService } from '@cloudinary/cloudinary.service';
+import { StorageService } from '@storage/storage.service';
 import { InstructorDocumentsService } from '../../users/instructor-documents/instructor-documents.service';
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { ReviewProfileDto } from './dto/review-profile.dto';
@@ -135,7 +135,7 @@ export class InstructorOnboardingService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
-    private readonly cloudinary: CloudinaryService,
+    private readonly storage: StorageService,
     private readonly documentsService: InstructorDocumentsService,
     private readonly reviewThread: InstructorReviewService,
   ) {}
@@ -157,18 +157,14 @@ export class InstructorOnboardingService {
           `Each file must be smaller than ${MAX_DOCUMENT_SIZE_BYTES / (1024 * 1024)}MB`,
         );
       }
-      const result = await this.cloudinary.upload(
+      const result = await this.storage.upload(
         file,
+        'private',
         'instructor-documents',
-        {
-          type: 'authenticated',
-        },
       );
       await this.documentsService.createFile(profileId, {
         name: labels[i] || file.originalname,
-        url: result.secureUrl,
-        cloudinaryPublicId: result.publicId,
-        resourceType: result.resourceType,
+        url: result.url,
         fileName: file.originalname,
         mimeType: file.mimetype,
         size: file.size,

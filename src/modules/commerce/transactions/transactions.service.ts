@@ -22,10 +22,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import PDFDocument from 'pdfkit';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import {
-  CloudinaryService,
-  resolveAssetFormat,
-} from '@cloudinary/cloudinary.service';
+import { StorageService } from '@storage/storage.service';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { MemberScopeService } from '@shared/member-scope.service';
@@ -124,11 +121,8 @@ const FULL_TRANSACTION_COLUMNS = {
   paymentProofUrl: schema.transactions.paymentProofUrl,
   contactPhone: schema.transactions.contactPhone,
   billImage: schema.transactions.billImage,
-  billImagePublicId: schema.transactions.billImagePublicId,
   systemImage: schema.transactions.systemImage,
-  systemImagePublicId: schema.transactions.systemImagePublicId,
   invoiceImage: schema.transactions.invoiceImage,
-  invoiceImagePublicId: schema.transactions.invoiceImagePublicId,
   createdAt: schema.transactions.createdAt,
   updatedAt: schema.transactions.updatedAt,
   studentName: schema.user.name,
@@ -144,7 +138,7 @@ export class TransactionsService {
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
     private readonly instructorContext: InstructorContextService,
-    private readonly cloudinary: CloudinaryService,
+    private readonly storage: StorageService,
     private readonly ledger: LedgerService,
   ) {}
 
@@ -173,74 +167,37 @@ export class TransactionsService {
     return row.nextCrn;
   }
 
-  private withSignedImageUrls<
+  private async withSignedImageUrls<
     T extends {
       paymentProofUrl: string | null;
-      paymentProofPublicId: string | null;
       billImage: string | null;
-      billImagePublicId: string | null;
       systemImage: string | null;
-      systemImagePublicId: string | null;
       invoiceImage: string | null;
-      invoiceImagePublicId: string | null;
     },
-  >(row: T): T {
-    return {
-      ...row,
-      paymentProofUrl: row.paymentProofPublicId
-        ? this.signImage(row.paymentProofPublicId, row.paymentProofUrl)
-        : row.paymentProofUrl,
-      billImage: row.billImagePublicId
-        ? this.signImage(row.billImagePublicId, row.billImage)
-        : row.billImage,
-      systemImage: row.systemImagePublicId
-        ? this.signImage(row.systemImagePublicId, row.systemImage)
-        : row.systemImage,
-      invoiceImage: row.invoiceImagePublicId
-        ? this.signImage(row.invoiceImagePublicId, row.invoiceImage)
-        : row.invoiceImage,
-    };
+  >(row: T): Promise<T> {
+    const [paymentProofUrl, billImage, systemImage, invoiceImage] =
+      await Promise.all([
+        this.storage.signUrl(row.paymentProofUrl),
+        this.storage.signUrl(row.billImage),
+        this.storage.signUrl(row.systemImage),
+        this.storage.signUrl(row.invoiceImage),
+      ]);
+    return { ...row, paymentProofUrl, billImage, systemImage, invoiceImage };
   }
 
-  private signImage(publicId: string, storedUrl: string | null): string {
-    return this.cloudinary.signUrl(publicId, {
-      format: resolveAssetFormat({ url: storedUrl }),
-    });
-  }
-
-  private withStudentSignedImageUrls<
+  private async withStudentSignedImageUrls<
     T extends {
       paymentProofUrl: string | null;
-      paymentProofPublicId: string | null;
       billImage: string | null;
-      billImagePublicId: string | null;
       invoiceImage: string | null;
-      invoiceImagePublicId: string | null;
     },
-  >(
-    row: T,
-  ): Omit<
-    T,
-    'paymentProofPublicId' | 'billImagePublicId' | 'invoiceImagePublicId'
-  > {
-    const {
-      paymentProofPublicId,
-      billImagePublicId,
-      invoiceImagePublicId,
-      ...rest
-    } = row;
-    return {
-      ...rest,
-      paymentProofUrl: paymentProofPublicId
-        ? this.signImage(paymentProofPublicId, row.paymentProofUrl)
-        : row.paymentProofUrl,
-      billImage: billImagePublicId
-        ? this.signImage(billImagePublicId, row.billImage)
-        : row.billImage,
-      invoiceImage: invoiceImagePublicId
-        ? this.signImage(invoiceImagePublicId, row.invoiceImage)
-        : row.invoiceImage,
-    };
+  >(row: T): Promise<T> {
+    const [paymentProofUrl, billImage, invoiceImage] = await Promise.all([
+      this.storage.signUrl(row.paymentProofUrl),
+      this.storage.signUrl(row.billImage),
+      this.storage.signUrl(row.invoiceImage),
+    ]);
+    return { ...row, paymentProofUrl, billImage, invoiceImage };
   }
 
   private buildTransactionConditions(params: {
@@ -404,14 +361,10 @@ export class TransactionsService {
         reviewedById: true,
         reviewedAt: true,
         paymentProofUrl: true,
-        paymentProofPublicId: true,
         contactPhone: true,
         billImage: true,
-        billImagePublicId: true,
         systemImage: true,
-        systemImagePublicId: true,
         invoiceImage: true,
-        invoiceImagePublicId: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -427,7 +380,7 @@ export class TransactionsService {
     });
 
     return paginate(
-      rows.map((row) => this.withSignedImageUrls(row)),
+      await Promise.all(rows.map((row) => this.withSignedImageUrls(row))),
       limit,
       page,
     );
@@ -505,12 +458,9 @@ export class TransactionsService {
         adminRemarks: true,
         reviewedAt: true,
         paymentProofUrl: true,
-        paymentProofPublicId: true,
         contactPhone: true,
         billImage: true,
-        billImagePublicId: true,
         invoiceImage: true,
-        invoiceImagePublicId: true,
         createdAt: true,
       },
       with: {
@@ -523,7 +473,9 @@ export class TransactionsService {
     });
 
     return paginate(
-      rows.map((row) => this.withStudentSignedImageUrls(row)),
+      await Promise.all(
+        rows.map((row) => this.withStudentSignedImageUrls(row)),
+      ),
       limit,
       page,
     );
@@ -540,12 +492,9 @@ export class TransactionsService {
         adminRemarks: true,
         reviewedAt: true,
         paymentProofUrl: true,
-        paymentProofPublicId: true,
         contactPhone: true,
         billImage: true,
-        billImagePublicId: true,
         invoiceImage: true,
-        invoiceImagePublicId: true,
         createdAt: true,
       },
       with: {
@@ -703,14 +652,10 @@ export class TransactionsService {
         reviewedById: true,
         reviewedAt: true,
         paymentProofUrl: true,
-        paymentProofPublicId: true,
         contactPhone: true,
         billImage: true,
-        billImagePublicId: true,
         systemImage: true,
-        systemImagePublicId: true,
         invoiceImage: true,
-        invoiceImagePublicId: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -739,7 +684,6 @@ export class TransactionsService {
       adminRemarks: string | null;
       reviewedById?: string;
       invoiceImage?: string;
-      invoiceImagePublicId?: string;
     },
   ) {
     const [updated] = await this.database.transaction(async (tx) => {
@@ -754,9 +698,6 @@ export class TransactionsService {
           reviewedAt: new Date(),
           ...(options.invoiceImage !== undefined && {
             invoiceImage: options.invoiceImage,
-          }),
-          ...(options.invoiceImagePublicId !== undefined && {
-            invoiceImagePublicId: options.invoiceImagePublicId,
           }),
         })
         .where(eq(schema.transactions.id, transaction.id))
@@ -832,15 +773,12 @@ export class TransactionsService {
       throw new BadRequestException('A payment-proof file is required');
     }
 
-    const result = await this.cloudinary.upload(file, 'payment-proofs', {
-      type: 'authenticated',
-    });
+    const result = await this.storage.upload(file, 'private', 'payment-proofs');
 
     const [updated] = await this.database
       .update(schema.transactions)
       .set({
-        paymentProofUrl: result.secureUrl,
-        paymentProofPublicId: result.publicId,
+        paymentProofUrl: result.url,
         contactPhone: dto.phoneNumber,
       })
       .where(eq(schema.transactions.id, id))
@@ -853,12 +791,9 @@ export class TransactionsService {
         adminRemarks: schema.transactions.adminRemarks,
         reviewedAt: schema.transactions.reviewedAt,
         paymentProofUrl: schema.transactions.paymentProofUrl,
-        paymentProofPublicId: schema.transactions.paymentProofPublicId,
         contactPhone: schema.transactions.contactPhone,
         billImage: schema.transactions.billImage,
-        billImagePublicId: schema.transactions.billImagePublicId,
         invoiceImage: schema.transactions.invoiceImage,
-        invoiceImagePublicId: schema.transactions.invoiceImagePublicId,
         createdAt: schema.transactions.createdAt,
       });
 
@@ -898,7 +833,6 @@ export class TransactionsService {
             adminRemarks: dto.adminRemarks ?? null,
             reviewedById: session.user.id,
             invoiceImage: dto.invoiceImage,
-            invoiceImagePublicId: dto.invoiceImagePublicId,
           })
         : (
             await this.database
@@ -910,9 +844,6 @@ export class TransactionsService {
                 reviewedAt: new Date(),
                 ...(dto.invoiceImage !== undefined && {
                   invoiceImage: dto.invoiceImage,
-                }),
-                ...(dto.invoiceImagePublicId !== undefined && {
-                  invoiceImagePublicId: dto.invoiceImagePublicId,
                 }),
               })
               .where(eq(schema.transactions.id, id))
@@ -936,18 +867,9 @@ export class TransactionsService {
       .update(schema.transactions)
       .set({
         ...(dto.billImage !== undefined && { billImage: dto.billImage }),
-        ...(dto.billImagePublicId !== undefined && {
-          billImagePublicId: dto.billImagePublicId,
-        }),
         ...(dto.systemImage !== undefined && { systemImage: dto.systemImage }),
-        ...(dto.systemImagePublicId !== undefined && {
-          systemImagePublicId: dto.systemImagePublicId,
-        }),
         ...(dto.invoiceImage !== undefined && {
           invoiceImage: dto.invoiceImage,
-        }),
-        ...(dto.invoiceImagePublicId !== undefined && {
-          invoiceImagePublicId: dto.invoiceImagePublicId,
         }),
         ...(dto.status !== undefined && {
           status: dto.status as TransactionStatus,
@@ -998,7 +920,6 @@ export class TransactionsService {
             adminRemarks: dto.reason ?? null,
             reviewedById: session.user.id,
             invoiceImage: dto.invoiceImage,
-            invoiceImagePublicId: dto.invoiceImagePublicId,
           })
         : (
             await this.database
@@ -1010,9 +931,6 @@ export class TransactionsService {
                 reviewedAt: new Date(),
                 ...(dto.invoiceImage !== undefined && {
                   invoiceImage: dto.invoiceImage,
-                }),
-                ...(dto.invoiceImagePublicId !== undefined && {
-                  invoiceImagePublicId: dto.invoiceImagePublicId,
                 }),
               })
               .where(eq(schema.transactions.id, id))
