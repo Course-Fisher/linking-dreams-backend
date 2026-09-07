@@ -59,7 +59,7 @@ export class SelfDeletionService {
     await this.emailService.send(
       user.email,
       subject,
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+
       createElement(ActionEmail, {
         preview: subject,
         intro:
