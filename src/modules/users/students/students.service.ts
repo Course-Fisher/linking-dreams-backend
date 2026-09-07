@@ -24,7 +24,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
-import { CloudinaryService } from '@cloudinary/cloudinary.service';
+import { StorageService } from '@storage/storage.service';
 import { paginate } from '@utils/pagination.util';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { StudentsQueryDto } from './dto/students-query.dto';
@@ -89,7 +89,7 @@ export class StudentsService {
     private readonly attendanceService: AttendanceService,
     private readonly studentCourseAccess: StudentCourseAccessService,
     private readonly assignmentSubmissions: AssignmentSubmissionsService,
-    private readonly cloudinary: CloudinaryService,
+    private readonly storage: StorageService,
   ) {}
 
   async getMyProfile(session: UserSession) {
@@ -126,11 +126,11 @@ export class StudentsService {
   async updateMyAvatar(file: Express.Multer.File, session: UserSession) {
     if (!file) throw new BadRequestException('No file uploaded');
 
-    const result = await this.cloudinary.upload(file, 'avatars');
+    const result = await this.storage.uploadPublic(file, 'avatars');
 
     const [updated] = await this.database
       .update(schema.user)
-      .set({ image: result.secureUrl })
+      .set({ image: result.url })
       .where(eq(schema.user.id, session.user.id))
       .returning(MY_PROFILE_FIELDS);
 

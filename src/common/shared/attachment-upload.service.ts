@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 
-import { CloudinaryService } from '@cloudinary/cloudinary.service';
+import { StorageService } from '@storage/storage.service';
 import { DocumentFileInput } from './documents.service';
 import {
   MAX_DOCUMENT_SIZE_BYTES,
@@ -9,7 +9,7 @@ import {
 
 @Injectable()
 export class AttachmentUploadService {
-  constructor(private readonly cloudinary: CloudinaryService) {}
+  constructor(private readonly storage: StorageService) {}
 
   async uploadBatch(
     files: Express.Multer.File[] | undefined,
@@ -32,12 +32,8 @@ export class AttachmentUploadService {
 
     const uploaded: DocumentFileInput[] = [];
     for (const file of files) {
-      const result = await this.cloudinary.upload(file, folder);
-      uploaded.push({
-        url: result.secureUrl,
-        name: file.originalname,
-        cloudinaryPublicId: result.publicId,
-      });
+      const result = await this.storage.uploadPublic(file, folder);
+      uploaded.push({ url: result.url, name: file.originalname });
     }
     return uploaded;
   }

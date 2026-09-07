@@ -9,7 +9,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppAuthModule } from '@config/auth.module';
 import { DatabaseModule } from '@db/database.module';
 import { SharedModule } from '@shared/shared.module';
-import { CloudinaryModule } from '@cloudinary/cloudinary.module';
+import { StorageModule } from '@storage/storage.module';
 import { EmailModule } from '@email/email.module';
 
 import { CoursesModule } from '@modules/courses/courses.module';
@@ -47,6 +47,7 @@ import { AdvertisementsModule } from '@modules/platform/advertisements/advertise
 import { FaqsModule } from '@modules/platform/faqs/faqs.module';
 import { NotificationsModule } from '@modules/platform/notifications/notifications.module';
 import { SettingsModule } from '@modules/platform/settings/settings.module';
+import { UploadsModule } from '@modules/platform/uploads/uploads.module';
 import { UiPreferencesModule } from '@modules/platform/ui-preferences/ui-preferences.module';
 import { AdminAnalyticsModule } from '@modules/platform/admin-analytics/admin-analytics.module';
 
@@ -75,7 +76,7 @@ import { ModuleLifecycleModule } from '@modules/live-classes/module-lifecycle/mo
     }),
     DatabaseModule,
     SharedModule,
-    CloudinaryModule,
+    StorageModule,
     EmailModule,
     AppAuthModule,
 
@@ -125,6 +126,7 @@ import { ModuleLifecycleModule } from '@modules/live-classes/module-lifecycle/mo
     FaqsModule,
     NotificationsModule,
     SettingsModule,
+    UploadsModule,
     UiPreferencesModule,
     AdminAnalyticsModule,
 

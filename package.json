@@ -23,6 +23,7 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:migrate:deploy": "bun scripts/migrate.ts",
     "db:seed": "npm run db:seed:organization && npm run db:seed:translations && npm run db:seed:course",
     "db:seed:organization": "tsx scripts/seed/organization.ts",
     "db:seed:translations": "tsx scripts/seed/translations.ts",
@@ -36,6 +37,8 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1128.0",
+    "@aws-sdk/s3-request-presigner": "^3.1128.0",
     "@better-auth/expo": "^1.6.23",
     "@better-auth/i18n": "^1.6.23",
     "@better-auth/passkey": "^1.6.23",
@@ -55,7 +58,6 @@
     "better-auth": "^1.6.23",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
-    "cloudinary": "^2.10.0",
     "docx": "^9.7.1",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
@@ -127,7 +129,7 @@
     "moduleNameMapper": {
       "^@db/(.*)$": "<rootDir>/common/database/$1",
       "^@shared/(.*)$": "<rootDir>/common/shared/$1",
-      "^@cloudinary/(.*)$": "<rootDir>/common/cloudinary/$1",
+      "^@storage/(.*)$": "<rootDir>/common/storage/$1",
       "^@email/(.*)$": "<rootDir>/common/email/$1",
       "^@decorators/(.*)$": "<rootDir>/common/decorators/$1",
       "^@dto/(.*)$": "<rootDir>/common/dto/$1",

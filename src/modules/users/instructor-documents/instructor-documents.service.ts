@@ -11,11 +11,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { DocumentFile, schema } from '@db/schema';
-import {
-  CloudinaryResourceType,
-  CloudinaryService,
-  resolveAssetFormat,
-} from '@cloudinary/cloudinary.service';
+import { StorageService } from '@storage/storage.service';
 import {
   isAcceptedDocument,
   MAX_DOCUMENT_SIZE_BYTES,
@@ -31,7 +27,7 @@ export class InstructorDocumentsService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
-    private readonly cloudinary: CloudinaryService,
+    private readonly storage: StorageService,
   ) {}
 
   async resolveProfileId(session: UserSession): Promise<number> {
@@ -45,19 +41,18 @@ export class InstructorDocumentsService {
     return profile.id;
   }
 
-  private signGroup<G extends { files: DocumentFile[] }>(group: G) {
+  private async signGroup<G extends { files: DocumentFile[] }>(group: G) {
     return {
       ...group,
-      files: group.files.map((file) => ({
-        ...file,
-        downloadUrl: file.cloudinaryPublicId
-          ? this.cloudinary.signUrl(file.cloudinaryPublicId, {
-              expiresIn: SIGNED_URL_TTL_SECONDS,
-              resourceType: file.resourceType ?? undefined,
-              format: resolveAssetFormat(file),
-            })
-          : file.url,
-      })),
+      files: await Promise.all(
+        group.files.map(async (file) => ({
+          ...file,
+          downloadUrl:
+            (await this.storage.signUrl(file.url, {
+              ttlSeconds: SIGNED_URL_TTL_SECONDS,
+            })) ?? file.url,
+        })),
+      ),
     };
   }
 
@@ -90,7 +85,7 @@ export class InstructorDocumentsService {
 
   async findSignedGroups(profileId: number) {
     const groups = await this.findByProfile(profileId);
-    return groups.map((group) => this.signGroup(group));
+    return Promise.all(groups.map((group) => this.signGroup(group)));
   }
 
   async findSignedGroup(groupId: number, profileId: number) {
@@ -103,8 +98,6 @@ export class InstructorDocumentsService {
     dto: CreateDocumentDto,
     file?: Express.Multer.File,
   ) {
-    let cloudinaryPublicId: string | undefined;
-    let resourceType: CloudinaryResourceType | undefined;
     let url = '';
 
     if (file) {
@@ -119,14 +112,12 @@ export class InstructorDocumentsService {
         );
       }
 
-      const result = await this.cloudinary.upload(
+      const result = await this.storage.upload(
         file,
+        'private',
         'instructor-documents',
-        { type: 'authenticated' },
       );
-      cloudinaryPublicId = result.publicId;
-      resourceType = result.resourceType;
-      url = result.secureUrl;
+      url = result.url;
     }
 
     return this.createFile(profileId, {
@@ -134,8 +125,6 @@ export class InstructorDocumentsService {
       documentType: dto.documentType,
       metadata: dto.metadata,
       url,
-      cloudinaryPublicId,
-      resourceType,
       fileName: file?.originalname,
       mimeType: file?.mimetype,
       size: file?.size,
@@ -147,10 +136,8 @@ export class InstructorDocumentsService {
     input: {
       name: string;
       url: string;
-      cloudinaryPublicId?: string;
       documentType?: DocumentType;
       metadata?: Record<string, unknown>;
-      resourceType?: CloudinaryResourceType;
       fileName?: string;
       mimeType?: string;
       size?: number;
@@ -160,8 +147,6 @@ export class InstructorDocumentsService {
       ? {
           id: randomUUID(),
           url: input.url,
-          cloudinaryPublicId: input.cloudinaryPublicId ?? null,
-          resourceType: input.resourceType ?? null,
           name: input.fileName ?? null,
           mimeType: input.mimeType ?? null,
           size: input.size ?? null,
@@ -238,15 +223,12 @@ export class InstructorDocumentsService {
     for (const group of groups) {
       const file = group.files.find((f) => f.id === fileId);
       if (file) {
-        if (!file.cloudinaryPublicId) {
-          return { url: file.url };
-        }
+        const signed = await this.storage.signUrl(file.url, {
+          ttlSeconds: SIGNED_URL_TTL_SECONDS,
+          download: file.name ?? true,
+        });
         return {
-          url: this.cloudinary.signUrl(file.cloudinaryPublicId, {
-            expiresIn: SIGNED_URL_TTL_SECONDS,
-            resourceType: file.resourceType ?? undefined,
-            format: resolveAssetFormat(file),
-          }),
+          url: signed ?? file.url,
           expiresAt: Math.floor(Date.now() / 1000) + SIGNED_URL_TTL_SECONDS,
         };
       }
@@ -262,14 +244,7 @@ export class InstructorDocumentsService {
       .where(eq(schema.instructorDocuments.id, groupId));
 
     await Promise.allSettled(
-      group.files
-        .filter((f) => f.cloudinaryPublicId)
-        .map((f) =>
-          this.cloudinary.delete(f.cloudinaryPublicId!, {
-            resourceType: f.resourceType ?? undefined,
-            type: 'authenticated',
-          }),
-        ),
+      group.files.filter((f) => f.url).map((f) => this.storage.delete(f.url)),
     );
 
     return { success: true };
@@ -296,8 +271,6 @@ export class InstructorDocumentsService {
       files.push({
         id: randomUUID(),
         url: dto.frontUrl,
-        cloudinaryPublicId: null,
-        resourceType: null,
         name: 'Front',
         mimeType: null,
         size: null,
@@ -307,8 +280,6 @@ export class InstructorDocumentsService {
       files.push({
         id: randomUUID(),
         url: dto.backUrl,
-        cloudinaryPublicId: null,
-        resourceType: null,
         name: 'Back',
         mimeType: null,
         size: null,
@@ -370,13 +341,8 @@ export class InstructorDocumentsService {
         .where(eq(schema.instructorDocuments.id, groupId));
     }
 
-    if (file.cloudinaryPublicId) {
-      await this.cloudinary
-        .delete(file.cloudinaryPublicId, {
-          resourceType: file.resourceType ?? undefined,
-          type: 'authenticated',
-        })
-        .catch(() => {});
+    if (file.url) {
+      await this.storage.delete(file.url).catch(() => {});
     }
 
     return { success: true };

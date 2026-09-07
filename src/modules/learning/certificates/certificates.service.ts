@@ -12,7 +12,7 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { CloudinaryService } from '@cloudinary/cloudinary.service';
+import { StorageService } from '@storage/storage.service';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { AuthorizationService } from '@shared/authorization.service';
@@ -53,7 +53,7 @@ export class CertificatesService {
     private readonly eventEmitter: EventEmitter2,
     private readonly courseOwnership: CourseOwnershipService,
     private readonly authorization: AuthorizationService,
-    private readonly cloudinary: CloudinaryService,
+    private readonly storage: StorageService,
     private readonly renderService: CertificatesRenderService,
     private readonly config: ConfigService,
   ) {}
@@ -223,10 +223,10 @@ export class CertificatesService {
 
     const [logo, signature] = await Promise.all([
       files.logo?.[0]
-        ? this.cloudinary.upload(files.logo[0], 'certificate-templates')
+        ? this.storage.uploadPublic(files.logo[0], 'certificate-templates')
         : undefined,
       files.signature?.[0]
-        ? this.cloudinary.upload(files.signature[0], 'certificate-templates')
+        ? this.storage.uploadPublic(files.signature[0], 'certificate-templates')
         : undefined,
     ]);
 
@@ -242,12 +242,12 @@ export class CertificatesService {
       ...(dto.accentColor !== undefined && { accentColor: dto.accentColor }),
       ...(dto.isActive !== undefined && { isActive: dto.isActive }),
       ...(logo && {
-        logoImageUrl: logo.secureUrl,
-        logoImagePublicId: logo.publicId,
+        logoImageUrl: logo.url,
+        logoImageKey: logo.key,
       }),
       ...(signature && {
-        signatureImageUrl: signature.secureUrl,
-        signatureImagePublicId: signature.publicId,
+        signatureImageUrl: signature.url,
+        signatureImageKey: signature.key,
       }),
     };
 

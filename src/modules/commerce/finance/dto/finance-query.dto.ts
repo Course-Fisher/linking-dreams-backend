@@ -55,10 +55,6 @@ export class ReleasePaymentDto {
   @IsOptional()
   @IsString()
   invoiceImage?: string;
-
-  @IsOptional()
-  @IsString()
-  invoiceImagePublicId?: string;
 }
 
 export class CreateAdjustmentDto {

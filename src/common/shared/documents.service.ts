@@ -12,7 +12,6 @@ type DocumentOwnerType =
 export interface DocumentFileInput {
   url: string;
   name?: string | null;
-  cloudinaryPublicId?: string | null;
 }
 
 @Injectable()
@@ -27,7 +26,6 @@ export class DocumentsService {
       id: randomUUID(),
       name: f.name ?? null,
       url: f.url,
-      cloudinaryPublicId: f.cloudinaryPublicId ?? null,
     }));
   }
 

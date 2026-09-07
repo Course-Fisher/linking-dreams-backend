@@ -20,10 +20,6 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
-import {
-  CloudinaryService,
-  resolveAssetFormat,
-} from '@cloudinary/cloudinary.service';
 import { CoursesService } from '@modules/courses/courses.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { InstructorDocumentsService } from '../../users/instructor-documents/instructor-documents.service';
@@ -48,7 +44,6 @@ export class InstructorDashboardService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
-    private readonly cloudinary: CloudinaryService,
     private readonly documentsService: InstructorDocumentsService,
     private readonly instructorContext: InstructorContextService,
     private readonly coursesService: CoursesService,
@@ -316,21 +311,7 @@ export class InstructorDashboardService {
       return [];
     }
 
-    const groups = await this.documentsService.findByProfile(profile.id);
-
-    return groups.map((group) => ({
-      ...group,
-      files: group.files.map((file) => ({
-        ...file,
-        downloadUrl: file.cloudinaryPublicId
-          ? this.cloudinary.signUrl(file.cloudinaryPublicId, {
-              expiresIn: 3600,
-              resourceType: file.resourceType ?? undefined,
-              format: resolveAssetFormat(file),
-            })
-          : file.url,
-      })),
-    }));
+    return this.documentsService.findSignedGroups(profile.id);
   }
 
   async getTeachingToday(session: UserSession) {
