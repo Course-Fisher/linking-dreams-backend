@@ -3,10 +3,11 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --ignore-scripts
 
-FROM deps AS build
+FROM node:22-slim AS build
 WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN bun run build
+RUN node node_modules/@nestjs/cli/bin/nest.js build
 
 FROM oven/bun:1 AS runtime
 WORKDIR /app
