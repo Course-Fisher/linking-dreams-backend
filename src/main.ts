@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import './config/timezone';
 import 'reflect-metadata';
 

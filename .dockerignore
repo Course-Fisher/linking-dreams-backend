@@ -3,5 +3,7 @@ dist
 coverage
 .env
 .env.local
+secret.json
+*-firebase-adminsdk-*.json
 *.log
 .git
