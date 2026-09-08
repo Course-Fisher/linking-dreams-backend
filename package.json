@@ -16,11 +16,6 @@
     "test": "bun test ./test",
     "test:unit": "bun test test/unit",
     "test:integration": "bun test test/integration",
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
-    "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
-    "test:cov": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
-    "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:migrate:deploy": "bun scripts/migrate.ts",
@@ -79,29 +74,23 @@
     "@eslint/js": "^9.39.5",
     "@nestjs/cli": "^11.0.24",
     "@nestjs/schematics": "^11.1.0",
-    "@nestjs/testing": "^11.1.28",
     "@swc/cli": "^0.8.1",
     "@swc/core": "^1.15.46",
     "@types/express": "^5.0.6",
-    "@types/jest": "^30.0.0",
     "@types/multer": "^2.2.0",
     "@types/node": "^22.20.1",
     "@types/pdfkit": "^0.17.6",
     "@types/pg": "^8.20.0",
     "@types/react": "^19.2.18",
-    "@types/supertest": "^6.0.3",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.6",
     "globals": "^16.5.0",
     "husky": "^9.1.7",
-    "jest": "^30.4.2",
     "lint-staged": "^17.3.0",
     "prettier": "^3.9.5",
     "source-map-support": "^0.5.21",
-    "supertest": "^7.2.2",
-    "ts-jest": "^29.4.11",
     "ts-loader": "^9.6.2",
     "ts-node": "^10.9.2",
     "tsc-alias": "^1.9.1",
@@ -109,35 +98,6 @@
     "tsx": "^4.23.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.64.0"
-  },
-  "jest": {
-    "moduleFileExtensions": [
-      "js",
-      "json",
-      "ts"
-    ],
-    "rootDir": "src",
-    "testRegex": ".*\\.spec\\.ts$",
-    "transform": {
-      "^.+\\.(t|j)s$": "ts-jest"
-    },
-    "collectCoverageFrom": [
-      "**/*.(t|j)s"
-    ],
-    "coverageDirectory": "../coverage",
-    "testEnvironment": "node",
-    "moduleNameMapper": {
-      "^@db/(.*)$": "<rootDir>/common/database/$1",
-      "^@shared/(.*)$": "<rootDir>/common/shared/$1",
-      "^@storage/(.*)$": "<rootDir>/common/storage/$1",
-      "^@email/(.*)$": "<rootDir>/common/email/$1",
-      "^@decorators/(.*)$": "<rootDir>/common/decorators/$1",
-      "^@dto/(.*)$": "<rootDir>/common/dto/$1",
-      "^@filters/(.*)$": "<rootDir>/common/filters/$1",
-      "^@utils/(.*)$": "<rootDir>/common/utils/$1",
-      "^@config/(.*)$": "<rootDir>/config/$1",
-      "^@modules/(.*)$": "<rootDir>/modules/$1"
-    }
   },
   "lint-staged": {
     "*.ts": [
