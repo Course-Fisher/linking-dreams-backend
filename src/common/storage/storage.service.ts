@@ -12,7 +12,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import slugify from 'slugify';
 
-import { STORAGE_CLIENT } from './storage.config';
+import { STORAGE_CLIENT, STORAGE_SIGNING_CLIENT } from './storage.config';
 
 export type StorageScope = 'public' | 'private' | 'admin';
 
@@ -38,6 +38,7 @@ export class StorageService {
 
   constructor(
     @Inject(STORAGE_CLIENT) private readonly client: S3Client,
+    @Inject(STORAGE_SIGNING_CLIENT) private readonly signingClient: S3Client,
     config: ConfigService,
   ) {
     this.bucket = config.get<string>('RUSTFS_BUCKET') ?? '';
@@ -122,7 +123,7 @@ export class StorageService {
   }): Promise<PresignedUpload> {
     const key = this.buildKey(params.scope, params.folder, params.fileName);
     const uploadUrl = await getSignedUrl(
-      this.client,
+      this.signingClient,
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: key,
@@ -152,7 +153,7 @@ export class StorageService {
           ? 'attachment'
           : undefined;
     return getSignedUrl(
-      this.client,
+      this.signingClient,
       new GetObjectCommand({
         Bucket: this.bucket,
         Key: key,
