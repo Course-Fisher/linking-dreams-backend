@@ -1,11 +1,18 @@
 import { Global, Module } from '@nestjs/common';
 
-import { StorageClientProvider } from './storage.config';
+import {
+  StorageClientProvider,
+  StorageSigningClientProvider,
+} from './storage.config';
 import { StorageService } from './storage.service';
 
 @Global()
 @Module({
-  providers: [StorageClientProvider, StorageService],
+  providers: [
+    StorageClientProvider,
+    StorageSigningClientProvider,
+    StorageService,
+  ],
   exports: [StorageService],
 })
 export class StorageModule {}
