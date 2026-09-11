@@ -484,6 +484,13 @@ export class OrganizationService implements OnApplicationBootstrap {
       throw new NotFoundException('Member not found in this organization');
     }
 
+    if (dto.name !== undefined) {
+      await this.database
+        .update(schema.user)
+        .set({ name: dto.name })
+        .where(eq(schema.user.id, target.userId));
+    }
+
     if (dto.username !== undefined) {
       await this.writeUsername(target.userId, dto.username);
     }

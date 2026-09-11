@@ -1,4 +1,5 @@
 import {
+  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
@@ -9,6 +10,12 @@ import {
 import { USERNAME_PATTERN } from './create-member.dto';
 
 export class UpdateMemberProfileDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  name?: string;
+
   @IsOptional()
   @IsString()
   @MinLength(3, { message: 'Username must be at least 3 characters' })
