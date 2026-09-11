@@ -599,17 +599,14 @@ export class OrganizationService implements OnApplicationBootstrap {
   ) {
     const organization = await this.getActiveOrganization(session);
 
-    const existing = await this.database.query.user.findFirst({
-      where: eq(schema.user.email, dto.email.toLowerCase()),
-    });
-    if (existing) {
-      throw new BadRequestException(
-        `An account already exists for ${dto.email}.`,
-      );
-    }
+    const username = dto.username.toLowerCase();
+    const email = `${username}@team.coursefisher.local`;
 
     const usernameTaken = await this.database.query.user.findFirst({
-      where: eq(schema.user.username, dto.username.toLowerCase()),
+      where: or(
+        eq(schema.user.username, username),
+        eq(schema.user.email, email),
+      ),
       columns: { id: true },
     });
     if (usernameTaken) {
@@ -620,7 +617,7 @@ export class OrganizationService implements OnApplicationBootstrap {
 
     const { user } = await this.authService.api.createUser({
       body: {
-        email: dto.email,
+        email,
         password: dto.password,
         name: dto.name,
         data: { emailVerified: true },
