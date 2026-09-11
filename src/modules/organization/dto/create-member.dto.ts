@@ -1,5 +1,4 @@
 import {
-  IsEmail,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -14,9 +13,6 @@ export class CreateMemberDto {
   @IsString()
   @IsNotEmpty()
   name: string;
-
-  @IsEmail()
-  email: string;
 
   @IsString()
   @MinLength(3, { message: 'Username must be at least 3 characters' })
