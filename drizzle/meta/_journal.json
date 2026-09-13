@@ -15,6 +15,13 @@
       "when": 1788191476268,
       "tag": "0001_petite_scalphunter",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1789290137490,
+      "tag": "0002_clammy_blue_marvel",
+      "breakpoints": true
     }
   ]
 }

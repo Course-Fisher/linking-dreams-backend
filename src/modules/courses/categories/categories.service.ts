@@ -1,6 +1,12 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { type SQL, and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { alias } from 'drizzle-orm/pg-core';
 import slugify from 'slugify';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -46,6 +52,7 @@ export class CategoriesService {
     title: schema.categories.title,
     description: schema.categories.description,
     thumbnail: schema.categories.thumbnail,
+    parentId: schema.categories.parentId,
     createdAt: schema.categories.createdAt,
     updatedAt: schema.categories.updatedAt,
   } as const;
@@ -91,6 +98,9 @@ export class CategoriesService {
       search
         ? sql`${schema.categories.title} ILIKE ${'%' + search + '%'}`
         : undefined,
+      params.parentId !== undefined
+        ? eq(schema.categories.parentId, params.parentId)
+        : undefined,
       params.scopedCategoryIds
         ? inArray(schema.categories.id, params.scopedCategoryIds)
         : undefined,
@@ -112,15 +122,22 @@ export class CategoriesService {
       .groupBy(schema.courses.categoryId)
       .as('published_counts');
 
+    const parentCategories = alias(schema.categories, 'parent_categories');
+
     const rows = await this.database
       .select({
         ...this.categoryColumns,
+        parentTitle: parentCategories.title,
         publishedCoursesCount: sql<number>`COALESCE(${publishedCounts.count}, 0)::int`,
       })
       .from(schema.categories)
       .leftJoin(
         publishedCounts,
         eq(schema.categories.id, publishedCounts.categoryId),
+      )
+      .leftJoin(
+        parentCategories,
+        eq(schema.categories.parentId, parentCategories.id),
       )
       .where(where)
       .orderBy(orderBy)
@@ -165,7 +182,46 @@ export class CategoriesService {
     };
   }
 
+  private async assertValidParent(parentId: number, excludeId?: number) {
+    if (parentId === excludeId) {
+      throw new BadRequestException('errors.categorySelfParent');
+    }
+
+    const [parent] = await this.database
+      .select({ parentId: schema.categories.parentId })
+      .from(schema.categories)
+      .where(eq(schema.categories.id, parentId))
+      .limit(1);
+
+    if (!parent) {
+      throw new NotFoundException();
+    }
+
+    if (parent.parentId !== null) {
+      throw new BadRequestException('errors.categoryDepthExceeded');
+    }
+
+    if (excludeId !== undefined) {
+      const [child] = await this.database
+        .select({ id: schema.categories.id })
+        .from(schema.categories)
+        .where(eq(schema.categories.parentId, excludeId))
+        .limit(1);
+
+      if (child) {
+        throw new BadRequestException('errors.categoryHasSubcategories');
+      }
+    }
+  }
+
   async create(createCategoryDto: CreateCategoryDto) {
+    if (
+      createCategoryDto.parentId !== undefined &&
+      createCategoryDto.parentId !== null
+    ) {
+      await this.assertValidParent(createCategoryDto.parentId);
+    }
+
     const slug = slugify(createCategoryDto.title, { lower: true });
 
     const [newCategory] = await this.database
@@ -204,6 +260,13 @@ export class CategoriesService {
   }
 
   async update(id: number, updateCategoryDto: UpdateCategoryDto) {
+    if (
+      updateCategoryDto.parentId !== undefined &&
+      updateCategoryDto.parentId !== null
+    ) {
+      await this.assertValidParent(updateCategoryDto.parentId, id);
+    }
+
     const { title, ...rest } = updateCategoryDto;
 
     const payload: Partial<typeof schema.categories.$inferInsert> = {

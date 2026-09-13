@@ -185,6 +185,11 @@ export const en = {
   'errors.noActiveOrganization': 'No active organization.',
   'errors.generic': 'Something went wrong',
 
+  'errors.categorySelfParent': 'A category cannot be its own parent.',
+  'errors.categoryDepthExceeded': 'Subcategories can only be one level deep.',
+  'errors.categoryHasSubcategories':
+    'Remove this category’s subcategories before making it one itself.',
+
   'errors.courseNotFound': "We couldn't find that course.",
   'errors.forumNotEnrolled': 'You must be enrolled in this course.',
   'errors.forumCannotModify': "You can't change this.",
