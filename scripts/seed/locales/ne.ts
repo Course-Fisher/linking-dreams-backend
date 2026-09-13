@@ -187,6 +187,11 @@ export const ne: Record<TranslationKey, string> = {
   'errors.noActiveOrganization': 'कुनै सक्रिय संस्था छैन।',
   'errors.generic': 'केही गडबड भयो',
 
+  'errors.categorySelfParent': 'कुनै श्रेणी आफैंको अभिभावक हुन सक्दैन।',
+  'errors.categoryDepthExceeded': 'उप-श्रेणी एक तहसम्म मात्र हुन सक्छ।',
+  'errors.categoryHasSubcategories':
+    'यसलाई उप-श्रेणी बनाउनु अघि यसका उप-श्रेणीहरू हटाउनुहोस्।',
+
   'errors.courseNotFound': 'त्यो कोर्स फेला परेन।',
   'errors.forumNotEnrolled': 'यो कोर्समा भर्ना भएको हुनुपर्छ।',
   'errors.forumCannotModify': 'तपाईं यसमा परिवर्तन गर्न सक्नुहुन्न।',

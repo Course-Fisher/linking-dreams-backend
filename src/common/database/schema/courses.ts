@@ -1,5 +1,6 @@
 import { relations } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   index,
   integer,
@@ -68,18 +69,26 @@ export const resourceTypeEnum = pgEnum('resource_type', [
   'assignment',
 ]);
 
-export const categories = pgTable('categories', {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  slug: varchar({ length: 255 }).notNull().unique(),
-  title: varchar({ length: 255 }).notNull(),
-  description: text(),
-  thumbnail: text(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at')
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
+export const categories = pgTable(
+  'categories',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    slug: varchar({ length: 255 }).notNull().unique(),
+    title: varchar({ length: 255 }).notNull(),
+    description: text(),
+    thumbnail: text(),
+    parentId: integer('parent_id').references(
+      (): AnyPgColumn => categories.id,
+      { onDelete: 'cascade' },
+    ),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [index('idx_categories_parent').on(t.parentId)],
+);
 
 export const courses = pgTable(
   'courses',
@@ -448,8 +457,14 @@ export const coursesRelations = relations(courses, ({ one, many }) => ({
   resources: many(courseResources),
 }));
 
-export const categoriesRelations = relations(categories, ({ many }) => ({
+export const categoriesRelations = relations(categories, ({ one, many }) => ({
   courses: many(courses),
+  parent: one(categories, {
+    fields: [categories.parentId],
+    references: [categories.id],
+    relationName: 'categoryHierarchy',
+  }),
+  subcategories: many(categories, { relationName: 'categoryHierarchy' }),
 }));
 
 export const sectionsRelations = relations(sections, ({ one, many }) => ({
