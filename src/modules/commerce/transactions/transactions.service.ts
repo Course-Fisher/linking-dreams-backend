@@ -707,7 +707,11 @@ export class TransactionsService {
     return updated;
   }
 
-  async completeFromGateway(id: number, data: { providerTxnId?: string }) {
+  async completeFromGateway(
+    id: number,
+    data: { providerTxnId?: string },
+    options: { silent?: boolean } = {},
+  ) {
     const transaction = await this.database.query.transactions.findFirst({
       columns: {
         id: true,
@@ -737,15 +741,17 @@ export class TransactionsService {
         : null,
     });
 
-    this.eventEmitter.emit('transaction.verified', {
-      transactionId: id,
-      courseId: transaction.courseId,
-      studentId: transaction.studentId,
-      studentName: transaction.student.name,
-      teacherId: transaction.course.teacherId,
-      courseTitle: transaction.course.title,
-      status: 'completed',
-    });
+    if (!options.silent) {
+      this.eventEmitter.emit('transaction.verified', {
+        transactionId: id,
+        courseId: transaction.courseId,
+        studentId: transaction.studentId,
+        studentName: transaction.student.name,
+        teacherId: transaction.course.teacherId,
+        courseTitle: transaction.course.title,
+        status: 'completed',
+      });
+    }
 
     return updated;
   }

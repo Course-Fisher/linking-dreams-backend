@@ -428,6 +428,28 @@ export class EnrollmentsService {
       return created;
     });
 
+    if (Number(amount) === 0) {
+      const completed = await this.transactionsService.completeFromGateway(
+        transaction.id,
+        {},
+        { silent: true },
+      );
+
+      this.eventEmitter.emit('enrollment.created', {
+        enrollmentId: course.id,
+        studentId: session.user.id,
+        studentName: session.user.name,
+        teacherId: course.teacherId,
+        courseTitle: course.title,
+      });
+
+      return {
+        transaction: publicTransaction(completed),
+        status: 'completed',
+        isFree: true,
+      };
+    }
+
     this.eventEmitter.emit('transaction.initiated', {
       transactionId: transaction.id,
       studentId: session.user.id,
@@ -435,18 +457,6 @@ export class EnrollmentsService {
       teacherId: course.teacherId,
       courseTitle: course.title,
     });
-
-    if (Number(amount) === 0) {
-      const completed = await this.transactionsService.completeFromGateway(
-        transaction.id,
-        {},
-      );
-      return {
-        transaction: publicTransaction(completed),
-        status: 'completed',
-        isFree: true,
-      };
-    }
 
     if (dto.provider === 'manual') {
       return {
