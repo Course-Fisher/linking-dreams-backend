@@ -13,7 +13,11 @@ import {
   sessionAdditionalFields,
   userAdditionalFields,
 } from './auth-plugins';
-import { buildSocialProviders } from './auth-social-providers';
+import {
+  APPLE_ORIGIN,
+  buildSocialProviders,
+  isAppleSignInEnabled,
+} from './auth-social-providers';
 
 @Module({
   imports: [
@@ -80,7 +84,9 @@ import { buildSocialProviders } from './auth-social-providers';
             }),
             disabledPaths: ['/is-username-available'],
             databaseHooks: {},
-            trustedOrigins: trustedOrigins,
+            trustedOrigins: isAppleSignInEnabled(config)
+              ? [...trustedOrigins, APPLE_ORIGIN]
+              : trustedOrigins,
             advanced: {
               cookiePrefix: 'cf-auth',
               ...(isCrossSiteDeploy
