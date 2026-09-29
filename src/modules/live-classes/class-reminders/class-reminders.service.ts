@@ -119,15 +119,23 @@ export class ClassRemindersService {
     kind: ReminderKind,
   ): Promise<boolean> {
     try {
-      await this.database.insert(schema.classReminderLog).values({
-        courseId: target.courseId,
-        moduleId: target.moduleId,
-        classDate: this.toLocalDateString(target.liveStartedAt),
-        kind,
-      });
-      return true;
+      const inserted = await this.database
+        .insert(schema.classReminderLog)
+        .values({
+          courseId: target.courseId,
+          moduleId: target.moduleId,
+          classDate: this.toLocalDateString(target.liveStartedAt),
+          kind,
+        })
+        .onConflictDoNothing({
+          target: [
+            schema.classReminderLog.moduleId,
+            schema.classReminderLog.kind,
+          ],
+        })
+        .returning({ id: schema.classReminderLog.id });
+      return inserted.length > 0;
     } catch (error) {
-      if ((error as { code?: string }).code === '23505') return false;
       this.logger.error('Failed to claim class reminder slot', error as Error);
       return false;
     }
