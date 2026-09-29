@@ -156,28 +156,15 @@ export class NotificationsListener {
     courseId: number;
     teacherId: string;
     title: string;
-    studentIds: string[];
   }) {
     try {
-      const studentNotifications = this.notificationsService.createMany(
-        payload.studentIds.map((studentId) => ({
-          userId: studentId,
-          type: 'course_published' as const,
-          relatedId: payload.courseId,
-          message: `"${payload.title}" is available again.`,
-        })),
-      );
-
-      const instructorNotification = payload.teacherId
-        ? this.notificationsService.create({
-            userId: payload.teacherId,
-            type: 'course_published',
-            relatedId: payload.courseId,
-            message: `Your course "${payload.title}" is now published.`,
-          })
-        : Promise.resolve();
-
-      await Promise.all([studentNotifications, instructorNotification]);
+      if (!payload.teacherId) return;
+      await this.notificationsService.create({
+        userId: payload.teacherId,
+        type: 'course_published',
+        relatedId: payload.courseId,
+        message: `Your course "${payload.title}" is now published.`,
+      });
     } catch (error) {
       this.logger.error('Failed to handle course.published', error);
     }
@@ -188,28 +175,15 @@ export class NotificationsListener {
     courseId: number;
     teacherId: string;
     title: string;
-    studentIds: string[];
   }) {
     try {
-      const studentNotifications = this.notificationsService.createMany(
-        payload.studentIds.map((studentId) => ({
-          userId: studentId,
-          type: 'course_unpublished' as const,
-          relatedId: payload.courseId,
-          message: `"${payload.title}" is temporarily unavailable. Your enrollment is kept.`,
-        })),
-      );
-
-      const instructorNotification = payload.teacherId
-        ? this.notificationsService.create({
-            userId: payload.teacherId,
-            type: 'course_unpublished',
-            relatedId: payload.courseId,
-            message: `Your course "${payload.title}" was unpublished.`,
-          })
-        : Promise.resolve();
-
-      await Promise.all([studentNotifications, instructorNotification]);
+      if (!payload.teacherId) return;
+      await this.notificationsService.create({
+        userId: payload.teacherId,
+        type: 'course_unpublished',
+        relatedId: payload.courseId,
+        message: `Your course "${payload.title}" was unpublished.`,
+      });
     } catch (error) {
       this.logger.error('Failed to handle course.unpublished', error);
     }
