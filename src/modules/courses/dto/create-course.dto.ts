@@ -106,6 +106,10 @@ export class CreateCourseDto {
   @IsOptional()
   hasCertificate?: boolean;
 
+  @IsBoolean()
+  @IsOptional()
+  enrollmentOpen?: boolean;
+
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => value || undefined)
   @IsDateString()

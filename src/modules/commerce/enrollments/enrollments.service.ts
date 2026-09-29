@@ -219,6 +219,7 @@ export class EnrollmentsService {
           discountEndsAt: true,
           isFree: true,
           isPublished: true,
+          enrollmentOpen: true,
           teacherId: true,
         },
       }),
@@ -226,6 +227,10 @@ export class EnrollmentsService {
 
     if (!course || !course.isPublished) {
       throw new NotFoundException('Course not found');
+    }
+
+    if (!course.enrollmentOpen && !existing && !pending) {
+      throw new ForbiddenException('Enrollment is closed for this course');
     }
 
     const wantsFreeTier = dto.mode === 'free';

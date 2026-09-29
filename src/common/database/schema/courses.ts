@@ -105,6 +105,7 @@ export const courses = pgTable(
 
     isFree: boolean('is_free').default(false).notNull(),
     isPublished: boolean('is_published').default(false).notNull(),
+    enrollmentOpen: boolean('enrollment_open').default(true).notNull(),
     status: courseStatusEnum('status').notNull().default('draft'),
     splitPercentage: numeric('split_percentage', { precision: 5, scale: 2 }),
 

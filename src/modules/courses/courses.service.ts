@@ -87,6 +87,7 @@ export const PUBLIC_COURSE_CARD_COLUMNS = {
   type: true,
   price: true,
   isFeatured: true,
+  enrollmentOpen: true,
   thumbnail: true,
   discountedPrice: true,
   promotionalVideo: true,
