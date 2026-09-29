@@ -64,17 +64,17 @@ export const TYPES_BY_CATEGORY: Record<
 
 const TYPE_LABELS: Record<NotificationType, string> = {
   announcement: 'Announcement',
-  review: 'Course review',
-  enrollment: 'Enrollment',
+  review: 'Course rating',
+  enrollment: 'New enrollment',
   course_published: 'Course published',
   course_unpublished: 'Course unpublished',
   course_rejected: 'Course rejected',
-  course_review_reply: 'Review thread reply',
-  course_review_submitted: 'Review submitted',
+  course_review_reply: 'Course review reply',
+  course_review_submitted: 'Submitted for review',
   course_price_split: 'Price split updated',
   course_completed: 'Course completed',
-  transaction_initiated: 'Payment started',
-  transaction_completed: 'Payment completed',
+  transaction_initiated: 'Payment pending',
+  transaction_completed: 'Payment update',
   welcome: 'Welcome',
   instructor_application: 'Instructor application',
   instructor_approved: 'Instructor approved',
@@ -87,19 +87,19 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   refund_rejected: 'Refund rejected',
   payout_released: 'Payout released',
   student_checked_in: 'Student checked in',
-  module_published: 'Module published',
-  module_assignment: 'Assignment',
+  module_published: 'Live class published',
+  module_assignment: 'New assignment',
   module_assignment_submitted: 'Assignment submitted',
-  module_note: 'Module note',
-  module_resource: 'Module resource',
-  module_announcement: 'Module announcement',
-  module_query: 'Module query',
-  offer_responded: 'Offer responded',
+  module_note: 'Class note',
+  module_resource: 'Class resource',
+  module_announcement: 'Class announcement',
+  module_query: 'Class question',
+  offer_responded: 'Offer response',
   forum_thread: 'Forum thread',
   forum_reply: 'Forum reply',
   forum_reported: 'Content reported',
   forum_moderated: 'Content moderated',
-  class_reminder: 'Class starting soon',
+  class_reminder: 'Class reminder',
   class_cancelled: 'Class cancelled',
   promotion: 'Promotion',
 };
@@ -190,6 +190,10 @@ export const SENDABLE_NOTIFICATION_TYPES: readonly NotificationType[] = [
   'certificate_issued',
   'class_reminder',
 ];
+
+export function notificationTitle(type: NotificationType): string {
+  return TYPE_LABELS[type];
+}
 
 export function getSendableTypes() {
   return SENDABLE_NOTIFICATION_TYPES.map((type) => ({

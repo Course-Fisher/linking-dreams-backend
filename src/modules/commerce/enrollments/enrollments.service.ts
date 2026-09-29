@@ -457,6 +457,7 @@ export class EnrollmentsService {
 
     this.eventEmitter.emit('transaction.initiated', {
       transactionId: transaction.id,
+      provider: dto.provider ?? 'esewa',
       studentId: session.user.id,
       studentName: session.user.name,
       teacherId: course.teacherId,

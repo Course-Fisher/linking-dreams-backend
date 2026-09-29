@@ -27,6 +27,7 @@ import { schema } from '@db/schema';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { MemberScopeService } from '@shared/member-scope.service';
+import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { paginate } from '@utils/pagination.util';
 import {
   PENDING_VERIFICATION,
@@ -144,6 +145,7 @@ export class CoursesService {
     private readonly memberScope: MemberScopeService,
     private readonly instructorPublicProfile: InstructorPublicProfileService,
     private readonly resourcesService: ResourcesService,
+    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   private async assertCourseInScope(
@@ -1174,10 +1176,8 @@ export class CoursesService {
     });
 
     if (shouldNotify || shouldNotifyUnpublish) {
-      const enrollments = await this.database
-        .selectDistinct({ studentId: schema.enrollments.studentId })
-        .from(schema.enrollments)
-        .where(eq(schema.enrollments.courseId, id));
+      const studentIds =
+        await this.studentAccess.getCourseAudienceStudentIds(id);
 
       this.eventEmitter.emit(
         shouldNotify ? 'course.published' : 'course.unpublished',
@@ -1185,7 +1185,7 @@ export class CoursesService {
           courseId: id,
           teacherId: updatedCourse.teacherId,
           title: updatedCourse.title,
-          studentIds: enrollments.map((e) => e.studentId),
+          studentIds,
         },
       );
     }

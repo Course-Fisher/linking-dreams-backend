@@ -41,6 +41,7 @@ import { SetNotificationPreferencesDto } from './dto/set-notification-preference
 import { UpdateNotificationDto } from './dto/update-notification.dto';
 import { PushService } from './push.service';
 import { buildDeepLink, resolveTarget } from './notification-target';
+import { notificationTitle } from './notification-categories';
 
 type Notification = typeof schema.notifications.$inferSelect;
 
@@ -249,7 +250,10 @@ export class NotificationsService {
 
       const result = await this.pushService.sendToTokens(
         tokens,
-        { title: 'Coursefisher', body: notification.message },
+        {
+          title: notificationTitle(notification.type),
+          body: notification.message,
+        },
         {
           notificationId: String(notification.id),
           type: notification.type,
@@ -512,9 +516,13 @@ export class NotificationsService {
       CreateNotificationDto,
       'type' | 'message' | 'relatedId' | 'targetType' | 'targetCourseId'
     >,
+    permission: { resource: string; action: string },
   ): Promise<string[]> {
     const adminUserIds =
-      await this.organizationService.getPlatformAdminUserIds();
+      await this.organizationService.getPlatformUserIdsWithPermission(
+        permission.resource,
+        permission.action,
+      );
 
     await this.createMany(
       adminUserIds.map((userId) => ({ ...notification, userId })),
