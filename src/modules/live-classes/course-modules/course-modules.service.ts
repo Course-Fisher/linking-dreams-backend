@@ -182,7 +182,7 @@ export class CourseModulesService {
       .returning();
 
     if (created.isPublished) {
-      await this.emitPublished(created);
+      await this.emitPublished(created, session.user.id);
     }
 
     return created;
@@ -392,7 +392,7 @@ export class CourseModulesService {
     }
 
     if (updated.isPublished && !current.isPublished) {
-      await this.emitPublished(updated);
+      await this.emitPublished(updated, session.user.id);
     }
 
     return updated;
@@ -992,6 +992,7 @@ export class CourseModulesService {
 
   private async emitPublished(
     courseModule: typeof schema.courseModules.$inferSelect,
+    publishedById: string,
   ) {
     const [course] = await this.database
       .select({ teacherId: schema.courses.teacherId })
@@ -1003,6 +1004,7 @@ export class CourseModulesService {
       moduleId: courseModule.id,
       courseId: courseModule.courseId,
       teacherId: course?.teacherId ?? null,
+      publishedById,
       title: courseModule.title,
     });
   }
@@ -1010,22 +1012,17 @@ export class CourseModulesService {
   private async emitCancelled(
     courseModule: typeof schema.courseModules.$inferSelect,
   ) {
-    const rows = await this.database
-      .selectDistinct({ studentId: schema.enrollments.studentId })
-      .from(schema.enrollments)
-      .where(
-        and(
-          eq(schema.enrollments.courseId, courseModule.courseId),
-          eq(schema.enrollments.status, 'active'),
-        ),
-      );
+    const studentIds = await this.studentAccess.getModuleAudienceStudentIds(
+      courseModule.id,
+      courseModule.courseId,
+    );
 
     this.eventEmitter.emit('module.cancelled', {
       moduleId: courseModule.id,
       courseId: courseModule.courseId,
       moduleTitle: courseModule.title,
       cancellationReason: courseModule.cancellationReason,
-      studentIds: rows.map((r) => r.studentId),
+      studentIds,
     });
   }
 }

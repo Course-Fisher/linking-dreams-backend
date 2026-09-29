@@ -121,11 +121,7 @@ export class AnnouncementsService {
         courseId,
       );
     }
-    const rows = await this.database
-      .select({ studentId: schema.enrollments.studentId })
-      .from(schema.enrollments)
-      .where(eq(schema.enrollments.courseId, courseId));
-    return rows.map((r) => r.studentId);
+    return this.studentAccess.getCourseAudienceStudentIds(courseId);
   }
 
   private async resolveSectionCourseId(sectionId: number): Promise<number> {

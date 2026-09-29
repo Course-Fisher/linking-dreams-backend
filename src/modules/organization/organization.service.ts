@@ -219,6 +219,77 @@ export class OrganizationService implements OnApplicationBootstrap {
     return rows.map((row) => row.userId);
   }
 
+  async getPlatformUserIdsWithPermission(
+    resource: string,
+    action: string,
+  ): Promise<string[]> {
+    const rows = await this.database
+      .select({
+        userId: schema.member.userId,
+        role: schema.member.role,
+        organizationId: schema.organization.id,
+      })
+      .from(schema.member)
+      .innerJoin(
+        schema.organization,
+        eq(schema.member.organizationId, schema.organization.id),
+      )
+      .where(eq(schema.organization.slug, PLATFORM_ORG_SLUG));
+    if (rows.length === 0) return [];
+
+    const dynamicRoles = await this.database.query.organizationRole.findMany({
+      where: eq(schema.organizationRole.organizationId, rows[0].organizationId),
+    });
+
+    return rows
+      .filter((row) =>
+        this.grantedPermissions(
+          this.parseRoleNames(row.role),
+          'platform',
+          dynamicRoles,
+        )[resource]?.has(action),
+      )
+      .map((row) => row.userId);
+  }
+
+  private parseRoleNames(role: string): string[] {
+    return role
+      .split(',')
+      .map((name) => name.trim())
+      .filter((name) => name.length > 0);
+  }
+
+  private grantedPermissions(
+    roleNames: string[],
+    organizationKind: string,
+    dynamicRoles: { role: string; permission: string }[],
+  ): Record<string, Set<string>> {
+    const granted: Record<string, Set<string>> = {};
+    const add = (permission: Record<string, readonly string[]>) => {
+      for (const [resource, actions] of Object.entries(permission)) {
+        granted[resource] ??= new Set();
+        for (const action of actions) granted[resource].add(action);
+      }
+    };
+
+    const staticRoles = STATIC_ROLES_BY_KIND[organizationKind] ?? {};
+    for (const roleName of roleNames) {
+      const builtIn = staticRoles[roleName];
+      if (builtIn) add(builtIn.statements);
+    }
+
+    for (const row of dynamicRoles) {
+      if (!roleNames.includes(row.role)) continue;
+      try {
+        add(JSON.parse(row.permission) as Record<string, string[]>);
+      } catch {
+        this.logger.warn(`Unparseable permission on role ${row.role}`);
+      }
+    }
+
+    return granted;
+  }
+
   private async getOrCreatePlatformOrganizationDirect() {
     const existing = await this.database.query.organization.findFirst({
       where: eq(schema.organization.slug, PLATFORM_ORG_SLUG),
@@ -373,37 +444,14 @@ export class OrganizationService implements OnApplicationBootstrap {
     });
     if (!member) return {};
 
-    const roleNames = member.role
-      .split(',')
-      .map((role) => role.trim())
-      .filter((role) => role.length > 0);
-
-    const granted: Record<string, Set<string>> = {};
-    const add = (permission: Record<string, readonly string[]>) => {
-      for (const [resource, actions] of Object.entries(permission)) {
-        granted[resource] ??= new Set();
-        for (const action of actions) granted[resource].add(action);
-      }
-    };
-
-    const staticRoles = STATIC_ROLES_BY_KIND[organizationKind] ?? {};
-    for (const roleName of roleNames) {
-      const builtIn = staticRoles[roleName];
-      if (builtIn) add(builtIn.statements);
-    }
-
     const dynamicRoles = await this.database.query.organizationRole.findMany({
       where: eq(schema.organizationRole.organizationId, organizationId),
     });
-    for (const row of dynamicRoles) {
-      if (!roleNames.includes(row.role)) continue;
-      try {
-        const parsed = JSON.parse(row.permission) as Record<string, string[]>;
-        add(parsed);
-      } catch {
-        this.logger.warn(`Unparseable permission on role ${row.role}`);
-      }
-    }
+    const granted = this.grantedPermissions(
+      this.parseRoleNames(member.role),
+      organizationKind,
+      dynamicRoles,
+    );
 
     return Object.fromEntries(
       Object.entries(granted).map(([resource, actions]) => [

@@ -193,6 +193,19 @@ export class StudentCourseAccessService {
     ];
   }
 
+  async getCourseAudienceStudentIds(courseId: number): Promise<string[]> {
+    const rows = await this.database
+      .selectDistinct({ studentId: schema.enrollments.studentId })
+      .from(schema.enrollments)
+      .where(
+        and(
+          eq(schema.enrollments.courseId, courseId),
+          inArray(schema.enrollments.status, [...ACCESS_STATUSES]),
+        ),
+      );
+    return rows.map((r) => r.studentId);
+  }
+
   async getEnrolledStudentIds(
     courseId: number,
     studentIds: string[],

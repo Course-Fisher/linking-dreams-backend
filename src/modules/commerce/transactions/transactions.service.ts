@@ -764,6 +764,7 @@ export class TransactionsService {
   ) {
     const transaction = await this.database.query.transactions.findFirst({
       where: eq(schema.transactions.id, id),
+      with: { course: { columns: { title: true } } },
     });
 
     if (!transaction) {
@@ -802,6 +803,12 @@ export class TransactionsService {
         invoiceImage: schema.transactions.invoiceImage,
         createdAt: schema.transactions.createdAt,
       });
+
+    this.eventEmitter.emit('transaction.proof_submitted', {
+      transactionId: id,
+      studentName: session.user.name,
+      courseTitle: transaction.course.title,
+    });
 
     return this.withStudentSignedImageUrls(updated);
   }
