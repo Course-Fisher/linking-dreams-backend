@@ -10,7 +10,6 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
-import { StudentCourseAccessService } from '@shared/student-course-access.service';
 
 @Injectable()
 export class CourseReviewService {
@@ -18,7 +17,6 @@ export class CourseReviewService {
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
-    private readonly studentAccess: StudentCourseAccessService,
   ) {}
 
   async getThread(courseId: number) {
@@ -223,14 +221,10 @@ export class CourseReviewService {
     });
 
     if (!course.isPublished) {
-      const studentIds =
-        await this.studentAccess.getCourseAudienceStudentIds(courseId);
-
       this.eventEmitter.emit('course.published', {
         courseId,
         teacherId: updated.teacherId,
         title: updated.title,
-        studentIds,
       });
     }
 
