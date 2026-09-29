@@ -9,6 +9,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { DOCUMENT_UPLOAD_OPTIONS } from '@utils/upload.util';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
@@ -23,7 +24,7 @@ export class ModuleQueriesController {
   constructor(private readonly moduleQueriesService: ModuleQueriesService) {}
 
   @Post('modules/:moduleId/queries')
-  @UseInterceptors(FilesInterceptor('files', 10))
+  @UseInterceptors(FilesInterceptor('files', 10, DOCUMENT_UPLOAD_OPTIONS))
   startOrContinue(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @Body() dto: CreateModuleQueryDto,
@@ -55,7 +56,7 @@ export class ModuleQueriesController {
   }
 
   @Post('module-queries/:id/messages')
-  @UseInterceptors(FilesInterceptor('files', 10))
+  @UseInterceptors(FilesInterceptor('files', 10, DOCUMENT_UPLOAD_OPTIONS))
   reply(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateQueryMessageDto,

@@ -9,6 +9,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { DOCUMENT_UPLOAD_OPTIONS } from '@utils/upload.util';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
@@ -39,7 +40,7 @@ export class AssignmentsController {
     resource: 'assignments',
     action: 'create',
   })
-  @UseInterceptors(FilesInterceptor('files', 10))
+  @UseInterceptors(FilesInterceptor('files', 10, DOCUMENT_UPLOAD_OPTIONS))
   submit(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: SubmitAssignmentDto,

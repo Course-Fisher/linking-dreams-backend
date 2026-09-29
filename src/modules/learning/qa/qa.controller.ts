@@ -12,6 +12,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { DOCUMENT_UPLOAD_OPTIONS } from '@utils/upload.util';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
@@ -29,7 +30,7 @@ export class QaController {
   constructor(private readonly qaService: QaService) {}
 
   @Post('courses/:courseId/questions')
-  @UseInterceptors(FilesInterceptor('files', 10))
+  @UseInterceptors(FilesInterceptor('files', 10, DOCUMENT_UPLOAD_OPTIONS))
   createQuestion(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() dto: CreateQuestionDto,
@@ -78,7 +79,7 @@ export class QaController {
   }
 
   @Post('questions/:id/answers')
-  @UseInterceptors(FilesInterceptor('files', 10))
+  @UseInterceptors(FilesInterceptor('files', 10, DOCUMENT_UPLOAD_OPTIONS))
   createAnswer(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateAnswerDto,

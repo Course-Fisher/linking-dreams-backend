@@ -8,6 +8,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { DOCUMENT_UPLOAD_OPTIONS } from '@utils/upload.util';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiExcludeController } from '@nestjs/swagger';
 
@@ -35,7 +36,7 @@ export class InstructorProfilesController {
   ) {}
 
   @Post('me')
-  @UseInterceptors(FilesInterceptor('documents', 10))
+  @UseInterceptors(FilesInterceptor('documents', 10, DOCUMENT_UPLOAD_OPTIONS))
   createMyProfile(
     @Body() dto: CreateProfileDto,
     @UploadedFiles() documents: Express.Multer.File[],
@@ -66,7 +67,7 @@ export class InstructorProfilesController {
   }
 
   @Patch('me')
-  @UseInterceptors(FilesInterceptor('documents', 10))
+  @UseInterceptors(FilesInterceptor('documents', 10, DOCUMENT_UPLOAD_OPTIONS))
   updateMyProfile(
     @Body() dto: UpdateProfileDto,
     @UploadedFiles() documents: Express.Multer.File[],

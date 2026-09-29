@@ -12,6 +12,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { DOCUMENT_UPLOAD_OPTIONS } from '@utils/upload.util';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
@@ -30,7 +31,7 @@ export class ForumsController {
   constructor(private readonly forumsService: ForumsService) {}
 
   @Post('courses/:courseId/forum/threads')
-  @UseInterceptors(FilesInterceptor('files', 10))
+  @UseInterceptors(FilesInterceptor('files', 10, DOCUMENT_UPLOAD_OPTIONS))
   createThread(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() dto: CreateThreadDto,
@@ -100,7 +101,7 @@ export class ForumsController {
   }
 
   @Post('forum/threads/:id/posts')
-  @UseInterceptors(FilesInterceptor('files', 10))
+  @UseInterceptors(FilesInterceptor('files', 10, DOCUMENT_UPLOAD_OPTIONS))
   createPost(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreatePostDto,

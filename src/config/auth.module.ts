@@ -83,6 +83,24 @@ import {
                 }),
             }),
             disabledPaths: ['/is-username-available'],
+            rateLimit: {
+              enabled: true,
+              window: 60,
+              max: 100,
+              customRules: {
+                '/sign-in/email': { window: 60, max: 5 },
+                '/sign-up/email': { window: 60, max: 5 },
+                '/sign-in/email-otp': { window: 60, max: 5 },
+                '/email-otp/send-verification-otp': { window: 60, max: 3 },
+                '/email-otp/check-verification-otp': { window: 60, max: 5 },
+                '/email-otp/reset-password': { window: 300, max: 5 },
+                '/forget-password/email-otp': { window: 300, max: 3 },
+                '/request-password-reset': { window: 300, max: 3 },
+                '/reset-password': { window: 300, max: 5 },
+                '/change-password': { window: 60, max: 5 },
+                '/send-verification-email': { window: 300, max: 3 },
+              },
+            },
             databaseHooks: {},
             trustedOrigins: isAppleSignInEnabled(config)
               ? [...trustedOrigins, APPLE_ORIGIN]
