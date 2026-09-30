@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { betterAuth } from 'better-auth';
@@ -75,6 +75,34 @@ import {
                 }
                 await emails.sendOtp(email, otp, type);
               },
+              sendPhoneOTP: async ({ phoneNumber, code }) => {
+                const smsUrl = config.get<string>('SMS_API_URL');
+                if (!smsUrl) {
+                  Logger.warn(
+                    `SMS_API_URL unset; OTP for ${phoneNumber}: ${code}`,
+                    'PhoneOTP',
+                  );
+                  return;
+                }
+                const response = await fetch(smsUrl, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${config.get<string>('SMS_API_TOKEN') ?? ''}`,
+                  },
+                  body: JSON.stringify({
+                    to: phoneNumber,
+                    from: config.get<string>('SMS_SENDER_ID'),
+                    text: `Your Coursefisher verification code is ${code}`,
+                  }),
+                });
+                if (!response.ok) {
+                  Logger.error(
+                    `SMS send failed: ${response.status}`,
+                    'PhoneOTP',
+                  );
+                }
+              },
               sendInvitationEmail: (data) =>
                 emails.sendOrganizationInvite(data.email, {
                   inviterName: data.inviter.user.name,
@@ -82,7 +110,12 @@ import {
                   url: `${dashboardUrl}/accept-invite?id=${data.invitation.id}`,
                 }),
             }),
-            disabledPaths: ['/is-username-available'],
+            disabledPaths: [
+              '/is-username-available',
+              '/sign-in/phone-number',
+              '/phone-number/request-password-reset',
+              '/phone-number/reset-password',
+            ],
             rateLimit: {
               enabled: true,
               window: 60,
@@ -99,6 +132,8 @@ import {
                 '/reset-password': { window: 300, max: 5 },
                 '/change-password': { window: 60, max: 5 },
                 '/send-verification-email': { window: 300, max: 3 },
+                '/phone-number/send-otp': { window: 300, max: 3 },
+                '/phone-number/verify': { window: 60, max: 5 },
               },
             },
             databaseHooks: {},

@@ -25,6 +25,7 @@ export const appSettings = pgTable('app_settings', {
   siteDescription: text('site_description'),
   supportEmail: varchar('support_email', { length: 255 }),
   contactPhone: varchar('contact_phone', { length: 50 }),
+  supportWhatsapp: varchar('support_whatsapp', { length: 50 }),
 
   contactAddress: text('contact_address'),
   contactHours: varchar('contact_hours', { length: 255 }),

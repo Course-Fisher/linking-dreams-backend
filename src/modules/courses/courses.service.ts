@@ -13,8 +13,10 @@ import {
   desc,
   eq,
   inArray,
+  isNull,
   ne,
   notInArray,
+  or,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -24,6 +26,9 @@ import slugify from 'slugify';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { ConfigService } from '@nestjs/config';
+import { StorageService } from '@storage/storage.service';
+import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { MemberScopeService } from '@shared/member-scope.service';
@@ -42,6 +47,11 @@ import {
   normalizeDiscountWindow,
 } from './pricing-rules';
 import {
+  computeLabels,
+  publicVisibilityCondition,
+  resolvePublicPrice,
+} from './course-showcase';
+import {
   DEFAULT_BUNDLE_TITLE,
   DEFAULT_SECTION_TITLE,
   planCourseScaffold,
@@ -56,11 +66,12 @@ interface CoursesQueryParams {
   page?: number;
   limit?: number;
   categoryId?: number;
+  categoryIds?: number[];
   teacherId?: string;
   isFeatured?: boolean;
   level?: 'beginner' | 'intermediate' | 'advanced';
   type?: CourseType;
-  sortBy?: 'newest' | 'popular' | 'trending';
+  sortBy?: 'newest' | 'popular' | 'trending' | 'top_rated';
   sortField?: 'title' | 'price' | 'createdAt' | 'status';
   sortOrder?: 'asc' | 'desc';
   minPrice?: number;
@@ -90,6 +101,11 @@ export const PUBLIC_COURSE_CARD_COLUMNS = {
   enrollmentOpen: true,
   thumbnail: true,
   discountedPrice: true,
+  discountStartsAt: true,
+  discountEndsAt: true,
+  isValueForMoney: true,
+  labelOverride: true,
+  totalSeats: true,
   promotionalVideo: true,
   startTime: true,
   endTime: true,
@@ -124,6 +140,8 @@ const STAFF_COURSE_COLUMNS = {
   discountStartsAt: true,
   discountEndsAt: true,
   hasCertificate: true,
+  isHiddenFromApp: true,
+  includes: true,
 } as const;
 
 const STAFF_COURSE_RELATIONS = {
@@ -132,6 +150,8 @@ const STAFF_COURSE_RELATIONS = {
   },
   teacher: { columns: { id: true, name: true, email: true } },
 } as const;
+
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
 
 @Injectable()
 export class CoursesService {
@@ -144,6 +164,9 @@ export class CoursesService {
     private readonly memberScope: MemberScopeService,
     private readonly instructorPublicProfile: InstructorPublicProfileService,
     private readonly resourcesService: ResourcesService,
+    private readonly storage: StorageService,
+    private readonly studentAccess: StudentCourseAccessService,
+    private readonly config: ConfigService,
   ) {}
 
   private async assertCourseInScope(
@@ -269,6 +292,7 @@ export class CoursesService {
   private buildCourseFilterConditions(params: {
     scopeCondition?: SQL;
     categoryId?: number;
+    categoryIds?: number[];
     teacherId?: string;
     isFeatured?: boolean;
     level?: 'beginner' | 'intermediate' | 'advanced';
@@ -282,6 +306,8 @@ export class CoursesService {
     if (params.scopeCondition) conditions.push(params.scopeCondition);
     if (params.categoryId !== undefined)
       conditions.push(eq(schema.courses.categoryId, params.categoryId));
+    if (params.categoryIds && params.categoryIds.length > 0)
+      conditions.push(inArray(schema.courses.categoryId, params.categoryIds));
     if (params.teacherId !== undefined)
       conditions.push(eq(schema.courses.teacherId, params.teacherId));
     if (params.isFeatured !== undefined)
@@ -300,12 +326,33 @@ export class CoursesService {
     return conditions;
   }
 
+  async expandCategoryIds(ids: number[]): Promise<number[]> {
+    if (ids.length === 0) return [];
+    const result = await this.database.execute<{ id: number }>(sql`
+      WITH RECURSIVE tree AS (
+        SELECT id FROM ${schema.categories} WHERE id IN (${sql.join(
+          ids.map((id) => sql`${id}`),
+          sql`, `,
+        )})
+        UNION
+        SELECT c.id FROM ${schema.categories} c JOIN tree t ON c.parent_id = t.id
+      )
+      SELECT id FROM tree
+    `);
+    return result.rows.map((r) => Number(r.id));
+  }
+
   async findAll(params: CoursesQueryParams) {
+    const scopeIds = [
+      ...(params.categoryIds ?? []),
+      ...(params.categoryId !== undefined ? [params.categoryId] : []),
+    ];
+    const categoryIds =
+      scopeIds.length > 0 ? await this.expandCategoryIds(scopeIds) : undefined;
     const {
       search,
       page = 1,
       limit = 10,
-      categoryId,
       teacherId,
       isFeatured,
       level,
@@ -341,22 +388,34 @@ export class CoursesService {
       .select({
         courseId: schema.reviews.courseId,
         avgRating: sql<string>`AVG(${schema.reviews.rating})`.as('avg_rating'),
+        reviewsCount: sql<number>`COUNT(*)`.as('reviews_count'),
       })
       .from(schema.reviews)
       .groupBy(schema.reviews.courseId)
       .as('rating_agg');
 
     const conditions: SQL[] = [
-      eq(schema.courses.isPublished, true),
+      publicVisibilityCondition(),
       ...this.buildCourseFilterConditions({
-        categoryId,
+        categoryIds,
         teacherId,
         isFeatured,
         level,
         type,
-        search,
       }),
     ];
+
+    const term = search?.trim();
+    const likeAnywhere = term ? `%${escapeLike(term)}%` : null;
+    if (term && likeAnywhere) {
+      conditions.push(
+        sql`(${schema.courses.title} ILIKE ${likeAnywhere}
+          OR ${schema.courses.subtitle} ILIKE ${likeAnywhere}
+          OR EXISTS (SELECT 1 FROM ${schema.categories} WHERE ${schema.categories.id} = ${schema.courses.categoryId} AND ${schema.categories.title} ILIKE ${likeAnywhere})
+          OR EXISTS (SELECT 1 FROM ${schema.user} WHERE ${schema.user.id} = ${schema.courses.teacherId} AND ${schema.user.name} ILIKE ${likeAnywhere}))`,
+      );
+    }
+
     if (minPrice !== undefined)
       conditions.push(
         sql`COALESCE(${schema.courses.discountedPrice}, ${schema.courses.price}, 0)::numeric >= ${minPrice}`,
@@ -370,12 +429,26 @@ export class CoursesService {
         sql`COALESCE(${ratingAgg.avgRating}, 0)::numeric >= ${minRating}`,
       );
 
-    const orderColumn =
+    const primaryOrder =
       sortBy === 'popular'
         ? desc(sql`COALESCE(${enrollmentAgg.total}, 0)`)
         : sortBy === 'trending'
           ? desc(sql`COALESCE(${enrollmentAgg.recent}, 0)`)
-          : desc(schema.courses.createdAt);
+          : sortBy === 'top_rated'
+            ? desc(
+                sql`((COALESCE(${ratingAgg.reviewsCount}, 0) * COALESCE(${ratingAgg.avgRating}, 0)::numeric) + 5 * 3.5) / (COALESCE(${ratingAgg.reviewsCount}, 0) + 5)`,
+              )
+            : desc(schema.courses.createdAt);
+
+    const orderBy: SQL[] = [
+      ...(term && likeAnywhere
+        ? [
+            sql`CASE WHEN ${schema.courses.title} ILIKE ${`${escapeLike(term)}%`} THEN 0 WHEN ${schema.courses.title} ILIKE ${likeAnywhere} THEN 1 ELSE 2 END`,
+          ]
+        : []),
+      primaryOrder,
+      desc(schema.courses.createdAt),
+    ];
 
     const [{ total }] = await this.database
       .select({ total: count() })
@@ -385,68 +458,138 @@ export class CoursesService {
       .where(and(...conditions));
 
     const idRows = await this.database
-      .select({
-        id: schema.courses.id,
-        avgRating: sql<string | null>`${ratingAgg.avgRating}`,
-      })
+      .select({ id: schema.courses.id })
       .from(schema.courses)
       .leftJoin(enrollmentAgg, eq(schema.courses.id, enrollmentAgg.courseId))
       .leftJoin(ratingAgg, eq(schema.courses.id, ratingAgg.courseId))
       .where(and(...conditions))
-      .orderBy(orderColumn)
+      .orderBy(...orderBy)
       .limit(limit + 1)
       .offset(offset);
 
     if (idRows.length === 0) return { ...paginate([], limit, page), total };
 
-    const orderedIds = idRows.map((r) => r.id);
-    const ratingById = new Map(idRows.map((r) => [r.id, r.avgRating]));
+    const cards = await this.loadCardsInOrder(idRows.map((r) => r.id));
+    return { ...paginate(cards, limit, page), total };
+  }
 
+  private async loadCardsInOrder(ids: number[]) {
+    if (ids.length === 0) return [];
     const courses = await this.database.query.courses.findMany({
-      where: inArray(schema.courses.id, orderedIds),
+      where: inArray(schema.courses.id, ids),
       columns: PUBLIC_COURSE_CARD_COLUMNS,
       with: PUBLIC_COURSE_CARD_RELATIONS,
     });
     const courseById = new Map(courses.map((c) => [c.id, c]));
-
-    const sectionCounts = await this.database
-      .select({
-        courseId: schema.sections.courseId,
-        count: count(schema.sections.id),
-      })
-      .from(schema.sections)
-      .where(inArray(schema.sections.courseId, orderedIds))
-      .groupBy(schema.sections.courseId);
-    const studentCountMap = new Map(
-      sectionCounts.map((c) => [c.courseId, c.count]),
-    );
-
-    const ordered = orderedIds
+    const ordered = ids
       .map((id) => courseById.get(id))
-      .filter((c): c is NonNullable<typeof c> => c !== undefined)
-      .map((c) => {
-        const rating = ratingById.get(c.id);
-        return {
-          ...c,
-          sectionsCount: studentCountMap.get(c.id) ?? 0,
-          avgRating: rating ? Number(rating) : null,
-        };
-      });
-
-    return { ...paginate(ordered, limit, page), total };
+      .filter((c): c is NonNullable<typeof c> => c !== undefined);
+    return this.enrichCourseCards(ordered);
   }
 
-  async findRecommended(session: UserSession | null, limit = 10) {
+  private async getInterestCategories(studentId: string) {
+    return this.database
+      .select({
+        id: schema.categories.id,
+        slug: schema.categories.slug,
+        title: schema.categories.title,
+        thumbnail: schema.categories.thumbnail,
+      })
+      .from(schema.studentCategoryPreferences)
+      .innerJoin(
+        schema.categories,
+        eq(schema.studentCategoryPreferences.categoryId, schema.categories.id),
+      )
+      .where(eq(schema.studentCategoryPreferences.studentId, studentId));
+  }
+
+  private async curatedRail(opts: {
+    key: 'recommended' | 'featured';
+    categoryIds: number[];
+    limit: number;
+    excludeCourseIds: number[];
+    autoConditions?: SQL[];
+    autoOrder: SQL[];
+  }) {
+    const { key, limit, excludeCourseIds } = opts;
+    const categoryIds = await this.expandCategoryIds(opts.categoryIds);
+
+    const pinnedRows = await this.database
+      .select({ courseId: schema.showcaseRailCourses.courseId })
+      .from(schema.showcaseRailCourses)
+      .innerJoin(
+        schema.showcaseRails,
+        eq(schema.showcaseRailCourses.railId, schema.showcaseRails.id),
+      )
+      .where(
+        and(
+          eq(schema.showcaseRails.key, key),
+          eq(schema.showcaseRails.isActive, true),
+          categoryIds.length > 0
+            ? or(
+                isNull(schema.showcaseRails.categoryId),
+                inArray(schema.showcaseRails.categoryId, categoryIds),
+              )
+            : isNull(schema.showcaseRails.categoryId),
+        ),
+      )
+      .orderBy(
+        sql`(${schema.showcaseRails.categoryId} IS NULL)`,
+        asc(schema.showcaseRailCourses.position),
+      );
+
+    const excluded = new Set(excludeCourseIds);
+    const pinnedIds = [...new Set(pinnedRows.map((r) => r.courseId))].filter(
+      (id) => !excluded.has(id),
+    );
+
+    const visiblePinned = pinnedIds.length
+      ? await this.database
+          .select({ id: schema.courses.id })
+          .from(schema.courses)
+          .where(
+            and(
+              inArray(schema.courses.id, pinnedIds),
+              publicVisibilityCondition(),
+            ),
+          )
+      : [];
+    const visibleSet = new Set(visiblePinned.map((r) => r.id));
+    const ids = pinnedIds.filter((id) => visibleSet.has(id)).slice(0, limit);
+
+    if (ids.length < limit) {
+      const taken = [...excludeCourseIds, ...ids];
+      const autoRows = await this.database
+        .select({ id: schema.courses.id })
+        .from(schema.courses)
+        .where(
+          and(
+            publicVisibilityCondition(),
+            ...(categoryIds.length > 0
+              ? [inArray(schema.courses.categoryId, categoryIds)]
+              : []),
+            ...(opts.autoConditions ?? []),
+            ...(taken.length > 0 ? [notInArray(schema.courses.id, taken)] : []),
+          ),
+        )
+        .orderBy(...opts.autoOrder)
+        .limit(limit - ids.length);
+      ids.push(...autoRows.map((r) => r.id));
+    }
+
+    return this.loadCardsInOrder(ids);
+  }
+
+  async findRecommended(
+    session: UserSession | null,
+    limit = 10,
+    categoryId?: number,
+  ) {
     const studentId = session?.user?.id;
 
-    const [prefCategories, enrolledCategories, myEnrollments] = studentId
+    const [interests, enrolledCategories, myEnrollments] = studentId
       ? await Promise.all([
-          this.database
-            .select({
-              categoryId: schema.studentCategoryPreferences.categoryId,
-            })
-            .from(schema.studentCategoryPreferences)
-            .where(eq(schema.studentCategoryPreferences.studentId, studentId)),
+          this.getInterestCategories(studentId),
           this.database
             .selectDistinct({ categoryId: schema.courses.categoryId })
             .from(schema.enrollments)
@@ -462,51 +605,88 @@ export class CoursesService {
         ])
       : [[], [], []];
 
-    const categoryIds = [
-      ...new Set(
-        [...prefCategories, ...enrolledCategories]
-          .map((c) => c.categoryId)
-          .filter((id): id is number => id !== null),
-      ),
-    ];
-    const enrolledCourseIds = myEnrollments.map((e) => e.courseId);
-
-    const baseConditions: SQL[] = [eq(schema.courses.isPublished, true)];
-    if (enrolledCourseIds.length > 0)
-      baseConditions.push(notInArray(schema.courses.id, enrolledCourseIds));
-
-    if (categoryIds.length > 0) {
-      const courses = await this.database.query.courses.findMany({
-        where: and(
-          ...baseConditions,
-          inArray(schema.courses.categoryId, categoryIds),
+    let categoryIds: number[];
+    if (categoryId !== undefined) {
+      categoryIds = [categoryId];
+    } else if (interests.length > 0) {
+      categoryIds = interests.map((c) => c.id);
+    } else {
+      categoryIds = [
+        ...new Set(
+          enrolledCategories
+            .map((c) => c.categoryId)
+            .filter((id): id is number => id !== null),
         ),
-        limit,
-        orderBy: desc(schema.courses.createdAt),
-        columns: PUBLIC_COURSE_CARD_COLUMNS,
-        with: PUBLIC_COURSE_CARD_RELATIONS,
-      });
-      if (courses.length > 0) return this.enrichCourseCards(courses);
+      ];
     }
 
-    const fallback = await this.database.query.courses.findMany({
-      where: and(...baseConditions),
+    return this.curatedRail({
+      key: 'recommended',
+      categoryIds,
       limit,
-      orderBy: [
+      excludeCourseIds: myEnrollments.map((e) => e.courseId),
+      autoOrder: [
         desc(schema.courses.isFeatured),
         desc(schema.courses.createdAt),
       ],
-      columns: PUBLIC_COURSE_CARD_COLUMNS,
-      with: PUBLIC_COURSE_CARD_RELATIONS,
     });
-    return this.enrichCourseCards(fallback);
   }
 
-  private async enrichCourseCards<T extends { id: number }>(courses: T[]) {
+  async findFeatured(categoryIds: number[], limit = 10) {
+    return this.curatedRail({
+      key: 'featured',
+      categoryIds,
+      limit,
+      excludeCourseIds: [],
+      autoConditions: [eq(schema.courses.isFeatured, true)],
+      autoOrder: [desc(schema.courses.createdAt)],
+    });
+  }
+
+  async findShowcase(session: UserSession | null, categoryId?: number) {
+    const studentId = session?.user?.id;
+    const interests = studentId
+      ? await this.getInterestCategories(studentId)
+      : [];
+    const scopeIds =
+      categoryId !== undefined ? [categoryId] : interests.map((c) => c.id);
+
+    const [recommended, popular, topRated, featured] = await Promise.all([
+      this.findRecommended(session, 10, categoryId),
+      this.findAll({ categoryIds: scopeIds, sortBy: 'popular', limit: 10 }),
+      this.findAll({ categoryIds: scopeIds, sortBy: 'top_rated', limit: 10 }),
+      this.findFeatured(scopeIds, 10),
+    ]);
+
+    return {
+      interests,
+      selectedCategoryId: categoryId ?? null,
+      recommended,
+      popular: popular.data,
+      topRated: topRated.data,
+      featured,
+    };
+  }
+
+  private async enrichCourseCards<
+    T extends {
+      id: number;
+      isFree: boolean;
+      price: string | null;
+      discountedPrice: string | null;
+      discountStartsAt: Date | null;
+      discountEndsAt: Date | null;
+      isValueForMoney: boolean;
+      labelOverride:
+        'best_seller' | 'hot_new' | 'value_for_money' | 'none' | null;
+      totalSeats: number | null;
+      createdAt: Date;
+    },
+  >(courses: T[]) {
     if (courses.length === 0) return [];
     const ids = courses.map((c) => c.id);
 
-    const [sectionCounts, ratings] = await Promise.all([
+    const [sectionCounts, ratings, sales] = await Promise.all([
       this.database
         .select({
           courseId: schema.sections.courseId,
@@ -521,21 +701,53 @@ export class CoursesService {
           avgRating: sql<string>`AVG(${schema.reviews.rating})`.as(
             'avg_rating',
           ),
+          reviewsCount: sql<number>`COUNT(*)::int`.as('reviews_count'),
         })
         .from(schema.reviews)
         .where(inArray(schema.reviews.courseId, ids))
         .groupBy(schema.reviews.courseId),
+      this.database
+        .select({
+          courseId: schema.enrollments.courseId,
+          seatsTaken: sql<number>`COUNT(*) FILTER (WHERE ${schema.enrollments.status} IN ('active', 'completed'))::int`,
+          paidSales: sql<number>`COUNT(*) FILTER (WHERE ${schema.enrollments.status} IN ('active', 'completed') AND ${schema.enrollments.accessType} <> 'free')::int`,
+          recentPaidSales: sql<number>`COUNT(*) FILTER (WHERE ${schema.enrollments.status} IN ('active', 'completed') AND ${schema.enrollments.accessType} <> 'free' AND ${schema.enrollments.enrolledAt} >= NOW() - INTERVAL '30 days')::int`,
+        })
+        .from(schema.enrollments)
+        .where(inArray(schema.enrollments.courseId, ids))
+        .groupBy(schema.enrollments.courseId),
     ]);
 
     const sectionMap = new Map(sectionCounts.map((s) => [s.courseId, s.count]));
-    const ratingMap = new Map(ratings.map((r) => [r.courseId, r.avgRating]));
+    const ratingMap = new Map(ratings.map((r) => [r.courseId, r]));
+    const salesMap = new Map(sales.map((s) => [s.courseId, s]));
 
     return courses.map((c) => {
       const rating = ratingMap.get(c.id);
+      const sale = salesMap.get(c.id);
+      const pricing = resolvePublicPrice(c);
+      const seatsTaken = sale?.seatsTaken ?? 0;
       return {
         ...c,
+        discountedPrice:
+          pricing.discountedPrice === null
+            ? null
+            : pricing.discountedPrice.toFixed(2),
+        effectivePrice: pricing.effectivePrice,
+        originalPrice: pricing.originalPrice,
+        hasDiscount: pricing.hasDiscount,
         sectionsCount: sectionMap.get(c.id) ?? 0,
-        avgRating: rating ? Number(rating) : null,
+        avgRating: rating ? Number(rating.avgRating) : null,
+        reviewsCount: rating?.reviewsCount ?? 0,
+        seatsLeft:
+          c.totalSeats === null ? null : Math.max(c.totalSeats - seatsTaken, 0),
+        labels: computeLabels({
+          labelOverride: c.labelOverride,
+          isValueForMoney: c.isValueForMoney,
+          createdAt: c.createdAt,
+          paidSales: sale?.paidSales ?? 0,
+          recentPaidSales: sale?.recentPaidSales ?? 0,
+        }),
       };
     });
   }
@@ -684,6 +896,8 @@ export class CoursesService {
       ),
       columns: {
         ...PUBLIC_COURSE_CARD_COLUMNS,
+        isHiddenFromApp: true,
+        includes: true,
         subtitle: true,
         whatYouWillLearn: true,
         requirements: true,
@@ -883,8 +1097,99 @@ export class CoursesService {
     }
     const myEnrollmentAccessType = myEnrollment?.accessType ?? null;
 
+    const isEnrolled =
+      !!myEnrollment && ['active', 'completed'].includes(myEnrollment.status);
+    const isFull =
+      course.totalSeats !== null && studentsCount >= course.totalSeats;
+    if (!isEnrolled && (course.isHiddenFromApp || isFull)) {
+      throw new NotFoundException();
+    }
+
+    const hasFullAccess =
+      isEnrolled && (myEnrollment?.accessType === 'full' || course.isFree);
+
+    const [classesRow, canReview, myReviewRow, promotionalVideo] =
+      await Promise.all([
+        this.database
+          .select({ count: count() })
+          .from(schema.courseModules)
+          .where(
+            and(
+              eq(schema.courseModules.courseId, id),
+              eq(schema.courseModules.isPublished, true),
+            ),
+          ),
+        studentId
+          ? this.studentAccess.hasAnyPurchasedAccess(id, studentId)
+          : Promise.resolve(false),
+        studentId
+          ? this.database.query.reviews.findFirst({
+              where: and(
+                eq(schema.reviews.courseId, id),
+                eq(schema.reviews.studentId, studentId),
+              ),
+              columns: { id: true, rating: true, comment: true },
+            })
+          : Promise.resolve(undefined),
+        Promise.resolve(this.storage.signUrl(course.promotionalVideo)),
+      ]);
+
+    const sections = await Promise.all(
+      course.sections.map(async (section) => ({
+        ...section,
+        lessons: await Promise.all(
+          section.lessons.map(async (lesson) => ({
+            ...lesson,
+            videoUrl: lesson.videoUrl
+              ? await this.storage.signUrl(lesson.videoUrl)
+              : null,
+            isLocked: !(
+              lesson.isFreePreview ||
+              section.isFree ||
+              hasFullAccess
+            ),
+          })),
+        ),
+      })),
+    );
+
+    const liveClassesCount = classesRow[0]?.count ?? 0;
+    const courseIncludes: string[] = [];
+    if (totalDurationMinutes > 0)
+      courseIncludes.push(
+        `${(totalDurationMinutes / 60).toFixed(1)} hours on-demand video`,
+      );
+    if (liveClassesCount > 0)
+      courseIncludes.push(`${liveClassesCount} live classes`);
+    if (lecturesCount > 0) courseIncludes.push(`${lecturesCount} lectures`);
+    if (articlesCount > 0) courseIncludes.push(`${articlesCount} articles`);
+    if (resourcesCount > 0)
+      courseIncludes.push(`${resourcesCount} downloadable resources`);
+    if (course.hasCertificate) courseIncludes.push('Certificate of completion');
+    courseIncludes.push(...(course.includes ?? []));
+
+    const pricing = resolvePublicPrice(course);
+    const frontendUrl = this.config.get<string>('FRONTEND_URL') ?? '';
+
     return {
       ...course,
+      sections,
+      promotionalVideo,
+      discountedPrice:
+        pricing.discountedPrice === null
+          ? null
+          : pricing.discountedPrice.toFixed(2),
+      effectivePrice: pricing.effectivePrice,
+      originalPrice: pricing.originalPrice,
+      hasDiscount: pricing.hasDiscount,
+      seatsLeft:
+        course.totalSeats === null
+          ? null
+          : Math.max(course.totalSeats - studentsCount, 0),
+      courseIncludes,
+      canReview: canReview && !myReviewRow,
+      myReview: myReviewRow ?? null,
+      shareUrl: `${frontendUrl}/courses/${course.slug}`,
       teacher: {
         ...course.teacher,
         bio,
@@ -917,24 +1222,54 @@ export class CoursesService {
       where: eq(schema.courses.id, id),
       columns: { categoryId: true },
     });
-    if (!course || course.categoryId === null) return [];
+    if (!course) return [];
 
-    const courses = await this.database.query.courses.findMany({
-      where: and(
-        eq(schema.courses.categoryId, course.categoryId),
-        eq(schema.courses.isPublished, true),
-        ne(schema.courses.id, id),
-      ),
-      orderBy: [
-        desc(schema.courses.isFeatured),
-        desc(schema.courses.createdAt),
-      ],
-      limit,
-      columns: PUBLIC_COURSE_CARD_COLUMNS,
-      with: PUBLIC_COURSE_CARD_RELATIONS,
-    });
+    const alsoBought = await this.database.execute<{ course_id: number }>(sql`
+      SELECT e2.course_id
+      FROM ${schema.enrollments} e1
+      JOIN ${schema.enrollments} e2
+        ON e2.student_id = e1.student_id AND e2.course_id <> e1.course_id
+      JOIN ${schema.courses} c ON c.id = e2.course_id
+      WHERE e1.course_id = ${id}
+        AND e1.status IN ('active', 'completed')
+        AND e2.status IN ('active', 'completed')
+      GROUP BY e2.course_id
+      ORDER BY COUNT(*) DESC
+      LIMIT ${limit}
+    `);
+    const coIds = alsoBought.rows.map((r) => Number(r.course_id));
 
-    return this.enrichCourseCards(courses);
+    const visibleCo = coIds.length
+      ? await this.database
+          .select({ id: schema.courses.id })
+          .from(schema.courses)
+          .where(
+            and(inArray(schema.courses.id, coIds), publicVisibilityCondition()),
+          )
+      : [];
+    const visibleCoSet = new Set(visibleCo.map((r) => r.id));
+    const ids = coIds.filter((cid) => visibleCoSet.has(cid));
+
+    if (ids.length < limit && course.categoryId !== null) {
+      const sameCategory = await this.database
+        .select({ id: schema.courses.id })
+        .from(schema.courses)
+        .where(
+          and(
+            eq(schema.courses.categoryId, course.categoryId),
+            publicVisibilityCondition(),
+            notInArray(schema.courses.id, [id, ...ids]),
+          ),
+        )
+        .orderBy(
+          desc(schema.courses.isFeatured),
+          desc(schema.courses.createdAt),
+        )
+        .limit(limit - ids.length);
+      ids.push(...sameCategory.map((r) => r.id));
+    }
+
+    return this.loadCardsInOrder(ids);
   }
 
   async findOneForInstructor(id: number, session: UserSession) {

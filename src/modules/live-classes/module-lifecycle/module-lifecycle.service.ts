@@ -21,7 +21,7 @@ export class ModuleLifecycleService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  @Cron(CronExpression.EVERY_6_HOURS)
+  @Cron(CronExpression.EVERY_5_MINUTES)
   async syncModuleStatuses() {
     const now = new Date();
     await this.promoteToLive(now);

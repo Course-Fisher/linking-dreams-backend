@@ -5,9 +5,18 @@ import {
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { ApiTags } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsInt, IsOptional } from 'class-validator';
 
 import { CoursesService } from './courses.service';
 import { CoursesQueryDto } from './dto/courses-query.dto';
+
+class CategoryScopeQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  categoryId?: number;
+}
 
 @ApiTags('Courses')
 @OptionalAuth()
@@ -34,8 +43,19 @@ export class CoursesController {
   }
 
   @Get('recommended')
-  async findRecommended(@Session() session: UserSession | null) {
-    return this.coursesService.findRecommended(session);
+  async findRecommended(
+    @Session() session: UserSession | null,
+    @Query() query: CategoryScopeQueryDto,
+  ) {
+    return this.coursesService.findRecommended(session, 10, query.categoryId);
+  }
+
+  @Get('showcase')
+  async findShowcase(
+    @Session() session: UserSession | null,
+    @Query() query: CategoryScopeQueryDto,
+  ) {
+    return this.coursesService.findShowcase(session, query.categoryId);
   }
 
   @Get(':id')

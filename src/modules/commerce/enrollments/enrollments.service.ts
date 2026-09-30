@@ -7,7 +7,17 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -221,12 +231,34 @@ export class EnrollmentsService {
           isPublished: true,
           enrollmentOpen: true,
           teacherId: true,
+          totalSeats: true,
+          isHiddenFromApp: true,
         },
       }),
     ]);
 
     if (!course || !course.isPublished) {
       throw new NotFoundException('Course not found');
+    }
+
+    if (!existing && !pending) {
+      if (course.isHiddenFromApp) {
+        throw new NotFoundException('Course not found');
+      }
+      if (course.totalSeats !== null) {
+        const [taken] = await this.database
+          .select({ count: count() })
+          .from(schema.enrollments)
+          .where(
+            and(
+              eq(schema.enrollments.courseId, dto.courseId),
+              inArray(schema.enrollments.status, ['active', 'completed']),
+            ),
+          );
+        if (taken.count >= course.totalSeats) {
+          throw new ForbiddenException('errors.course_full');
+        }
+      }
     }
 
     if (!course.enrollmentOpen && !existing && !pending) {

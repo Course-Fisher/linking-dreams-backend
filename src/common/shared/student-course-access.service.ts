@@ -42,6 +42,24 @@ export class StudentCourseAccessService {
     return Boolean(enrollment);
   }
 
+  async hasAnyPurchasedAccess(
+    courseId: number,
+    studentId: string,
+  ): Promise<boolean> {
+    if (await this.isEnrolled(courseId, studentId)) return true;
+
+    const moduleEnrollment =
+      await this.database.query.moduleEnrollments.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(schema.moduleEnrollments.studentId, studentId),
+          eq(schema.moduleEnrollments.courseId, courseId),
+          inArray(schema.moduleEnrollments.status, [...ACCESS_STATUSES]),
+        ),
+      });
+    return Boolean(moduleEnrollment);
+  }
+
   async hasSectionAccess(
     sectionId: number,
     courseId: number,
@@ -119,6 +137,13 @@ export class StudentCourseAccessService {
   ): Promise<boolean> {
     if (await this.hasFullCourseAccess(courseId, studentId)) return true;
 
+    const course = await this.database.query.courses.findFirst({
+      columns: { isFree: true },
+      where: eq(schema.courses.id, courseId),
+    });
+    if (course?.isFree && (await this.isEnrolled(courseId, studentId)))
+      return true;
+
     const moduleEnrollment =
       await this.database.query.moduleEnrollments.findFirst({
         columns: { id: true },
@@ -135,15 +160,22 @@ export class StudentCourseAccessService {
     courseId: number,
     studentId: string,
   ): Promise<number[]> {
-    const [modules, fullAccess] = await Promise.all([
+    const [modules, fullAccess, course] = await Promise.all([
       this.database.query.courseModules.findMany({
         columns: { id: true },
         where: eq(schema.courseModules.courseId, courseId),
       }),
       this.hasFullCourseAccess(courseId, studentId),
+      this.database.query.courses.findFirst({
+        columns: { isFree: true },
+        where: eq(schema.courses.id, courseId),
+      }),
     ]);
 
     if (fullAccess) return modules.map((m) => m.id);
+
+    if (course?.isFree && (await this.isEnrolled(courseId, studentId)))
+      return modules.map((m) => m.id);
 
     const purchased = await this.database
       .select({ moduleId: schema.moduleEnrollments.moduleId })

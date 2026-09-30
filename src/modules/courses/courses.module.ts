@@ -14,6 +14,7 @@ import { InstructorProfilesModule } from '../users/instructor-profiles/instructo
 import { EnrollmentsModule } from '../commerce/enrollments/enrollments.module';
 import { StudentsModule } from '../users/students/students.module';
 import { AttendanceModule } from '../learning/attendance/attendance.module';
+import { ShowcaseModule } from './showcase/showcase.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { AttendanceModule } from '../learning/attendance/attendance.module';
     EnrollmentsModule,
     StudentsModule,
     AttendanceModule,
+    ShowcaseModule,
   ],
   providers: [CoursesService],
   controllers: [

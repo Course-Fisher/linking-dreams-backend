@@ -32,7 +32,7 @@ interface CategoryCoursesQueryParams {
   isFeatured?: boolean;
   level?: 'beginner' | 'intermediate' | 'advanced';
   type?: CourseType;
-  sortBy?: 'newest' | 'popular' | 'trending';
+  sortBy?: 'newest' | 'popular' | 'trending' | 'top_rated';
   minPrice?: number;
   maxPrice?: number;
   minRating?: number;

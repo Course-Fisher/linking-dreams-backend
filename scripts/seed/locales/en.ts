@@ -54,6 +54,7 @@ export const en = {
   'nav.categories': 'Categories',
   'nav.advertisements': 'Advertisements',
   'nav.banners': 'Banners',
+  'nav.showcase': 'Home showcase',
   'nav.balances': 'Balances',
   'nav.daybook': 'Daybook',
   'nav.ledger': 'Ledger',
@@ -175,6 +176,8 @@ export const en = {
 
   'errors.unauthorized': 'You need to sign in to do that.',
   'errors.forbidden': "You don't have permission to do that.",
+  'errors.course_full': 'This course has no seats left.',
+  'errors.invalid_phone': 'Enter a valid phone number.',
   'errors.notFound': "We couldn't find what you were looking for.",
   'errors.serverError': 'Something went wrong on our side. Please try again.',
   'errors.validation': 'Some of the details you entered need fixing.',

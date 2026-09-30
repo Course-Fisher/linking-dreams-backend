@@ -75,6 +75,28 @@ export class CreateCourseDto {
   @IsOptional()
   isFeatured?: boolean;
 
+  @IsBoolean()
+  @IsOptional()
+  isValueForMoney?: boolean;
+
+  @IsIn(['best_seller', 'hot_new', 'value_for_money', 'none'])
+  @IsOptional()
+  labelOverride?: 'best_seller' | 'hot_new' | 'value_for_money' | 'none' | null;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  totalSeats?: number | null;
+
+  @IsBoolean()
+  @IsOptional()
+  isHiddenFromApp?: boolean;
+
+  @IsString({ each: true })
+  @IsOptional()
+  includes?: string[];
+
   @IsString()
   @IsOptional()
   level?: 'beginner' | 'intermediate' | 'advanced';

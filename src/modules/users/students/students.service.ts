@@ -50,6 +50,11 @@ const MY_PROFILE_FIELDS = {
   email: schema.user.email,
   image: schema.user.image,
   phoneNumber: schema.user.phoneNumber,
+  phoneNumberVerified: schema.user.phoneNumberVerified,
+  whatsappNumber: schema.user.whatsappNumber,
+  dateOfBirth: schema.user.dateOfBirth,
+  academic: schema.user.academic,
+  address: schema.user.address,
   bio: schema.user.bio,
 } as const;
 
@@ -103,14 +108,32 @@ export class StudentsService {
       throw new NotFoundException();
     }
 
-    return profile;
+    return { ...profile, isProfileComplete: Boolean(profile.phoneNumber) };
   }
 
   async updateMyProfile(dto: UpdateStudentProfileDto, session: UserSession) {
+    const [current] = await this.database
+      .select({ phoneNumber: schema.user.phoneNumber })
+      .from(schema.user)
+      .where(eq(schema.user.id, session.user.id))
+      .limit(1);
+    if (!current) throw new NotFoundException();
+
+    const phoneChanged =
+      dto.phoneNumber !== undefined && dto.phoneNumber !== current.phoneNumber;
+
     const [updated] = await this.database
       .update(schema.user)
       .set({
+        ...(dto.name !== undefined && { name: dto.name.trim() }),
         ...(dto.phoneNumber !== undefined && { phoneNumber: dto.phoneNumber }),
+        ...(phoneChanged && { phoneNumberVerified: false }),
+        ...(dto.whatsappNumber !== undefined && {
+          whatsappNumber: dto.whatsappNumber,
+        }),
+        ...(dto.dateOfBirth !== undefined && { dateOfBirth: dto.dateOfBirth }),
+        ...(dto.academic !== undefined && { academic: dto.academic }),
+        ...(dto.address !== undefined && { address: dto.address }),
         ...(dto.bio !== undefined && { bio: dto.bio }),
       })
       .where(eq(schema.user.id, session.user.id))

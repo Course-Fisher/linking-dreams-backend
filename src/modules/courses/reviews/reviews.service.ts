@@ -300,7 +300,7 @@ export class ReviewsService {
     courseId: number,
     studentId: string,
   ): Promise<boolean> {
-    return this.studentAccess.hasFullCourseAccess(courseId, studentId);
+    return this.studentAccess.hasAnyPurchasedAccess(courseId, studentId);
   }
 
   private async validateReviewOwnership(

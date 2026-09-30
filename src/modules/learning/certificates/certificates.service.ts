@@ -60,7 +60,13 @@ export class CertificatesService {
 
   async issueForCompletion(studentId: string, courseId: number) {
     const template = await this.getActiveTemplate(courseId);
-    if (!template) return undefined;
+    if (!template) {
+      const course = await this.database.query.courses.findFirst({
+        where: eq(schema.courses.id, courseId),
+        columns: { hasCertificate: true },
+      });
+      if (!course?.hasCertificate) return undefined;
+    }
 
     const existing = await this.database.query.certificates.findFirst({
       where: and(

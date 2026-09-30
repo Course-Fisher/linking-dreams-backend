@@ -54,6 +54,7 @@ export const ne: Record<TranslationKey, string> = {
   'nav.courses': 'पाठ्यक्रम',
   'nav.categories': 'श्रेणीहरू',
   'nav.advertisements': 'विज्ञापनहरू',
+  'nav.showcase': 'गृहपृष्ठ प्रदर्शन',
   'nav.banners': 'ब्यानरहरू',
   'nav.balances': 'मौज्दात',
   'nav.daybook': 'दैनिक खाता',
@@ -177,6 +178,8 @@ export const ne: Record<TranslationKey, string> = {
 
   'errors.unauthorized': 'यो गर्न साइन इन गर्नुपर्छ।',
   'errors.forbidden': 'तपाईंलाई यो गर्ने अनुमति छैन।',
+  'errors.course_full': 'यो कोर्सका लागि सिट बाँकी छैन।',
+  'errors.invalid_phone': 'मान्य फोन नम्बर हाल्नुहोस्।',
   'errors.notFound': 'खोजिएको कुरा फेला परेन।',
   'errors.serverError': 'हाम्रो तर्फबाट केही गडबड भयो। पुनः प्रयास गर्नुहोस्।',
   'errors.validation': 'तपाईंले भर्नुभएका केही विवरण मिलाउनुपर्छ।',
