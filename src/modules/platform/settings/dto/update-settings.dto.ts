@@ -31,6 +31,11 @@ export class UpdateSettingsDto {
   contactPhone?: string;
 
   @IsString()
+  @MaxLength(50)
+  @IsOptional()
+  supportWhatsapp?: string;
+
+  @IsString()
   @IsOptional()
   contactAddress?: string;
 

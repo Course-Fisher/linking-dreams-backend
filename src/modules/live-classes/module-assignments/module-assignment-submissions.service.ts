@@ -98,7 +98,14 @@ export class ModuleAssignmentSubmissionsService {
     const doc = await this.documentsService.upsertForOwner(
       'module_assignment_submission',
       submission.id,
-      { files: uploaded.length ? uploaded : dto.files, metadata: dto.metadata },
+      {
+        files: uploaded.length ? uploaded : dto.files,
+        metadata: {
+          ...dto.metadata,
+          ...(dto.text ? { text: dto.text } : {}),
+          ...(dto.links?.length ? { links: dto.links } : {}),
+        },
+      },
     );
 
     if (submission.documentId !== doc.id) {

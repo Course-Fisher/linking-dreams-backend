@@ -69,6 +69,18 @@ export const resourceTypeEnum = pgEnum('resource_type', [
   'assignment',
 ]);
 
+export const courseLabelEnum = pgEnum('course_label', [
+  'best_seller',
+  'hot_new',
+  'value_for_money',
+  'none',
+]);
+
+export const showcaseRailKeyEnum = pgEnum('showcase_rail_key', [
+  'recommended',
+  'featured',
+]);
+
 export const categories = pgTable(
   'categories',
   {
@@ -116,6 +128,11 @@ export const courses = pgTable(
       onDelete: 'set null',
     }),
     isFeatured: boolean('is_featured').default(false).notNull(),
+    isValueForMoney: boolean('is_value_for_money').default(false).notNull(),
+    labelOverride: courseLabelEnum('label_override'),
+    totalSeats: integer('total_seats'),
+    isHiddenFromApp: boolean('is_hidden_from_app').default(false).notNull(),
+    includes: jsonb('includes').$type<string[]>().default([]),
     level: courseLevelEnum('level').notNull().default('beginner'),
     type: courseTypeEnum('type').notNull().default('online'),
 
@@ -272,6 +289,72 @@ export const studentCategoryPreferences = pgTable(
       t.categoryId,
     ),
   ],
+);
+
+export const showcaseRails = pgTable(
+  'showcase_rails',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    key: showcaseRailKeyEnum('key').notNull(),
+    categoryId: integer('category_id').references(() => categories.id, {
+      onDelete: 'cascade',
+    }),
+    title: varchar({ length: 255 }).notNull(),
+    isActive: boolean('is_active').default(true).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_showcase_rail_key_category').on(t.key, t.categoryId),
+    index('idx_showcase_rails_category').on(t.categoryId),
+  ],
+);
+
+export const showcaseRailCourses = pgTable(
+  'showcase_rail_courses',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    railId: integer('rail_id')
+      .notNull()
+      .references(() => showcaseRails.id, { onDelete: 'cascade' }),
+    courseId: integer('course_id')
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+    position: integer().notNull().default(0),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('uq_showcase_rail_course').on(t.railId, t.courseId),
+    index('idx_showcase_rail_courses_rail').on(t.railId),
+  ],
+);
+
+export const showcaseRailsRelations = relations(
+  showcaseRails,
+  ({ one, many }) => ({
+    category: one(categories, {
+      fields: [showcaseRails.categoryId],
+      references: [categories.id],
+    }),
+    courses: many(showcaseRailCourses),
+  }),
+);
+
+export const showcaseRailCoursesRelations = relations(
+  showcaseRailCourses,
+  ({ one }) => ({
+    rail: one(showcaseRails, {
+      fields: [showcaseRailCourses.railId],
+      references: [showcaseRails.id],
+    }),
+    course: one(courses, {
+      fields: [showcaseRailCourses.courseId],
+      references: [courses.id],
+    }),
+  }),
 );
 
 export const courseResources = pgTable(

@@ -1,5 +1,5 @@
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -130,7 +130,19 @@ export class ModuleProgressService {
           )
       : [];
 
-    const completedCount = progressRows.filter((p) => p.isCompleted).length;
+    const accessibleIds = new Set(
+      await this.studentAccess.getAccessibleModuleIds(
+        courseId,
+        session.user.id,
+      ),
+    );
+    const completedByCourse = await this.completedModuleIdsByCourse(
+      [courseId],
+      session.user.id,
+      new Map([[courseId, accessibleIds]]),
+    );
+    const completedIds = completedByCourse.get(courseId) ?? new Set<number>();
+    const completedCount = completedIds.size;
     const totalModules = moduleIds.length;
     const progressPercent =
       totalModules > 0 ? Math.round((completedCount / totalModules) * 100) : 0;
@@ -140,7 +152,15 @@ export class ModuleProgressService {
       totalModules,
       completedModules: completedCount,
       progressPercent,
-      modules: progressRows,
+      modules: moduleIds.map((moduleId) => {
+        const row = progressRows.find((p) => p.moduleId === moduleId);
+        return {
+          moduleId,
+          isCompleted: completedIds.has(moduleId),
+          watchedSeconds: row?.watchedSeconds ?? 0,
+          lastWatchedAt: row?.lastWatchedAt ?? null,
+        };
+      }),
     };
   }
 
@@ -171,53 +191,34 @@ export class ModuleProgressService {
     >();
     if (courseIds.length === 0) return summary;
 
-    const [publishedRows, completedRows, accessibleByCourse] =
-      await Promise.all([
-        this.database
-          .select({
-            courseId: schema.courseModules.courseId,
-            id: schema.courseModules.id,
-          })
-          .from(schema.courseModules)
-          .where(
-            and(
-              inArray(schema.courseModules.courseId, courseIds),
-              eq(schema.courseModules.isPublished, true),
-            ),
-          ),
-        this.database
-          .select({
-            courseId: schema.courseModules.courseId,
-            completed: sql<number>`count(*)::int`,
-          })
-          .from(schema.moduleProgress)
-          .innerJoin(
-            schema.courseModules,
-            eq(schema.moduleProgress.moduleId, schema.courseModules.id),
-          )
-          .where(
-            and(
-              eq(schema.moduleProgress.studentId, studentId),
-              eq(schema.moduleProgress.isCompleted, true),
-              inArray(schema.courseModules.courseId, courseIds),
-            ),
-          )
-          .groupBy(schema.courseModules.courseId),
-        Promise.all(
-          courseIds.map(
-            async (courseId) =>
-              [
-                courseId,
-                new Set(
-                  await this.studentAccess.getAccessibleModuleIds(
-                    courseId,
-                    studentId,
-                  ),
-                ),
-              ] as const,
+    const [publishedRows, accessibleByCourse] = await Promise.all([
+      this.database
+        .select({
+          courseId: schema.courseModules.courseId,
+          id: schema.courseModules.id,
+        })
+        .from(schema.courseModules)
+        .where(
+          and(
+            inArray(schema.courseModules.courseId, courseIds),
+            eq(schema.courseModules.isPublished, true),
           ),
         ),
-      ]);
+      Promise.all(
+        courseIds.map(
+          async (courseId) =>
+            [
+              courseId,
+              new Set(
+                await this.studentAccess.getAccessibleModuleIds(
+                  courseId,
+                  studentId,
+                ),
+              ),
+            ] as const,
+        ),
+      ),
+    ]);
 
     const publishedIdsByCourse = new Map<number, number[]>();
     for (const row of publishedRows) {
@@ -225,15 +226,17 @@ export class ModuleProgressService {
       ids.push(row.id);
       publishedIdsByCourse.set(row.courseId, ids);
     }
-    const completedByCourse = new Map(
-      completedRows.map((r) => [r.courseId, r.completed]),
-    );
     const accessibleByCourseMap = new Map(accessibleByCourse);
+    const completedByCourse = await this.completedModuleIdsByCourse(
+      courseIds,
+      studentId,
+      accessibleByCourseMap,
+    );
 
     for (const courseId of courseIds) {
       const publishedIds = publishedIdsByCourse.get(courseId) ?? [];
       const totalModules = publishedIds.length;
-      const completedModules = completedByCourse.get(courseId) ?? 0;
+      const completedModules = completedByCourse.get(courseId)?.size ?? 0;
       const progressPercent =
         totalModules > 0
           ? Math.round((completedModules / totalModules) * 100)
@@ -344,18 +347,16 @@ export class ModuleProgressService {
     if (modules.length === 0) return false;
     const moduleIds = modules.map((m) => m.id);
 
-    const completed = await this.database
-      .select({ moduleId: schema.moduleProgress.moduleId })
-      .from(schema.moduleProgress)
-      .where(
-        and(
-          eq(schema.moduleProgress.studentId, studentId),
-          eq(schema.moduleProgress.isCompleted, true),
-          inArray(schema.moduleProgress.moduleId, moduleIds),
-        ),
-      );
+    const accessibleIds = new Set(
+      await this.studentAccess.getAccessibleModuleIds(courseId, studentId),
+    );
+    const completed = await this.completedModuleIdsByCourse(
+      [courseId],
+      studentId,
+      new Map([[courseId, accessibleIds]]),
+    );
 
-    if (completed.length < moduleIds.length) return false;
+    if ((completed.get(courseId)?.size ?? 0) < moduleIds.length) return false;
 
     const course = await this.database.query.courses.findFirst({
       where: eq(schema.courses.id, courseId),
@@ -376,6 +377,71 @@ export class ModuleProgressService {
     });
 
     return true;
+  }
+
+  @OnEvent('module.live.completed')
+  async handleLiveClassCompleted(payload: { courseId: number }) {
+    const enrollments = await this.database.query.enrollments.findMany({
+      columns: { id: true, studentId: true },
+      where: and(
+        eq(schema.enrollments.courseId, payload.courseId),
+        eq(schema.enrollments.accessType, 'full'),
+        eq(schema.enrollments.status, 'active'),
+      ),
+    });
+    for (const enrollment of enrollments) {
+      await this.maybeCompleteCourse(
+        payload.courseId,
+        enrollment.id,
+        enrollment.studentId,
+      );
+    }
+  }
+
+  private async completedModuleIdsByCourse(
+    courseIds: number[],
+    studentId: string,
+    accessibleByCourse: Map<number, Set<number>>,
+  ): Promise<Map<number, Set<number>>> {
+    const result = new Map<number, Set<number>>();
+    if (courseIds.length === 0) return result;
+
+    const rows = await this.database
+      .select({
+        courseId: schema.courseModules.courseId,
+        id: schema.courseModules.id,
+        status: schema.courseModules.status,
+        liveEndedAt: schema.courseModules.liveEndedAt,
+        isCompleted: schema.moduleProgress.isCompleted,
+      })
+      .from(schema.courseModules)
+      .leftJoin(
+        schema.moduleProgress,
+        and(
+          eq(schema.moduleProgress.moduleId, schema.courseModules.id),
+          eq(schema.moduleProgress.studentId, studentId),
+        ),
+      )
+      .where(
+        and(
+          inArray(schema.courseModules.courseId, courseIds),
+          eq(schema.courseModules.isPublished, true),
+        ),
+      );
+
+    for (const row of rows) {
+      const classEnded =
+        row.status !== 'cancelled' &&
+        (row.status === 'completed' ||
+          (row.liveEndedAt !== null &&
+            row.liveEndedAt.getTime() <= Date.now())) &&
+        (accessibleByCourse.get(row.courseId)?.has(row.id) ?? false);
+      if (!row.isCompleted && !classEnded) continue;
+      const set = result.get(row.courseId) ?? new Set<number>();
+      set.add(row.id);
+      result.set(row.courseId, set);
+    }
+    return result;
   }
 
   private async publishedModuleIds(courseId: number) {

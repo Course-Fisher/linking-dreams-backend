@@ -50,6 +50,28 @@ function toDate(value: string | Date | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+export type LiveState = 'upcoming' | 'live' | 'completed' | 'cancelled';
+
+export function deriveLiveState(m: {
+  status: string;
+  liveStartedAt: Date | null;
+  liveEndedAt: Date | null;
+}): LiveState {
+  if (m.status === 'cancelled') return 'cancelled';
+  const now = Date.now();
+  if (
+    m.status === 'completed' ||
+    (m.liveEndedAt && m.liveEndedAt.getTime() <= now)
+  )
+    return 'completed';
+  if (
+    m.status === 'live' ||
+    (m.liveStartedAt && m.liveStartedAt.getTime() <= now)
+  )
+    return 'live';
+  return 'upcoming';
+}
+
 @Injectable()
 export class CourseModulesService {
   constructor(
@@ -250,17 +272,17 @@ export class CourseModulesService {
     const bundleOrder = new Map(bundles.map((b) => [b.id, b.order]));
 
     const ordered = [...rows].sort((a, b) => {
+      if (a.order !== b.order) return a.order - b.order;
       const aBundle =
         a.bundleId === null ? undefined : bundleOrder.get(a.bundleId);
       const bBundle =
         b.bundleId === null ? undefined : bundleOrder.get(b.bundleId);
-
       if (aBundle !== bBundle) {
         if (aBundle === undefined) return 1;
         if (bBundle === undefined) return -1;
         return aBundle - bBundle;
       }
-      return a.order - b.order;
+      return a.id - b.id;
     });
 
     return ordered.map((m) => ({
@@ -273,6 +295,9 @@ export class CourseModulesService {
       liveStartedAt: m.liveStartedAt,
       liveEndedAt: m.liveEndedAt,
       status: m.status,
+      liveState: deriveLiveState(m),
+      canJoin: ['live', 'upcoming'].includes(deriveLiveState(m)),
+      order: m.order,
       isAdminCreated: m.isAdminCreated,
       cancellationReason: m.cancellationReason,
       isUnlocked: accessible.has(m.id),
@@ -322,7 +347,19 @@ export class CourseModulesService {
       throw new ForbiddenException('You do not have access to this module');
     }
 
-    const { courseId, ...publicModule } = courseModule;
+    const { courseId, ...rawModule } = courseModule;
+    const liveState = deriveLiveState(rawModule);
+    const publicModule = {
+      ...rawModule,
+      liveState,
+      canJoin: liveState === 'live' || liveState === 'upcoming',
+      joinClassUrl:
+        liveState === 'completed' || liveState === 'cancelled'
+          ? null
+          : rawModule.joinClassUrl,
+      completedNote:
+        liveState === 'completed' ? 'Live class is already completed' : null,
+    };
 
     if (courseModule.type !== 'offer') {
       return publicModule;

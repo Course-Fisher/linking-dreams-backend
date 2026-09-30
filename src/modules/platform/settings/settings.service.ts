@@ -20,6 +20,7 @@ const SETTINGS_PUBLIC_KEYS = [
   'maintenanceMessage',
   'supportEmail',
   'contactPhone',
+  'supportWhatsapp',
   'contactAddress',
   'contactHours',
   'mapUrl',
@@ -30,6 +31,7 @@ const SETTINGS_PUBLIC_KEYS = [
 const SETTINGS_CONTACT_KEYS = [
   'supportEmail',
   'contactPhone',
+  'supportWhatsapp',
   'contactAddress',
   'contactHours',
   'mapUrl',
