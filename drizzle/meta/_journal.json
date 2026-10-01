@@ -29,6 +29,13 @@
       "when": 1790672805045,
       "tag": "0003_course_enrollment_open",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1790836263908,
+      "tag": "0004_user_profile_columns",
+      "breakpoints": true
     }
   ]
 }
