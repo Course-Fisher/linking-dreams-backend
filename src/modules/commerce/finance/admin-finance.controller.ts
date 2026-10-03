@@ -82,7 +82,7 @@ export class AdminFinanceController {
   @MemberHasPermission({ permissions: { finance: ['read'] } })
   getInstructorBalances(
     @Session() session: UserSession,
-    @Query() query: PaginationQueryDto,
+    @Query() query: FinanceRangeQueryDto,
   ) {
     return this.financeService.getInstructorBalances(session, query);
   }

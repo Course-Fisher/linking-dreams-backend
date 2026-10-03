@@ -146,6 +146,7 @@ export const refundRequests = pgTable(
     reason: text().notNull(),
     status: refundStatusEnum('status').notNull().default('pending'),
     adminRemarks: text('admin_remarks'),
+    proofImage: text('proof_image'),
     reviewedById: text('reviewed_by_id').references(() => user.id, {
       onDelete: 'set null',
     }),

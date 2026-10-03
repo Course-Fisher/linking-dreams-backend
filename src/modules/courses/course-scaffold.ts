@@ -1,6 +1,18 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+export function courseDateBoundary(
+  value: string | null | undefined,
+  edge: 'start' | 'end',
+): string | null | undefined {
+  if (!value || !DATE_ONLY.test(value)) return value;
+  return edge === 'start'
+    ? `${value}T00:00:00+05:45`
+    : `${value}T23:59:59.999+05:45`;
+}
+
 export const DEFAULT_START_HOUR = '09:00:00';
 export const DEFAULT_END_HOUR = '10:00:00';
 export const DEFAULT_RUN_MONTHS = 3;

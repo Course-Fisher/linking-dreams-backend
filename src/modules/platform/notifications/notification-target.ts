@@ -25,6 +25,7 @@ const DEFAULT_TARGET: Record<NotificationType, NotificationTargetType | null> =
     course_completed: 'course',
     transaction_initiated: 'transaction',
     transaction_completed: 'course',
+    transaction_rejected: 'transaction',
     welcome: 'profile',
     instructor_application: 'profile',
     instructor_approved: 'profile',

@@ -642,6 +642,12 @@ export class EnrollmentsService {
       );
     }
 
+    if (bundles.some((b) => Number(b.price) <= 0)) {
+      throw new BadRequestException(
+        'This bundle is not available for purchase',
+      );
+    }
+
     const moduleIds = bundles.flatMap((b) => b.modules.map((m) => m.id));
 
     const alreadyOwned = await this.database.query.moduleEnrollments.findFirst({

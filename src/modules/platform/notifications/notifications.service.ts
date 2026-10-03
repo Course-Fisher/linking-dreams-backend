@@ -62,6 +62,7 @@ const PUSH_CATEGORY_BY_TYPE: Partial<
   certificate_issued: 'courseUpdates',
   transaction_initiated: 'transactionUpdates',
   transaction_completed: 'transactionUpdates',
+  transaction_rejected: 'transactionUpdates',
   refund_requested: 'transactionUpdates',
   refund_approved: 'transactionUpdates',
   refund_rejected: 'transactionUpdates',
@@ -706,6 +707,28 @@ export class NotificationsService {
       );
 
     return { unreadCount: Number(result?.count ?? 0) };
+  }
+
+  async getUnreadCountsByType(session: UserSession) {
+    const rows = await this.database
+      .select({
+        type: schema.notifications.type,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(schema.notifications)
+      .where(
+        and(
+          eq(schema.notifications.userId, session.user.id),
+          eq(schema.notifications.isRead, false),
+        ),
+      )
+      .groupBy(schema.notifications.type);
+
+    return {
+      counts: Object.fromEntries(
+        rows.map((row) => [row.type, Number(row.count)]),
+      ) as Record<string, number>,
+    };
   }
 
   async findOneForUser(id: number, session: UserSession) {

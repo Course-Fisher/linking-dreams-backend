@@ -412,21 +412,33 @@ export class NotificationsListener {
     teacherId: string | null;
     courseTitle: string;
     status: string;
+    reason?: string | null;
   }) {
     try {
       const approved = payload.status === 'completed';
 
+      const reason = payload.reason ? ` Reason: ${payload.reason}` : '';
       const studentMessage = approved
         ? `Payment confirmed. You now have access to "${payload.courseTitle}".`
-        : `Your payment for "${payload.courseTitle}" could not be verified. Please try again or contact support.`;
+        : `Your payment for "${payload.courseTitle}" was rejected.${reason} You can submit a new payment or contact support.`;
 
-      const studentNotification = this.notificationsService.create({
-        userId: payload.studentId,
-        type: 'transaction_completed',
-        relatedId: payload.courseId,
-        targetType: 'course',
-        message: studentMessage,
-      });
+      const studentNotification = this.notificationsService.create(
+        approved
+          ? {
+              userId: payload.studentId,
+              type: 'transaction_completed',
+              relatedId: payload.courseId,
+              targetType: 'course',
+              message: studentMessage,
+            }
+          : {
+              userId: payload.studentId,
+              type: 'transaction_rejected',
+              relatedId: payload.transactionId,
+              targetType: 'transaction',
+              message: studentMessage,
+            },
+      );
 
       const instructorNotification =
         approved && payload.teacherId

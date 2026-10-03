@@ -29,6 +29,8 @@ interface BalanceRow {
   refunded: string | null;
   settled: string | null;
   adjustments: string | null;
+  gross_sales: string | null;
+  sales_count: string | null;
 }
 
 interface DaybookRow {
@@ -100,9 +102,14 @@ export class FinanceService {
     );
   }
 
-  async getInstructorBalances(session: UserSession, query: PaginationQueryDto) {
-    const { page = 1, limit = 10 } = query;
+  async getInstructorBalances(
+    session: UserSession,
+    query: FinanceRangeQueryDto,
+  ) {
+    const { page = 1, limit = 10, from, to, instructorId } = query;
     const offset = (page - 1) * limit;
+    const fromTs = parseRangeStart(from);
+    const toTs = parseRangeEnd(to);
     const scopedInstructors = await this.scopedInstructorFilter(
       session,
       sql`i.instructor_id`,
@@ -118,6 +125,8 @@ export class FinanceService {
         i.instructor_id,
         u.name,
         u.email,
+        COALESCE(SUM(CASE WHEN l.type = 'sale' THEN l.gross_amount END), 0) AS gross_sales,
+        COUNT(CASE WHEN l.type = 'sale' THEN 1 END) AS sales_count,
         COALESCE(SUM(CASE WHEN l.type = 'sale' THEN l.amount END), 0) AS earned,
         COALESCE(SUM(CASE WHEN l.type = 'refund' THEN l.amount END), 0) AS refunded,
         COALESCE(SUM(CASE WHEN l.type = 'payout' THEN l.amount END), 0) AS settled,
@@ -126,7 +135,10 @@ export class FinanceService {
       FROM instructors i
       INNER JOIN "user" u ON u.id = i.instructor_id
       LEFT JOIN ledger_entries l ON l.instructor_id = i.instructor_id
-      WHERE TRUE ${scopedInstructors ? sql`AND ${scopedInstructors}` : sql``}
+        ${fromTs ? sql`AND l.occurred_at >= ${fromTs}` : sql``}
+        ${toTs ? sql`AND l.occurred_at <= ${toTs}` : sql``}
+      WHERE TRUE ${instructorId ? sql`AND i.instructor_id = ${instructorId}` : sql``}
+        ${scopedInstructors ? sql`AND ${scopedInstructors}` : sql``}
       GROUP BY i.instructor_id, u.name, u.email
       ORDER BY
         (COALESCE(SUM(CASE WHEN l.type = 'sale' THEN l.amount END), 0)
@@ -138,6 +150,7 @@ export class FinanceService {
 
     const balances = (result.rows as unknown as BalanceRow[]).map((row) => {
       const earned = Number(row.earned ?? 0);
+      const grossSales = Number(row.gross_sales ?? 0);
       const refunded = Number(row.refunded ?? 0);
       const settled = Number(row.settled ?? 0);
       const adjustments = Number(row.adjustments ?? 0);
@@ -147,6 +160,9 @@ export class FinanceService {
         instructorId: row.instructor_id,
         name: row.name,
         email: row.email,
+        grossSales: money(grossSales),
+        salesCount: Number(row.sales_count ?? 0),
+        platformShare: money(grossSales - earned),
         totalEarned: money(earned),
         totalRefunded: money(refunded),
         totalAdjustments: money(adjustments),

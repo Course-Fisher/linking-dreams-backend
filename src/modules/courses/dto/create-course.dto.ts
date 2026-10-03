@@ -144,6 +144,16 @@ export class CreateCourseDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(255)
+  defaultLocation?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  defaultReportingTime?: string;
+
+  @IsOptional()
+  @IsString()
   startHour?: string;
 
   @IsOptional()

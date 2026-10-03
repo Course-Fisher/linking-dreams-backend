@@ -88,6 +88,8 @@ export const courseModules = pgTable(
 
     joinClassUrl: text('join_class_url'),
     recordedClassUrl: text('recorded_class_url'),
+    locationName: text('location_name'),
+    reportingTime: text('reporting_time'),
 
     liveStartedAt: timestamp('live_started_at', { withTimezone: true }),
     liveEndedAt: timestamp('live_ended_at', { withTimezone: true }),

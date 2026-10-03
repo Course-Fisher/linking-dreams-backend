@@ -64,11 +64,7 @@ export function deriveLiveState(m: {
     (m.liveEndedAt && m.liveEndedAt.getTime() <= now)
   )
     return 'completed';
-  if (
-    m.status === 'live' ||
-    (m.liveStartedAt && m.liveStartedAt.getTime() <= now)
-  )
-    return 'live';
+  if (m.status === 'live') return 'live';
   return 'upcoming';
 }
 
@@ -231,7 +227,15 @@ export class CourseModulesService {
   }
 
   async findAllForStudent(courseId: number, session: UserSession) {
-    const [accessibleIds, rows, responses, bundles] = await Promise.all([
+    const [
+      accessibleIds,
+      rows,
+      responses,
+      bundles,
+      enrolled,
+      fullAccess,
+      course,
+    ] = await Promise.all([
       this.studentAccess.getAccessibleModuleIds(courseId, session.user.id),
       this.database.query.courseModules.findMany({
         where: and(
@@ -252,6 +256,8 @@ export class CourseModulesService {
           status: true,
           isAdminCreated: true,
           cancellationReason: true,
+          locationName: true,
+          reportingTime: true,
         },
       }),
       this.database.query.moduleOfferResponses.findMany({
@@ -265,13 +271,31 @@ export class CourseModulesService {
         where: eq(schema.moduleBundles.courseId, courseId),
         columns: { id: true, order: true },
       }),
+      this.studentAccess.isEnrolled(courseId, session.user.id),
+      this.studentAccess.hasFullCourseAccess(courseId, session.user.id),
+      this.database.query.courses.findFirst({
+        where: eq(schema.courses.id, courseId),
+        columns: {
+          isFree: true,
+          type: true,
+          defaultLocation: true,
+          defaultReportingTime: true,
+        },
+      }),
     ]);
 
-    const accessible = new Set(accessibleIds);
+    const isPhysical =
+      course?.type === 'physical' || course?.type === 'offline';
+    const offersUnlocked = fullAccess || (!!course?.isFree && enrolled);
+    const visibleRows = rows.filter((m) => m.type !== 'offer' || enrolled);
+    const isModuleUnlocked = (m: { id: number; type: string }) =>
+      m.type === 'offer' ? offersUnlocked : accessibleSet.has(m.id);
+
+    const accessibleSet = new Set(accessibleIds);
     const responded = new Set(responses.map((r) => r.moduleId));
     const bundleOrder = new Map(bundles.map((b) => [b.id, b.order]));
 
-    const ordered = [...rows].sort((a, b) => {
+    const ordered = [...visibleRows].sort((a, b) => {
       if (a.order !== b.order) return a.order - b.order;
       const aBundle =
         a.bundleId === null ? undefined : bundleOrder.get(a.bundleId);
@@ -291,16 +315,25 @@ export class CourseModulesService {
       title: m.title,
       description: m.description,
       type: m.type,
-      offerData: accessible.has(m.id) ? m.offerData : null,
+      offerData: isModuleUnlocked(m) ? m.offerData : null,
       liveStartedAt: m.liveStartedAt,
       liveEndedAt: m.liveEndedAt,
       status: m.status,
       liveState: deriveLiveState(m),
-      canJoin: ['live', 'upcoming'].includes(deriveLiveState(m)),
+      canJoin: !isPhysical && deriveLiveState(m) === 'live',
+      isPhysical: isPhysical && m.type === 'regular',
+      location:
+        isPhysical && m.type === 'regular'
+          ? (m.locationName ?? course?.defaultLocation ?? null)
+          : null,
+      reportingTime:
+        isPhysical && m.type === 'regular'
+          ? (m.reportingTime ?? course?.defaultReportingTime ?? null)
+          : null,
       order: m.order,
       isAdminCreated: m.isAdminCreated,
       cancellationReason: m.cancellationReason,
-      isUnlocked: accessible.has(m.id),
+      isUnlocked: isModuleUnlocked(m),
       hasResponded: m.type === 'offer' ? responded.has(m.id) : undefined,
     }));
   }
@@ -334,6 +367,8 @@ export class CourseModulesService {
         status: true,
         isAdminCreated: true,
         cancellationReason: true,
+        locationName: true,
+        reportingTime: true,
       },
     });
     if (!courseModule) throw new NotFoundException();
@@ -347,16 +382,33 @@ export class CourseModulesService {
       throw new ForbiddenException('You do not have access to this module');
     }
 
-    const { courseId, ...rawModule } = courseModule;
+    const { courseId, locationName, reportingTime, ...rawModule } =
+      courseModule;
     const liveState = deriveLiveState(rawModule);
+    const parent = await this.database.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+      columns: {
+        type: true,
+        defaultLocation: true,
+        defaultReportingTime: true,
+      },
+    });
+    const isPhysical =
+      (parent?.type === 'physical' || parent?.type === 'offline') &&
+      courseModule.type === 'regular';
     const publicModule = {
       ...rawModule,
       liveState,
-      canJoin: liveState === 'live' || liveState === 'upcoming',
+      canJoin: !isPhysical && liveState === 'live',
+      isPhysical,
+      location: isPhysical
+        ? (locationName ?? parent?.defaultLocation ?? null)
+        : null,
+      reportingTime: isPhysical
+        ? (reportingTime ?? parent?.defaultReportingTime ?? null)
+        : null,
       joinClassUrl:
-        liveState === 'completed' || liveState === 'cancelled'
-          ? null
-          : rawModule.joinClassUrl,
+        !isPhysical && liveState === 'live' ? rawModule.joinClassUrl : null,
       completedNote:
         liveState === 'completed' ? 'Live class is already completed' : null,
     };
@@ -508,7 +560,7 @@ export class CourseModulesService {
       throw new BadRequestException('This module is not an offer');
     }
 
-    return this.database.query.moduleOfferResponses.findMany({
+    const responses = await this.database.query.moduleOfferResponses.findMany({
       where: eq(schema.moduleOfferResponses.moduleId, moduleId),
       with: {
         student: {
@@ -517,6 +569,14 @@ export class CourseModulesService {
       },
       orderBy: desc(schema.moduleOfferResponses.createdAt),
     });
+
+    const choices = courseModule.offerData?.choices ?? [];
+    return responses.map((response) => ({
+      ...response,
+      choiceLabel:
+        choices.find((choice) => choice.id === response.choiceId)?.label ??
+        null,
+    }));
   }
 
   async updateOfferData(
@@ -826,7 +886,9 @@ export class CourseModulesService {
     const purchaseByModule = new Map(purchases.map((p) => [p.moduleId, p]));
 
     return bundles
-      .filter((bundle) => bundle.moduleIds.length > 0)
+      .filter(
+        (bundle) => bundle.moduleIds.length > 0 && Number(bundle.price) > 0,
+      )
       .map((bundle) => {
         const owned = bundle.moduleIds.filter((id) => purchaseByModule.has(id));
         const access = fullAccess

@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, count, eq, inArray } from 'drizzle-orm';
+import { and, count, eq, inArray, ne } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -20,6 +20,17 @@ type ScopedCourseIds = ReturnType<MemberScopeService['courseIdsWhere']>;
 
 interface AdminCouponsQueryParams extends CouponsQueryDto {
   scopedCourseIds?: ScopedCourseIds;
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseCouponDate(value: string, edge: 'start' | 'end'): Date {
+  if (!DATE_ONLY.test(value)) return new Date(value);
+  return new Date(
+    edge === 'start'
+      ? `${value}T00:00:00+05:45`
+      : `${value}T23:59:59.999+05:45`,
+  );
 }
 
 @Injectable()
@@ -59,8 +70,12 @@ export class CouponsService {
           maxRedemptions: dto.maxRedemptions,
           perUserLimit: dto.perUserLimit ?? 1,
           minAmount: dto.minAmount?.toString(),
-          validFrom: dto.validFrom ? new Date(dto.validFrom) : undefined,
-          validUntil: dto.validUntil ? new Date(dto.validUntil) : undefined,
+          validFrom: dto.validFrom
+            ? parseCouponDate(dto.validFrom, 'start')
+            : undefined,
+          validUntil: dto.validUntil
+            ? parseCouponDate(dto.validUntil, 'end')
+            : undefined,
           isActive: dto.isActive ?? true,
           createdById,
         })
@@ -83,8 +98,12 @@ export class CouponsService {
           maxRedemptions: dto.maxRedemptions,
           perUserLimit: dto.perUserLimit,
           minAmount: dto.minAmount?.toString(),
-          validFrom: dto.validFrom ? new Date(dto.validFrom) : undefined,
-          validUntil: dto.validUntil ? new Date(dto.validUntil) : undefined,
+          validFrom: dto.validFrom
+            ? parseCouponDate(dto.validFrom, 'start')
+            : undefined,
+          validUntil: dto.validUntil
+            ? parseCouponDate(dto.validUntil, 'end')
+            : undefined,
           isActive: dto.isActive,
         })
         .where(eq(schema.coupons.id, id))
@@ -196,6 +215,30 @@ export class CouponsService {
     return coupon;
   }
 
+  private async countLiveRedemptions(
+    executor: Pick<NodePgDatabase<typeof schema>, 'select'>,
+    couponId: number,
+    studentId?: string,
+  ): Promise<number> {
+    const [{ value }] = await executor
+      .select({ value: count() })
+      .from(schema.couponRedemptions)
+      .innerJoin(
+        schema.transactions,
+        eq(schema.couponRedemptions.transactionId, schema.transactions.id),
+      )
+      .where(
+        and(
+          eq(schema.couponRedemptions.couponId, couponId),
+          studentId
+            ? eq(schema.couponRedemptions.studentId, studentId)
+            : undefined,
+          ne(schema.transactions.status, 'failed'),
+        ),
+      );
+    return value;
+  }
+
   async validateAndCompute(
     code: string,
     courseId: number,
@@ -234,25 +277,21 @@ export class CouponsService {
     }
 
     if (coupon.maxRedemptions !== null) {
-      const [{ value: totalRedemptions }] = await this.database
-        .select({ value: count() })
-        .from(schema.couponRedemptions)
-        .where(eq(schema.couponRedemptions.couponId, coupon.id));
+      const totalRedemptions = await this.countLiveRedemptions(
+        this.database,
+        coupon.id,
+      );
 
       if (totalRedemptions >= coupon.maxRedemptions) {
         throw new BadRequestException('Coupon redemption limit reached');
       }
     }
 
-    const [{ value: studentRedemptions }] = await this.database
-      .select({ value: count() })
-      .from(schema.couponRedemptions)
-      .where(
-        and(
-          eq(schema.couponRedemptions.couponId, coupon.id),
-          eq(schema.couponRedemptions.studentId, studentId),
-        ),
-      );
+    const studentRedemptions = await this.countLiveRedemptions(
+      this.database,
+      coupon.id,
+      studentId,
+    );
 
     if (studentRedemptions >= coupon.perUserLimit) {
       throw new BadRequestException(
@@ -285,25 +324,18 @@ export class CouponsService {
     }
 
     if (coupon.maxRedemptions !== null) {
-      const [{ value: totalRedemptions }] = await tx
-        .select({ value: count() })
-        .from(schema.couponRedemptions)
-        .where(eq(schema.couponRedemptions.couponId, couponId));
+      const totalRedemptions = await this.countLiveRedemptions(tx, couponId);
 
       if (totalRedemptions >= coupon.maxRedemptions) {
         throw new ConflictException('Coupon redemption limit reached');
       }
     }
 
-    const [{ value: studentRedemptions }] = await tx
-      .select({ value: count() })
-      .from(schema.couponRedemptions)
-      .where(
-        and(
-          eq(schema.couponRedemptions.couponId, couponId),
-          eq(schema.couponRedemptions.studentId, studentId),
-        ),
-      );
+    const studentRedemptions = await this.countLiveRedemptions(
+      tx,
+      couponId,
+      studentId,
+    );
 
     if (studentRedemptions >= coupon.perUserLimit) {
       throw new ConflictException(
