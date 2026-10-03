@@ -78,6 +78,11 @@ export class NotificationsController {
     return this.notificationsService.getUnreadCount(session);
   }
 
+  @Get('unread/by-type')
+  async getUnreadCountsByType(@Session() session: UserSession) {
+    return this.notificationsService.getUnreadCountsByType(session);
+  }
+
   @Post('device-tokens')
   async registerDeviceToken(
     @Body() dto: RegisterDeviceTokenDto,

@@ -65,6 +65,7 @@ export class AdminCoursesController {
       page: query.page ?? 1,
       limit: query.limit,
       categoryId: query.categoryId,
+      teacherId: query.teacherId,
       isFeatured: query.isFeatured,
       level: query.level,
       type: query.type,

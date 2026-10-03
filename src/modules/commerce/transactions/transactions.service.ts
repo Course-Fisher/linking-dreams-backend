@@ -4,22 +4,14 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  exists,
-  inArray,
-  notExists,
-  sql,
-  type SQL,
-} from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import PDFDocument from 'pdfkit';
+import { InvoiceEmailService } from '@email/invoice-emails';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { StorageService } from '@storage/storage.service';
@@ -91,10 +83,26 @@ interface TransactionsQueryParams {
   categoryId?: number;
   instructorId?: string;
   purchaseType?: TransactionPurchaseType;
+  from?: string;
+  to?: string;
   sortBy?: TransactionSortBy;
   sortOrder?: 'asc' | 'desc';
   page?: number;
   limit?: number;
+}
+
+export type PaymentState =
+  'awaiting_proof' | 'in_review' | 'approved' | 'rejected' | 'refunded';
+
+export function derivePaymentState(
+  status: string,
+  paymentProofUrl: string | null,
+): PaymentState {
+  if (status === 'completed') return 'approved';
+  if (status === 'failed') return 'rejected';
+  if (status === 'refunded') return 'refunded';
+  if (status === 'pending' && paymentProofUrl) return 'in_review';
+  return 'awaiting_proof';
 }
 
 const TRANSACTION_SORT_COLUMNS = {
@@ -103,10 +111,21 @@ const TRANSACTION_SORT_COLUMNS = {
   status: schema.transactions.status,
 } as const;
 
-const PURCHASE_TYPE_SQL = sql<TransactionPurchaseType>`case when exists (
+const PARTIAL_PURCHASE_SQL = sql`(exists (
   select 1 from transaction_modules tm
   where tm.transaction_id = ${schema.transactions.id}
-) then 'partial' else 'full' end`;
+) and exists (
+  select 1 from course_modules cm
+  where cm.course_id = ${schema.transactions.courseId}
+    and cm.is_published = true
+    and not exists (
+      select 1 from transaction_modules tm2
+      where tm2.transaction_id = ${schema.transactions.id}
+        and tm2.module_id = cm.id
+    )
+))`;
+
+const PURCHASE_TYPE_SQL = sql<TransactionPurchaseType>`case when ${PARTIAL_PURCHASE_SQL} then 'partial' else 'full' end`;
 
 const FULL_TRANSACTION_COLUMNS = {
   id: schema.transactions.id,
@@ -133,6 +152,8 @@ const FULL_TRANSACTION_COLUMNS = {
 
 @Injectable()
 export class TransactionsService {
+  private readonly logger = new Logger(TransactionsService.name);
+
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
@@ -140,6 +161,7 @@ export class TransactionsService {
     private readonly instructorContext: InstructorContextService,
     private readonly storage: StorageService,
     private readonly ledger: LedgerService,
+    private readonly invoiceEmails: InvoiceEmailService,
   ) {}
 
   private async nextCrn(
@@ -167,6 +189,23 @@ export class TransactionsService {
     return row.nextCrn;
   }
 
+  private async latestRefundStates(
+    transactionIds: number[],
+  ): Promise<Map<number, string>> {
+    const result = new Map<number, string>();
+    if (transactionIds.length === 0) return result;
+    const rows = await this.database
+      .select({
+        transactionId: schema.refundRequests.transactionId,
+        status: schema.refundRequests.status,
+      })
+      .from(schema.refundRequests)
+      .where(inArray(schema.refundRequests.transactionId, transactionIds))
+      .orderBy(asc(schema.refundRequests.createdAt));
+    for (const row of rows) result.set(row.transactionId, row.status);
+    return result;
+  }
+
   private async withSignedImageUrls<
     T extends {
       paymentProofUrl: string | null;
@@ -187,17 +226,29 @@ export class TransactionsService {
 
   private async withStudentSignedImageUrls<
     T extends {
+      status: string;
+      amount: string;
       paymentProofUrl: string | null;
       billImage: string | null;
       invoiceImage: string | null;
     },
-  >(row: T): Promise<T> {
+  >(
+    row: T,
+  ): Promise<T & { paymentState: PaymentState; invoiceAvailable: boolean }> {
+    const paymentState = derivePaymentState(row.status, row.paymentProofUrl);
     const [paymentProofUrl, billImage, invoiceImage] = await Promise.all([
       this.storage.signUrl(row.paymentProofUrl),
       this.storage.signUrl(row.billImage),
       this.storage.signUrl(row.invoiceImage),
     ]);
-    return { ...row, paymentProofUrl, billImage, invoiceImage };
+    return {
+      ...row,
+      paymentProofUrl,
+      billImage,
+      invoiceImage,
+      paymentState,
+      invoiceAvailable: row.status === 'completed' && Number(row.amount) > 0,
+    };
   }
 
   private buildTransactionConditions(params: {
@@ -209,6 +260,8 @@ export class TransactionsService {
     categoryId?: number;
     instructorId?: string;
     purchaseType?: TransactionPurchaseType;
+    from?: string;
+    to?: string;
   }): SQL | undefined {
     const conditions: SQL[] = [];
 
@@ -218,6 +271,12 @@ export class TransactionsService {
       conditions.push(eq(schema.transactions.status, params.status));
     if (params.studentId)
       conditions.push(eq(schema.transactions.studentId, params.studentId));
+    else {
+      conditions.push(sql`${schema.transactions.amount}::numeric > 0`);
+      conditions.push(
+        sql`NOT (${schema.transactions.status} IN ('pending', 'failed') AND ${schema.transactions.paymentProofUrl} IS NULL AND ${schema.transactions.reviewedAt} IS NULL)`,
+      );
+    }
     if (params.scopedCourseIds)
       conditions.push(
         inArray(schema.transactions.courseId, params.scopedCourseIds),
@@ -244,17 +303,24 @@ export class TransactionsService {
             .where(eq(schema.courses.teacherId, params.instructorId)),
         ),
       );
+    if (params.from) {
+      const fromDate = new Date(params.from);
+      if (!Number.isNaN(fromDate.getTime()))
+        conditions.push(sql`${schema.transactions.createdAt} >= ${fromDate}`);
+    }
+    if (params.to) {
+      const toDate = new Date(params.to);
+      if (!Number.isNaN(toDate.getTime())) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(params.to))
+          toDate.setUTCHours(23, 59, 59, 999);
+        conditions.push(sql`${schema.transactions.createdAt} <= ${toDate}`);
+      }
+    }
     if (params.purchaseType) {
-      const moduleRows = this.database
-        .select({ id: schema.transactionModules.id })
-        .from(schema.transactionModules)
-        .where(
-          eq(schema.transactionModules.transactionId, schema.transactions.id),
-        );
       conditions.push(
         params.purchaseType === 'partial'
-          ? exists(moduleRows)
-          : notExists(moduleRows),
+          ? PARTIAL_PURCHASE_SQL
+          : sql`not ${PARTIAL_PURCHASE_SQL}`,
       );
     }
 
@@ -331,6 +397,8 @@ export class TransactionsService {
       categoryId,
       instructorId,
       purchaseType,
+      from,
+      to,
       sortBy,
       sortOrder,
       page = 1,
@@ -347,6 +415,8 @@ export class TransactionsService {
       categoryId,
       instructorId,
       purchaseType,
+      from,
+      to,
     });
 
     const rows = await this.database.query.transactions.findMany({
@@ -397,6 +467,8 @@ export class TransactionsService {
       courseId,
       categoryId,
       purchaseType,
+      from,
+      to,
       sortBy,
       sortOrder,
       page = 1,
@@ -411,6 +483,8 @@ export class TransactionsService {
       courseId,
       categoryId,
       purchaseType,
+      from,
+      to,
     });
     const instructorId = this.instructorContext.resolveInstructorId(session);
 
@@ -472,9 +546,22 @@ export class TransactionsService {
       offset,
     });
 
+    const refundStates = await this.latestRefundStates(rows.map((r) => r.id));
+
     return paginate(
       await Promise.all(
-        rows.map((row) => this.withStudentSignedImageUrls(row)),
+        rows.map(async (row) => {
+          const refundStatus = refundStates.get(row.id) ?? null;
+          return {
+            ...(await this.withStudentSignedImageUrls(row)),
+            refundStatus,
+            canRequestRefund:
+              row.status === 'completed' &&
+              Number(row.amount) > 0 &&
+              refundStatus !== 'pending' &&
+              refundStatus !== 'approved',
+          };
+        }),
       ),
       limit,
       page,
@@ -549,6 +636,60 @@ export class TransactionsService {
       paidAt:
         transaction.status === 'completed' ? transaction.reviewedAt : null,
     };
+  }
+
+  private async emailInvoice(transactionId: number): Promise<void> {
+    try {
+      const transaction = await this.database.query.transactions.findFirst({
+        columns: {
+          id: true,
+          amount: true,
+          originalAmount: true,
+          discountAmount: true,
+          status: true,
+          createdAt: true,
+          reviewedAt: true,
+        },
+        with: {
+          course: { columns: { title: true } },
+          student: { columns: { name: true, email: true } },
+        },
+        where: eq(schema.transactions.id, transactionId),
+      });
+      if (
+        !transaction ||
+        transaction.status !== 'completed' ||
+        Number(transaction.amount) <= 0
+      ) {
+        return;
+      }
+
+      const invoice: InvoiceData = {
+        invoiceNumber: `INV-${transaction.id.toString().padStart(6, '0')}`,
+        studentName: transaction.student.name,
+        studentEmail: transaction.student.email,
+        courseTitle: transaction.course.title,
+        originalAmount: transaction.originalAmount ?? transaction.amount,
+        discountAmount: transaction.discountAmount,
+        amount: transaction.amount,
+        status: transaction.status,
+        issuedAt: transaction.createdAt,
+        paidAt: transaction.reviewedAt,
+      };
+      const pdf = await this.renderInvoicePdf(invoice);
+      await this.invoiceEmails.sendInvoice(
+        invoice.studentEmail,
+        {
+          studentName: invoice.studentName,
+          courseTitle: invoice.courseTitle,
+          invoiceNumber: invoice.invoiceNumber,
+          amount: invoice.amount,
+        },
+        pdf,
+      );
+    } catch (error) {
+      this.logger.error(`Failed to email invoice for ${transactionId}`, error);
+    }
   }
 
   async getInvoicePdf(id: number, session: UserSession): Promise<Buffer> {
@@ -704,6 +845,8 @@ export class TransactionsService {
         .returning();
     });
 
+    void this.emailInvoice(transaction.id);
+
     return updated;
   }
 
@@ -821,6 +964,7 @@ export class TransactionsService {
         courseId: true,
         amount: true,
         status: true,
+        reviewedAt: true,
       },
       with: {
         student: { columns: { name: true } },
@@ -834,7 +978,10 @@ export class TransactionsService {
     }
 
     const isReviewTransition =
-      transaction.status === 'pending' &&
+      (transaction.status === 'pending' ||
+        (transaction.status === 'failed' &&
+          dto.status === 'completed' &&
+          transaction.reviewedAt !== null)) &&
       dto.status !== undefined &&
       (dto.status === 'completed' || dto.status === 'failed');
 
@@ -871,23 +1018,45 @@ export class TransactionsService {
         teacherId: transaction.course.teacherId,
         courseTitle: transaction.course.title,
         status: dto.status!,
+        reason: dto.adminRemarks ?? null,
       });
 
       return this.withSignedImageUrls(updated);
     }
 
-    const [updated] = await this.database
-      .update(schema.transactions)
-      .set({
-        ...(dto.billImage !== undefined && { billImage: dto.billImage }),
-        ...(dto.systemImage !== undefined && { systemImage: dto.systemImage }),
-        ...(dto.invoiceImage !== undefined && {
-          invoiceImage: dto.invoiceImage,
-        }),
-        ...(dto.status !== undefined && {
+    if (dto.status === 'completed' && transaction.status !== 'completed') {
+      throw new ConflictException(
+        'Approve this payment from the review action so access is granted',
+      );
+    }
+
+    const changes = {
+      ...(dto.billImage !== undefined && { billImage: dto.billImage }),
+      ...(dto.systemImage !== undefined && { systemImage: dto.systemImage }),
+      ...(dto.invoiceImage !== undefined && {
+        invoiceImage: dto.invoiceImage,
+      }),
+      ...(dto.adminRemarks !== undefined && {
+        adminRemarks: dto.adminRemarks || null,
+      }),
+      ...(dto.status !== undefined &&
+        dto.status !== transaction.status && {
           status: dto.status as TransactionStatus,
         }),
-      })
+    };
+
+    if (Object.keys(changes).length === 0) {
+      const [current] = await this.database
+        .select()
+        .from(schema.transactions)
+        .where(eq(schema.transactions.id, id))
+        .limit(1);
+      return this.withSignedImageUrls(current);
+    }
+
+    const [updated] = await this.database
+      .update(schema.transactions)
+      .set(changes)
       .where(eq(schema.transactions.id, id))
       .returning();
 
@@ -910,6 +1079,7 @@ export class TransactionsService {
         courseId: true,
         amount: true,
         status: true,
+        reviewedAt: true,
       },
       with: {
         student: { columns: { name: true } },
@@ -921,7 +1091,11 @@ export class TransactionsService {
     if (!transaction) {
       throw new NotFoundException('Transaction not found');
     }
-    if (transaction.status !== 'pending') {
+    const isReapproval =
+      transaction.status === 'failed' &&
+      dto.action === 'approve' &&
+      transaction.reviewedAt !== null;
+    if (transaction.status !== 'pending' && !isReapproval) {
       throw new ConflictException('This transaction has already been reviewed');
     }
 
@@ -958,6 +1132,7 @@ export class TransactionsService {
       teacherId: transaction.course.teacherId,
       courseTitle: transaction.course.title,
       status,
+      reason: dto.reason ?? null,
     });
 
     return this.withSignedImageUrls(updated);
@@ -993,7 +1168,24 @@ export class TransactionsService {
       )
       .where(eq(schema.transactionModules.transactionId, transaction.id));
 
-    if (purchasedModules.length > 0) {
+    const publishedModules =
+      purchasedModules.length > 0
+        ? await tx
+            .select({ id: schema.courseModules.id })
+            .from(schema.courseModules)
+            .where(
+              and(
+                eq(schema.courseModules.courseId, transaction.courseId),
+                eq(schema.courseModules.isPublished, true),
+              ),
+            )
+        : [];
+    const purchasedIds = new Set(purchasedModules.map((m) => m.moduleId));
+    const coversEveryModule =
+      publishedModules.length > 0 &&
+      publishedModules.every((m) => purchasedIds.has(m.id));
+
+    if (purchasedModules.length > 0 && !coversEveryModule) {
       const allocations = allocateProRata(
         transaction.amount,
         purchasedModules.map((module) => module.price),

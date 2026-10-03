@@ -1,4 +1,10 @@
-import { IsOptional, IsEnum, IsInt, IsString } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 
@@ -52,6 +58,14 @@ export class TransactionsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(TransactionPurchaseType)
   purchaseType?: TransactionPurchaseType;
+
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
 
   @IsOptional()
   @IsEnum(TransactionSortBy)

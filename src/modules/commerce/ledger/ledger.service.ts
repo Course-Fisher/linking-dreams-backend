@@ -205,6 +205,7 @@ export class LedgerService {
         settled: sql<string>`COALESCE(SUM(CASE WHEN ${schema.ledgerEntries.type} = 'payout' THEN ${schema.ledgerEntries.amount} END), 0)`,
         adjustments: sql<string>`COALESCE(SUM(CASE WHEN ${schema.ledgerEntries.type} = 'adjustment' THEN (CASE WHEN ${schema.ledgerEntries.direction} = 'credit' THEN ${schema.ledgerEntries.amount} ELSE -${schema.ledgerEntries.amount} END) END), 0)`,
         gross: sql<string>`COALESCE(SUM(CASE WHEN ${schema.ledgerEntries.type} = 'sale' THEN ${schema.ledgerEntries.grossAmount} END), 0)`,
+        salesCount: sql<number>`COUNT(*) FILTER (WHERE ${schema.ledgerEntries.type} = 'sale')::int`,
       })
       .from(schema.ledgerEntries)
       .where(eq(schema.ledgerEntries.instructorId, instructorId));
@@ -217,6 +218,8 @@ export class LedgerService {
     return {
       instructorId,
       grossSales: money(row?.gross),
+      salesCount: Number(row?.salesCount ?? 0),
+      platformShare: money(Number(row?.gross ?? 0) - earned),
       totalEarned: money(earned),
       totalRefunded: money(refunded),
       totalAdjustments: money(adjustments),

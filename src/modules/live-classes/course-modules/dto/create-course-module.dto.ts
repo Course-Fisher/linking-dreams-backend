@@ -7,11 +7,22 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  IsUrl,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+
+const normalizeUrl = ({ value }: { value: unknown }) => {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  if (!trimmed) return trimmed;
+  return /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed.replace(/^\/+/, '')}`;
+};
 
 const MODULE_STATUSES = [
   'draft',
@@ -79,12 +90,32 @@ export class CreateCourseModuleDto {
   description?: string;
 
   @IsOptional()
-  @IsString()
+  @Transform(normalizeUrl)
+  @ValidateIf((o: CreateCourseModuleDto) => !!o.joinClassUrl)
+  @IsUrl(
+    { require_protocol: true, protocols: ['http', 'https'] },
+    { message: 'joinClassUrl must be a valid meeting link' },
+  )
   joinClassUrl?: string;
 
   @IsOptional()
-  @IsString()
+  @Transform(normalizeUrl)
+  @ValidateIf((o: CreateCourseModuleDto) => !!o.recordedClassUrl)
+  @IsUrl(
+    { require_protocol: true, protocols: ['http', 'https'] },
+    { message: 'recordedClassUrl must be a valid link' },
+  )
   recordedClassUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  locationName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  reportingTime?: string;
 
   @IsOptional()
   @IsDateString()

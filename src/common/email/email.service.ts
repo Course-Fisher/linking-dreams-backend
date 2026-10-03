@@ -22,7 +22,12 @@ export class EmailService {
     this.resend = new Resend(apiKey);
   }
 
-  async send(to: string, subject: string, react: ReactNode): Promise<void> {
+  async send(
+    to: string,
+    subject: string,
+    react: ReactNode,
+    attachments?: { filename: string; content: Buffer }[],
+  ): Promise<void> {
     if (!this.resend) {
       return;
     }
@@ -33,6 +38,7 @@ export class EmailService {
         to,
         subject,
         react,
+        ...(attachments && { attachments }),
       });
       if (error) {
         this.logger.error(`Failed to send email to ${to}: ${error.message}`);

@@ -28,6 +28,7 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'course_completed',
   'transaction_initiated',
   'transaction_completed',
+  'transaction_rejected',
   'welcome',
   'instructor_application',
   'instructor_approved',

@@ -7,4 +7,8 @@ export class ReviewRefundDto {
   @IsOptional()
   @IsString()
   adminRemarks?: string;
+
+  @IsOptional()
+  @IsString()
+  proofImage?: string;
 }

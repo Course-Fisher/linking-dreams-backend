@@ -52,6 +52,7 @@ import {
   resolvePublicPrice,
 } from './course-showcase';
 import {
+  courseDateBoundary,
   DEFAULT_BUNDLE_TITLE,
   DEFAULT_SECTION_TITLE,
   planCourseScaffold,
@@ -142,6 +143,8 @@ const STAFF_COURSE_COLUMNS = {
   hasCertificate: true,
   isHiddenFromApp: true,
   includes: true,
+  defaultLocation: true,
+  defaultReportingTime: true,
 } as const;
 
 const STAFF_COURSE_RELATIONS = {
@@ -209,7 +212,12 @@ export class CoursesService {
     } = createCourseDto;
 
     const { schedule, modules } = planCourseScaffold(
-      { startTime, endTime, startHour, endHour },
+      {
+        startTime: courseDateBoundary(startTime, 'start'),
+        endTime: courseDateBoundary(endTime, 'end'),
+        startHour,
+        endHour,
+      },
       { moduleCount },
     );
 
@@ -831,6 +839,7 @@ export class CoursesService {
       page = 1,
       limit = 10,
       categoryId,
+      teacherId,
       isFeatured,
       level,
       type,
@@ -844,6 +853,7 @@ export class CoursesService {
     const conditions = this.buildCourseFilterConditions({
       scopeCondition,
       categoryId,
+      teacherId,
       isFeatured,
       level,
       type,
@@ -898,6 +908,8 @@ export class CoursesService {
         ...PUBLIC_COURSE_CARD_COLUMNS,
         isHiddenFromApp: true,
         includes: true,
+        defaultLocation: true,
+        defaultReportingTime: true,
         subtitle: true,
         whatYouWillLearn: true,
         requirements: true,
@@ -1095,6 +1107,7 @@ export class CoursesService {
     ) {
       myEnrollmentStatus = PENDING_VERIFICATION;
     }
+
     const myEnrollmentAccessType = myEnrollment?.accessType ?? null;
 
     const isEnrolled =
@@ -1467,10 +1480,12 @@ export class CoursesService {
       ...(title && { title, slug: newSlug }),
       ...pricingPayload,
       ...(startTime !== undefined && {
-        startTime: startTime ? new Date(startTime) : null,
+        startTime: startTime
+          ? new Date(courseDateBoundary(startTime, 'start')!)
+          : null,
       }),
       ...(endTime !== undefined && {
-        endTime: endTime ? new Date(endTime) : null,
+        endTime: endTime ? new Date(courseDateBoundary(endTime, 'end')!) : null,
       }),
       ...(startHour !== undefined && {
         startHour: startHour ? startHour : null,

@@ -13,6 +13,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import { StorageService } from '@storage/storage.service';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { LedgerService } from '@modules/commerce/ledger/ledger.service';
@@ -38,6 +39,7 @@ export class RefundsService {
     private readonly instructorContext: InstructorContextService,
     private readonly eventEmitter: EventEmitter2,
     private readonly ledger: LedgerService,
+    private readonly storage: StorageService,
   ) {}
 
   async createRequest(dto: CreateRefundRequestDto, session: UserSession) {
@@ -104,6 +106,7 @@ export class RefundsService {
         reason: true,
         status: true,
         adminRemarks: true,
+        proofImage: true,
         reviewedAt: true,
         createdAt: true,
       },
@@ -118,7 +121,14 @@ export class RefundsService {
       offset,
     });
 
-    return paginate(rows, limit, page);
+    const signed = await Promise.all(
+      rows.map(async (row) => ({
+        ...row,
+        proofImage: await this.storage.signUrl(row.proofImage),
+      })),
+    );
+
+    return paginate(signed, limit, page);
   }
 
   async findOneForStudent(id: number, session: UserSession) {
@@ -133,6 +143,7 @@ export class RefundsService {
         reason: true,
         status: true,
         adminRemarks: true,
+        proofImage: true,
         reviewedAt: true,
         createdAt: true,
       },
@@ -148,7 +159,7 @@ export class RefundsService {
       throw new NotFoundException('Refund request not found');
     }
 
-    return refundRequest;
+    return this.withSignedProof(refundRequest);
   }
 
   async findAllForAdmin(params: AdminRefundsQueryParams) {
@@ -181,7 +192,11 @@ export class RefundsService {
       offset,
     });
 
-    return paginate(rows, limit, page);
+    const signed = await Promise.all(
+      rows.map((row) => this.withSignedProof(row)),
+    );
+
+    return paginate(signed, limit, page);
   }
 
   async findAllForInstructor(session: UserSession, params: RefundsQueryDto) {
@@ -238,6 +253,12 @@ export class RefundsService {
     return paginate(rows, limit, page);
   }
 
+  private async withSignedProof<T extends { proofImage: string | null }>(
+    row: T,
+  ): Promise<T> {
+    return { ...row, proofImage: await this.storage.signUrl(row.proofImage) };
+  }
+
   private async findOneWithOwnership(id: number) {
     const refundRequest = await this.database.query.refundRequests.findFirst({
       where: eq(schema.refundRequests.id, id),
@@ -258,7 +279,7 @@ export class RefundsService {
   }
 
   async findOneForAdmin(id: number) {
-    return this.findOneWithOwnership(id);
+    return this.withSignedProof(await this.findOneWithOwnership(id));
   }
 
   async findOneForInstructor(id: number, session: UserSession) {
@@ -269,7 +290,7 @@ export class RefundsService {
       throw new NotFoundException('Refund request not found');
     }
 
-    return refundRequest;
+    return this.withSignedProof(refundRequest);
   }
 
   async review(id: number, dto: ReviewRefundDto, session: UserSession) {
@@ -319,6 +340,7 @@ export class RefundsService {
         .set({
           status: dto.status,
           adminRemarks: dto.adminRemarks ?? null,
+          ...(dto.proofImage !== undefined && { proofImage: dto.proofImage }),
           reviewedById: session.user.id,
           reviewedAt,
         })

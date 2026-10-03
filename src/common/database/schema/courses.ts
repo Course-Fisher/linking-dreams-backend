@@ -148,6 +148,8 @@ export const courses = pgTable(
     endTime: timestamp('end_time', { withTimezone: true }),
     startHour: time('start_hour'),
     endHour: time('end_hour'),
+    defaultLocation: text('default_location'),
+    defaultReportingTime: text('default_reporting_time'),
 
     durationValue: integer('duration_value'),
     durationUnit: courseDurationUnitEnum('duration_unit'),

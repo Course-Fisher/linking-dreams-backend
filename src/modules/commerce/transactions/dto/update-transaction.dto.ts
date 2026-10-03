@@ -20,5 +20,5 @@ export class UpdateTransactionDto {
 
   @IsOptional()
   @IsString()
-  adminRemarks?: string;
+  adminRemarks?: string | null;
 }
