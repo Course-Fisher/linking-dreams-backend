@@ -5,12 +5,13 @@ WHERE e.access_type = 'partial'
   AND e.status = 'active'
   AND EXISTS (
     SELECT 1 FROM course_modules cm
-    WHERE cm.course_id = e.course_id AND cm.is_published = true
+    WHERE cm.course_id = e.course_id AND cm.is_published = true AND cm.type = 'regular'
   )
   AND NOT EXISTS (
     SELECT 1 FROM course_modules cm
     WHERE cm.course_id = e.course_id
       AND cm.is_published = true
+      AND cm.type = 'regular'
       AND NOT EXISTS (
         SELECT 1 FROM module_enrollments me
         WHERE me.student_id = e.student_id
@@ -25,12 +26,13 @@ WHERE e.access_type = 'partial'
   AND e.status = 'active'
   AND EXISTS (
     SELECT 1 FROM course_modules cm
-    WHERE cm.course_id = e.course_id AND cm.is_published = true
+    WHERE cm.course_id = e.course_id AND cm.is_published = true AND cm.type = 'regular'
   )
   AND NOT EXISTS (
     SELECT 1 FROM course_modules cm
     WHERE cm.course_id = e.course_id
       AND cm.is_published = true
+      AND cm.type = 'regular'
       AND NOT EXISTS (
         SELECT 1 FROM module_enrollments me
         WHERE me.student_id = e.student_id

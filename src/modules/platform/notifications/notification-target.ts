@@ -50,6 +50,7 @@ const DEFAULT_TARGET: Record<NotificationType, NotificationTargetType | null> =
     forum_reply: 'forum_thread',
     forum_reported: 'forum_thread',
     forum_moderated: 'forum_thread',
+    chat_message: 'chat',
     class_reminder: 'course',
     class_cancelled: 'module',
     promotion: null,

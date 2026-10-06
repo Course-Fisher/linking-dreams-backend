@@ -1,6 +1,7 @@
 import {
   IsBoolean,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -26,6 +27,7 @@ export class CoursesQueryDto extends SearchQueryDto {
 
   @IsOptional()
   @Type(() => Number)
+  @IsInt()
   categoryId?: number;
 
   @IsOptional()
@@ -38,6 +40,7 @@ export class CoursesQueryDto extends SearchQueryDto {
   isFeatured?: boolean;
 
   @IsOptional()
+  @IsIn(['beginner', 'intermediate', 'advanced'])
   level?: 'beginner' | 'intermediate' | 'advanced';
 
   @IsOptional()

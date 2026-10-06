@@ -14,6 +14,54 @@ export interface DocumentFileInput {
   name?: string | null;
 }
 
+const MIME_BY_EXTENSION: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  heic: 'image/heic',
+  bmp: 'image/bmp',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  txt: 'text/plain',
+  csv: 'text/csv',
+  zip: 'application/zip',
+  mp4: 'video/mp4',
+  mp3: 'audio/mpeg',
+};
+
+function fileNameFromUrl(url: string): string | null {
+  const path = url.split(/[?#]/)[0];
+  const last = path.split('/').filter(Boolean).pop();
+  if (!last) return null;
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
+}
+
+export function describeDocumentFile<
+  T extends { url: string; name?: string | null; mimeType?: string | null },
+>(file: T): T & { name: string | null; mimeType: string | null } {
+  const name = file.name ?? fileNameFromUrl(file.url);
+  const extension = (name ?? '').split('.').pop()?.toLowerCase() ?? '';
+  return {
+    ...file,
+    name,
+    mimeType: file.mimeType ?? MIME_BY_EXTENSION[extension] ?? null,
+  };
+}
+
 @Injectable()
 export class DocumentsService {
   constructor(
@@ -22,11 +70,13 @@ export class DocumentsService {
   ) {}
 
   private toDocumentFiles(files: DocumentFileInput[]): DocumentFile[] {
-    return files.map((f) => ({
-      id: randomUUID(),
-      name: f.name ?? null,
-      url: f.url,
-    }));
+    return files.map((f) =>
+      describeDocumentFile({
+        id: randomUUID(),
+        name: f.name ?? null,
+        url: f.url,
+      }),
+    );
   }
 
   findByOwner(ownerType: DocumentOwnerType, ownerId: number) {

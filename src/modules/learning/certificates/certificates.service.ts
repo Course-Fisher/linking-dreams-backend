@@ -335,13 +335,13 @@ export class CertificatesService {
       );
     }
 
-    if (!(await this.getActiveTemplate(courseId))) {
+    const certificate = await this.issueForCompletion(studentId, courseId);
+    if (!certificate) {
       throw new BadRequestException(
-        'Create and activate a certificate template for this course first',
+        'Turn on certificates for this course or activate a template first',
       );
     }
-
-    return this.issueForCompletion(studentId, courseId);
+    return certificate;
   }
 
   async download(

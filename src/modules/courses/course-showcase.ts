@@ -55,6 +55,26 @@ export function resolvePublicPrice(course: {
   };
 }
 
+export function publicPriceFields(
+  course: Parameters<typeof resolvePublicPrice>[0],
+) {
+  const pricing = resolvePublicPrice(course);
+  return {
+    effectivePrice: pricing.effectivePrice,
+    originalPrice: pricing.originalPrice,
+    hasDiscount: pricing.hasDiscount,
+  };
+}
+
+export function promotionalVideoKind(
+  url: string | null | undefined,
+): 'youtube' | 'vimeo' | 'file' | null {
+  if (!url?.trim()) return null;
+  if (/(^|\/\/|\.)(youtube\.com|youtu\.be)\//i.test(url)) return 'youtube';
+  if (/(^|\/\/|\.)vimeo\.com\//i.test(url)) return 'vimeo';
+  return 'file';
+}
+
 export function computeLabels(input: {
   labelOverride: 'best_seller' | 'hot_new' | 'value_for_money' | 'none' | null;
   isValueForMoney: boolean;

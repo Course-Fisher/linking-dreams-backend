@@ -11,6 +11,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import { publicPriceFields } from '../course-showcase';
 import { Page } from '@dto/cursor-page.dto';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
@@ -76,6 +77,7 @@ export class WishlistsService {
       ...row,
       course: row.course && {
         ...row.course,
+        ...publicPriceFields(row.course),
         avgRating: ratingMap.has(row.course.id)
           ? Number(ratingMap.get(row.course.id))
           : null,

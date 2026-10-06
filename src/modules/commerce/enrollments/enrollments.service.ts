@@ -33,10 +33,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { ModuleProgressService } from '@modules/live-classes/module-progress/module-progress.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import {
-  PENDING_VERIFICATION,
-  hasPendingVerification,
-} from './enrollment-state';
+import { PENDING_VERIFICATION, findPendingPayment } from './enrollment-state';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 
@@ -639,12 +636,6 @@ export class EnrollmentsService {
     if (bundles.length !== bundleIds.length) {
       throw new NotFoundException(
         'One or more price-split bundles were not found in this course',
-      );
-    }
-
-    if (bundles.some((b) => Number(b.price) <= 0)) {
-      throw new BadRequestException(
-        'This bundle is not available for purchase',
       );
     }
 
@@ -1269,16 +1260,21 @@ export class EnrollmentsService {
       ),
     });
 
-    if (enrollment) return enrollment;
+    const pendingPayment = await findPendingPayment(
+      this.database,
+      session.user.id,
+      courseId,
+    );
 
-    if (
-      await hasPendingVerification(this.database, session.user.id, courseId)
-    ) {
+    if (enrollment) return { ...enrollment, pendingPayment };
+
+    if (pendingPayment?.paymentState === 'in_review') {
       return {
         id: null,
         status: PENDING_VERIFICATION,
         accessType: null,
         enrolledAt: null,
+        pendingPayment,
       };
     }
 

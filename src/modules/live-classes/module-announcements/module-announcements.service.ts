@@ -13,7 +13,10 @@ import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
-import { DocumentsService } from '@shared/documents.service';
+import {
+  DocumentsService,
+  describeDocumentFile,
+} from '@shared/documents.service';
 import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { CourseModulesService } from '../course-modules/course-modules.service';
 import { CreateModuleAnnouncementDto } from './dto/create-module-announcement.dto';
@@ -94,7 +97,7 @@ export class ModuleAnnouncementsService {
       'module_announcement',
       row.id,
     );
-    return { ...row, files: doc?.files ?? [] };
+    return { ...row, files: (doc?.files ?? []).map(describeDocumentFile) };
   }
 
   private async withFilesMany<T extends { id: number }>(rows: T[]) {
@@ -106,7 +109,10 @@ export class ModuleAnnouncementsService {
     const filesByOwner = new Map(
       docs.map((d) => [d.ownerId, d.files] as const),
     );
-    return rows.map((r) => ({ ...r, files: filesByOwner.get(r.id) ?? [] }));
+    return rows.map((r) => ({
+      ...r,
+      files: (filesByOwner.get(r.id) ?? []).map(describeDocumentFile),
+    }));
   }
 
   private async isRecipient(announcementId: number, studentId: string) {
@@ -195,7 +201,11 @@ export class ModuleAnnouncementsService {
             ),
     });
 
-    return { ...announcement, recipientIds: studentIds, files: files ?? [] };
+    return {
+      ...announcement,
+      recipientIds: studentIds,
+      files: (files ?? []).map(describeDocumentFile),
+    };
   }
 
   async findAllForInstructor(moduleId: number, session: UserSession) {

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -820,18 +820,25 @@ export class NotificationsListener {
     teacherId: string | null;
     publishedById: string;
     title: string;
+    type?: string;
   }) {
     try {
       if (!payload.teacherId || payload.teacherId === payload.publishedById) {
         return;
       }
       const { courseTitle } = await this.classContext(payload.moduleId);
+      const subject =
+        !payload.type || payload.type === 'regular'
+          ? 'Your live class'
+          : payload.type === 'notification'
+            ? 'A notice'
+            : `A new ${payload.type}`;
       await this.notificationsService.create({
         userId: payload.teacherId,
         type: 'module_published',
         relatedId: payload.moduleId,
         targetCourseId: payload.courseId,
-        message: `Your live class "${payload.title}" in "${courseTitle}" was published by an admin.`,
+        message: `${subject} "${payload.title}" in "${courseTitle}" was published by an admin.`,
       });
     } catch (error) {
       this.logger.error('Failed to handle module.published', error);
@@ -967,6 +974,63 @@ export class NotificationsListener {
       );
     } catch (error) {
       this.logger.error('Failed to handle module.announcement.created', error);
+    }
+  }
+
+  @OnEvent('chat.message.created')
+  async handleChatMessageCreated(payload: {
+    courseId: number;
+    authorId: string;
+    authorName: string;
+    body: string;
+  }) {
+    try {
+      const [course, members, alreadyNotified] = await Promise.all([
+        this.database.query.courses.findFirst({
+          where: eq(schema.courses.id, payload.courseId),
+          columns: { title: true, teacherId: true },
+        }),
+        this.database
+          .select({ userId: schema.enrollments.studentId })
+          .from(schema.enrollments)
+          .where(
+            and(
+              eq(schema.enrollments.courseId, payload.courseId),
+              inArray(schema.enrollments.status, ['active', 'completed']),
+            ),
+          ),
+        this.database
+          .select({ userId: schema.notifications.userId })
+          .from(schema.notifications)
+          .where(
+            and(
+              eq(schema.notifications.type, 'chat_message'),
+              eq(schema.notifications.relatedId, payload.courseId),
+              eq(schema.notifications.isRead, false),
+            ),
+          ),
+      ]);
+      if (!course) return;
+
+      const skip = new Set(alreadyNotified.map((row) => row.userId));
+      skip.add(payload.authorId);
+      const recipients = new Set(members.map((row) => row.userId));
+      if (course.teacherId) recipients.add(course.teacherId);
+
+      await this.notificationsService.createMany(
+        [...recipients]
+          .filter((userId) => !skip.has(userId))
+          .map((userId) => ({
+            userId,
+            type: 'chat_message' as const,
+            relatedId: payload.courseId,
+            targetType: 'chat' as const,
+            targetCourseId: payload.courseId,
+            message: `${payload.authorName} in ${course.title}: ${excerpt(payload.body)}`,
+          })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle chat.message.created', error);
     }
   }
 

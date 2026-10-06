@@ -36,6 +36,20 @@
       "when": 1790836263908,
       "tag": "0004_user_profile_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791286929156,
+      "tag": "0005_spec2_payments_offers",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791287574793,
+      "tag": "0006_chat_message_notification",
+      "breakpoints": true
     }
   ]
 }

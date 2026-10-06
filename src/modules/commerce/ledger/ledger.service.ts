@@ -51,7 +51,8 @@ interface AdjustmentInput {
 }
 
 function money(value: string | number | null | undefined): string {
-  return Number(value ?? 0).toFixed(2);
+  const amount = Number(value ?? 0);
+  return (Math.abs(amount) < 0.005 ? 0 : amount).toFixed(2);
 }
 
 function share(grossAmount: string | number, splitPercentage: string | number) {
@@ -248,6 +249,7 @@ export class LedgerService {
           inArray(schema.ledgerEntries.type, [...OUTSTANDING_ENTRY_TYPES]),
         ),
       )
+      .orderBy(schema.ledgerEntries.occurredAt, schema.ledgerEntries.id)
       .for('update');
   }
 

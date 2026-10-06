@@ -202,6 +202,8 @@ export class ModuleProgressService {
           and(
             inArray(schema.courseModules.courseId, courseIds),
             eq(schema.courseModules.isPublished, true),
+            eq(schema.courseModules.type, 'regular'),
+            ne(schema.courseModules.status, 'cancelled'),
           ),
         ),
       Promise.all(
@@ -426,6 +428,8 @@ export class ModuleProgressService {
         and(
           inArray(schema.courseModules.courseId, courseIds),
           eq(schema.courseModules.isPublished, true),
+          eq(schema.courseModules.type, 'regular'),
+          ne(schema.courseModules.status, 'cancelled'),
         ),
       );
 
@@ -452,6 +456,8 @@ export class ModuleProgressService {
         and(
           eq(schema.courseModules.courseId, courseId),
           eq(schema.courseModules.isPublished, true),
+          eq(schema.courseModules.type, 'regular'),
+          ne(schema.courseModules.status, 'cancelled'),
         ),
       );
   }

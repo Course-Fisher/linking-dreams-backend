@@ -60,6 +60,14 @@ export class CouponsService {
   }
 
   async create(dto: CreateCouponDto, createdById: string) {
+    const existing = await this.database.query.coupons.findFirst({
+      where: eq(schema.coupons.code, dto.code.toUpperCase()),
+      columns: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException('A coupon with this code already exists');
+    }
+
     return this.database.transaction(async (tx) => {
       const [coupon] = await tx
         .insert(schema.coupons)

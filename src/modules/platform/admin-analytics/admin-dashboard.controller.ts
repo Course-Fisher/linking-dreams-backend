@@ -22,7 +22,6 @@ import { AdminService } from './admin.service';
 
 @ApiExcludeController()
 @Controller('admin/dashboard')
-@MemberHasPermission({ permissions: { organization: ['read'] } })
 export class AdminDashboardController {
   constructor(
     private readonly adminService: AdminService,
@@ -35,11 +34,13 @@ export class AdminDashboardController {
   ) {}
 
   @Get('overview')
+  @MemberHasPermission({ permissions: { dashboard: ['read'] } })
   getOverview(@Session() session: UserSession) {
     return this.adminService.getOverview(session);
   }
 
   @Get('courses')
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   async getCourses(
     @Session() session: UserSession,
     @Query() query: CoursesQueryDto,
@@ -51,6 +52,7 @@ export class AdminDashboardController {
   }
 
   @Get('courses/:id')
+  @MemberHasPermission({ permissions: { courses: ['read'] } })
   async getCourse(
     @Param('id', ParseIntPipe) id: number,
     @Session() session: UserSession,
@@ -60,6 +62,7 @@ export class AdminDashboardController {
   }
 
   @Get('courses/:id/reviews')
+  @MemberHasPermission({ permissions: { reviews: ['read'] } })
   async getCourseReviews(
     @Param('id', ParseIntPipe) id: number,
     @Query() query: ReviewsQueryDto,
@@ -76,6 +79,7 @@ export class AdminDashboardController {
   }
 
   @Get('students')
+  @MemberHasPermission({ permissions: { students: ['read'] } })
   async getStudents(
     @Session() session: UserSession,
     @Query() query: StudentsQueryDto,
@@ -89,6 +93,7 @@ export class AdminDashboardController {
   }
 
   @Get('enrollments')
+  @MemberHasPermission({ permissions: { enrollments: ['read'] } })
   async getEnrollments(
     @Session() session: UserSession,
     @Query() query: EnrollmentsQueryDto,
@@ -102,6 +107,7 @@ export class AdminDashboardController {
   }
 
   @Get('transactions')
+  @MemberHasPermission({ permissions: { transactions: ['read'] } })
   async getTransactions(
     @Session() session: UserSession,
     @Query() query: TransactionsQueryDto,
@@ -116,6 +122,7 @@ export class AdminDashboardController {
   }
 
   @Get('revenue')
+  @MemberHasPermission({ permissions: { dashboard: ['read'] } })
   getRevenue(@Session() session: UserSession, @Query() query: RevenueQueryDto) {
     return this.adminService.getRevenue(session, {
       range: query.range,

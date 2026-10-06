@@ -73,7 +73,7 @@ export class PushService {
 
   async sendToTokens(
     tokens: string[],
-    notification: { title: string; body: string },
+    notification: { title: string; body: string; imageUrl?: string },
     data?: Record<string, string>,
   ): Promise<PushResult> {
     if (!this.messaging) {

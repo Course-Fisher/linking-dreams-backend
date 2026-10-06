@@ -118,6 +118,7 @@ const PARTIAL_PURCHASE_SQL = sql`(exists (
   select 1 from course_modules cm
   where cm.course_id = ${schema.transactions.courseId}
     and cm.is_published = true
+    and cm.type = 'regular'
     and not exists (
       select 1 from transaction_modules tm2
       where tm2.transaction_id = ${schema.transactions.id}
@@ -621,6 +622,11 @@ export class TransactionsService {
 
     if (!transaction || transaction.studentId !== session.user.id) {
       throw new NotFoundException('Transaction not found');
+    }
+    if (transaction.status !== 'completed') {
+      throw new BadRequestException(
+        'An invoice is available once the payment is approved',
+      );
     }
 
     return {
@@ -1177,6 +1183,7 @@ export class TransactionsService {
               and(
                 eq(schema.courseModules.courseId, transaction.courseId),
                 eq(schema.courseModules.isPublished, true),
+                eq(schema.courseModules.type, 'regular'),
               ),
             )
         : [];
@@ -1261,6 +1268,33 @@ export class TransactionsService {
             eq(schema.enrollments.accessType, 'free'),
           ),
         );
+
+      const owned = await tx
+        .select({ moduleId: schema.moduleEnrollments.moduleId })
+        .from(schema.moduleEnrollments)
+        .where(
+          and(
+            eq(schema.moduleEnrollments.studentId, transaction.studentId),
+            eq(schema.moduleEnrollments.courseId, transaction.courseId),
+            inArray(schema.moduleEnrollments.status, ['active', 'completed']),
+          ),
+        );
+      const ownedIds = new Set(owned.map((row) => row.moduleId));
+      if (
+        publishedModules.length > 0 &&
+        publishedModules.every((m) => ownedIds.has(m.id))
+      ) {
+        await tx
+          .update(schema.enrollments)
+          .set({ accessType: 'full' })
+          .where(
+            and(
+              eq(schema.enrollments.studentId, transaction.studentId),
+              eq(schema.enrollments.courseId, transaction.courseId),
+              eq(schema.enrollments.accessType, 'partial'),
+            ),
+          );
+      }
       return;
     }
 
