@@ -13,15 +13,16 @@ export function isAppleSignInEnabled(config: ConfigService) {
 
 export function buildSocialProviders(config: ConfigService) {
   const clientId = config.getOrThrow<string>('GOOGLE_CLIENT_ID');
-  const mobileClientId = config.get<string>('GOOGLE_MOBILE_CLIENT_ID')?.trim();
+  const mobileClientIds = (config.get<string>('GOOGLE_MOBILE_CLIENT_ID') ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id && id !== clientId);
 
   return {
     google: {
-      clientId,
+      clientId:
+        mobileClientIds.length > 0 ? [clientId, ...mobileClientIds] : clientId,
       clientSecret: config.getOrThrow<string>('GOOGLE_CLIENT_SECRET'),
-      idTokenVerification: {
-        audience: mobileClientId ? [clientId, mobileClientId] : [clientId],
-      },
     },
     ...(isAppleSignInEnabled(config)
       ? { apple: buildAppleProvider(config) }

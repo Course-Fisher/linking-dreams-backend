@@ -15,7 +15,7 @@ import { InstructorContextService } from '@shared/instructor-context.service';
 import { PermissionGuard } from '@shared/permission.guard';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { FinanceService } from './finance.service';
-import { DaybookQueryDto } from './dto/finance-query.dto';
+import { DaybookQueryDto, FinanceDateRangeDto } from './dto/finance-query.dto';
 import { INSTRUCTOR_EXPORT_COLUMNS, toCsv } from './finance-csv.util';
 
 @ApiExcludeController()
@@ -39,6 +39,26 @@ export class InstructorFinanceController {
   async getOwnPayoutPreview(@Session() session: UserSession) {
     const instructorId = this.instructorContext.resolveInstructorId(session);
     return this.financeService.getPayoutPreview(instructorId);
+  }
+
+  @Get('earnings')
+  @RequirePermission({ finance: ['read'] })
+  async getOwnEarnings(
+    @Session() session: UserSession,
+    @Query() query: FinanceDateRangeDto,
+  ) {
+    const instructorId = this.instructorContext.resolveInstructorId(session);
+    return this.financeService.getInstructorEarnings(instructorId, query);
+  }
+
+  @Get('balance-history')
+  @RequirePermission({ finance: ['read'] })
+  async getOwnBalanceHistory(
+    @Session() session: UserSession,
+    @Query() query: FinanceDateRangeDto,
+  ) {
+    const instructorId = this.instructorContext.resolveInstructorId(session);
+    return this.financeService.getInstructorBalanceHistory(instructorId, query);
   }
 
   @Get('settlements')

@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -25,6 +25,7 @@ import { PriceSplitDto } from './dto/price-split.dto';
 import { SetModuleBundlesDto } from './dto/set-module-bundles.dto';
 import { UpdateModuleOfferDto } from './dto/update-module-offer.dto';
 import { RespondToOfferDto } from './dto/respond-to-offer.dto';
+import { findPendingPayment } from '@modules/commerce/enrollments/enrollment-state';
 import { isSlotType } from './module-type.util';
 
 type ModuleType = 'regular' | 'offer' | 'payment' | 'notification' | 'ad';
@@ -159,8 +160,10 @@ export class CourseModulesService {
   ) {
     await this.courseOwnership.assertCourseOwnership(courseId, session);
 
-    const [{ count: maxOrder }] = await this.database
-      .select({ count: count(schema.courseModules.order) })
+    const [{ maxOrder }] = await this.database
+      .select({
+        maxOrder: sql<number>`COALESCE(MAX(${schema.courseModules.order}), 0)::int`,
+      })
       .from(schema.courseModules)
       .where(eq(schema.courseModules.courseId, courseId))
       .limit(1);
@@ -258,6 +261,7 @@ export class CourseModulesService {
           cancellationReason: true,
           locationName: true,
           reportingTime: true,
+          joinClassUrl: true,
         },
       }),
       this.database.query.moduleOfferResponses.findMany({
@@ -286,10 +290,14 @@ export class CourseModulesService {
 
     const isPhysical =
       course?.type === 'physical' || course?.type === 'offline';
-    const offersUnlocked = fullAccess || (!!course?.isFree && enrolled);
     const visibleRows = rows.filter((m) => m.type !== 'offer' || enrolled);
-    const isModuleUnlocked = (m: { id: number; type: string }) =>
-      m.type === 'offer' ? offersUnlocked : accessibleSet.has(m.id);
+    const isModuleUnlocked = (m: (typeof rows)[number]) =>
+      isSlotType(m.type) ? enrolled || fullAccess : accessibleSet.has(m.id);
+    const canJoinModule = (m: (typeof rows)[number]) =>
+      !isPhysical &&
+      m.type === 'regular' &&
+      deriveLiveState(m) === 'live' &&
+      !!m.joinClassUrl?.trim();
 
     const accessibleSet = new Set(accessibleIds);
     const responded = new Set(responses.map((r) => r.moduleId));
@@ -320,7 +328,7 @@ export class CourseModulesService {
       liveEndedAt: m.liveEndedAt,
       status: m.status,
       liveState: deriveLiveState(m),
-      canJoin: !isPhysical && deriveLiveState(m) === 'live',
+      canJoin: canJoinModule(m),
       isPhysical: isPhysical && m.type === 'regular',
       location:
         isPhysical && m.type === 'regular'
@@ -373,9 +381,8 @@ export class CourseModulesService {
     });
     if (!courseModule) throw new NotFoundException();
 
-    const hasAccess = await this.studentAccess.hasModuleAccess(
-      moduleId,
-      courseModule.courseId,
+    const hasAccess = await this.hasStudentModuleAccess(
+      courseModule,
       session.user.id,
     );
     if (!hasAccess) {
@@ -396,10 +403,15 @@ export class CourseModulesService {
     const isPhysical =
       (parent?.type === 'physical' || parent?.type === 'offline') &&
       courseModule.type === 'regular';
+    const canJoin =
+      !isPhysical &&
+      courseModule.type === 'regular' &&
+      liveState === 'live' &&
+      !!rawModule.joinClassUrl?.trim();
     const publicModule = {
       ...rawModule,
       liveState,
-      canJoin: !isPhysical && liveState === 'live',
+      canJoin,
       isPhysical,
       location: isPhysical
         ? (locationName ?? parent?.defaultLocation ?? null)
@@ -407,8 +419,7 @@ export class CourseModulesService {
       reportingTime: isPhysical
         ? (reportingTime ?? parent?.defaultReportingTime ?? null)
         : null,
-      joinClassUrl:
-        !isPhysical && liveState === 'live' ? rawModule.joinClassUrl : null,
+      joinClassUrl: canJoin ? rawModule.joinClassUrl : null,
       completedNote:
         liveState === 'completed' ? 'Live class is already completed' : null,
     };
@@ -484,6 +495,22 @@ export class CourseModulesService {
       await this.emitPublished(updated, session.user.id);
     }
 
+    if (updated.type === 'regular' && updated.status !== current.status) {
+      const transition =
+        updated.status === 'live'
+          ? 'module.live.started'
+          : updated.status === 'completed'
+            ? 'module.live.completed'
+            : null;
+      if (transition) {
+        this.eventEmitter.emit(transition, {
+          moduleId: updated.id,
+          courseId: updated.courseId,
+          moduleTitle: updated.title,
+        });
+      }
+    }
+
     return updated;
   }
 
@@ -512,9 +539,8 @@ export class CourseModulesService {
       throw new BadRequestException('This offer is not published');
     }
 
-    const hasAccess = await this.studentAccess.hasModuleAccess(
-      moduleId,
-      courseModule.courseId,
+    const hasAccess = await this.hasStudentModuleAccess(
+      courseModule,
       studentId,
     );
     if (!hasAccess) {
@@ -547,6 +573,20 @@ export class CourseModulesService {
     });
 
     return response;
+  }
+
+  private async hasStudentModuleAccess(
+    courseModule: { id: number; courseId: number; type: ModuleType },
+    studentId: string,
+  ): Promise<boolean> {
+    if (isSlotType(courseModule.type)) {
+      return this.studentAccess.isEnrolled(courseModule.courseId, studentId);
+    }
+    return this.studentAccess.hasModuleAccess(
+      courseModule.id,
+      courseModule.courseId,
+      studentId,
+    );
   }
 
   async getOfferResponses(moduleId: number, session: UserSession) {
@@ -587,8 +627,10 @@ export class CourseModulesService {
     const current = await this.getModuleOrThrow(moduleId);
     await this.courseOwnership.assertCourseOwnership(current.courseId, session);
 
-    if (current.type !== 'offer') {
-      throw new BadRequestException('This module is not an offer');
+    if (!isSlotType(current.type)) {
+      throw new BadRequestException(
+        'Only offers, notices, payment prompts and ads have this content',
+      );
     }
 
     const [updated] = await this.database
@@ -708,24 +750,28 @@ export class CourseModulesService {
 
     const modules = await this.database.query.courseModules.findMany({
       where: eq(schema.courseModules.courseId, courseId),
-      columns: { id: true },
+      columns: { id: true, type: true },
     });
 
     if (dto.bundles.length > 0) {
       const moduleIds = new Set(modules.map((m) => m.id));
+      const classIds = modules
+        .filter((m) => !isSlotType(m.type))
+        .map((m) => m.id);
       const groupedIds = dto.bundles.flatMap((b) => b.moduleIds);
+      const grouped = new Set(groupedIds);
 
-      if (new Set(groupedIds).size !== groupedIds.length) {
+      if (grouped.size !== groupedIds.length) {
         throw new BadRequestException(
           'A module cannot appear in more than one bundle',
         );
       }
       if (
-        groupedIds.length !== moduleIds.size ||
-        groupedIds.some((id) => !moduleIds.has(id))
+        groupedIds.some((id) => !moduleIds.has(id)) ||
+        classIds.some((id) => !grouped.has(id))
       ) {
         throw new BadRequestException(
-          'Bundles must cover every module of the course exactly once',
+          'Bundles must cover every class of the course exactly once',
         );
       }
 
@@ -864,31 +910,43 @@ export class CourseModulesService {
   }
 
   async findBundlesForStudent(courseId: number, studentId: string) {
-    const [bundles, fullAccess, purchases] = await Promise.all([
-      this.readBundles(courseId, { publishedOnly: true }),
-      this.studentAccess.hasFullCourseAccess(courseId, studentId),
-      this.database
-        .select({
-          moduleId: schema.moduleEnrollments.moduleId,
-          pricePaid: schema.moduleEnrollments.pricePaid,
-          enrolledAt: schema.moduleEnrollments.enrolledAt,
-        })
-        .from(schema.moduleEnrollments)
-        .where(
-          and(
-            eq(schema.moduleEnrollments.studentId, studentId),
-            eq(schema.moduleEnrollments.courseId, courseId),
-            inArray(schema.moduleEnrollments.status, [...ACCESS_STATUSES]),
+    const [bundles, fullAccess, purchases, course, pending] = await Promise.all(
+      [
+        this.readBundles(courseId, { publishedOnly: true, classesOnly: true }),
+        this.studentAccess.hasFullCourseAccess(courseId, studentId),
+        this.database
+          .select({
+            moduleId: schema.moduleEnrollments.moduleId,
+            pricePaid: schema.moduleEnrollments.pricePaid,
+            enrolledAt: schema.moduleEnrollments.enrolledAt,
+          })
+          .from(schema.moduleEnrollments)
+          .where(
+            and(
+              eq(schema.moduleEnrollments.studentId, studentId),
+              eq(schema.moduleEnrollments.courseId, courseId),
+              inArray(schema.moduleEnrollments.status, [...ACCESS_STATUSES]),
+            ),
           ),
-        ),
-    ]);
+        this.database.query.courses.findFirst({
+          where: eq(schema.courses.id, courseId),
+          columns: { isFree: true },
+        }),
+        findPendingPayment(this.database, studentId, courseId),
+      ],
+    );
+
+    if (course?.isFree) return [];
+
+    const pendingWholeCourse =
+      !!pending &&
+      pending.bundleIds.length === 0 &&
+      pending.moduleIds.length === 0;
 
     const purchaseByModule = new Map(purchases.map((p) => [p.moduleId, p]));
 
     return bundles
-      .filter(
-        (bundle) => bundle.moduleIds.length > 0 && Number(bundle.price) > 0,
-      )
+      .filter((bundle) => bundle.moduleIds.length > 0)
       .map((bundle) => {
         const owned = bundle.moduleIds.filter((id) => purchaseByModule.has(id));
         const access = fullAccess
@@ -915,13 +973,21 @@ export class CourseModulesService {
           ownedModuleIds: owned,
           pricePaid: owned.length > 0 ? pricePaid.toFixed(2) : null,
           purchasedAt: enrolledAts[0] ?? null,
+          pendingPayment:
+            pending &&
+            (pendingWholeCourse || pending.bundleIds.includes(bundle.id))
+              ? {
+                  transactionId: pending.transactionId,
+                  paymentState: pending.paymentState,
+                }
+              : null,
         };
       });
   }
 
   private async readBundles(
     courseId: number,
-    options: { publishedOnly?: boolean } = {},
+    options: { publishedOnly?: boolean; classesOnly?: boolean } = {},
   ) {
     const [bundles, modules] = await Promise.all([
       this.database.query.moduleBundles.findMany({
@@ -929,12 +995,15 @@ export class CourseModulesService {
         orderBy: asc(schema.moduleBundles.order),
       }),
       this.database.query.courseModules.findMany({
-        where: options.publishedOnly
-          ? and(
-              eq(schema.courseModules.courseId, courseId),
-              eq(schema.courseModules.isPublished, true),
-            )
-          : eq(schema.courseModules.courseId, courseId),
+        where: and(
+          eq(schema.courseModules.courseId, courseId),
+          options.publishedOnly
+            ? eq(schema.courseModules.isPublished, true)
+            : undefined,
+          options.classesOnly
+            ? eq(schema.courseModules.type, 'regular')
+            : undefined,
+        ),
         columns: { id: true, bundleId: true },
       }),
     ]);
@@ -1105,6 +1174,7 @@ export class CourseModulesService {
       teacherId: course?.teacherId ?? null,
       publishedById,
       title: courseModule.title,
+      type: courseModule.type,
     });
   }
 

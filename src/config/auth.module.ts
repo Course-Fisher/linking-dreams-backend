@@ -113,6 +113,8 @@ import {
             disabledPaths: [
               '/is-username-available',
               '/sign-in/phone-number',
+              '/phone-number/send-otp',
+              '/phone-number/verify',
               '/phone-number/request-password-reset',
               '/phone-number/reset-password',
             ],

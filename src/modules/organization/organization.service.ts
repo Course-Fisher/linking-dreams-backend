@@ -911,7 +911,7 @@ export class OrganizationService implements OnApplicationBootstrap {
       body: { organizationId: organization.id, role: name, permission },
     });
     if (scope) {
-      await this.writeRoleScope(organization.id, name, scope);
+      await this.writeRoleScope(organization.id, name.toLowerCase(), scope);
     }
     return role;
   }

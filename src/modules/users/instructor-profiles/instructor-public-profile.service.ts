@@ -5,6 +5,10 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { ACTIVE_ENROLLMENT_STATUSES } from '@modules/courses/courses.service';
+import {
+  publicPriceFields,
+  publicVisibilityCondition,
+} from '@modules/courses/course-showcase';
 import type { CourseType } from '@modules/courses/dto/create-course.dto';
 
 type CourseRow = {
@@ -17,6 +21,8 @@ type CourseRow = {
   type: CourseType;
   price: string | null;
   discountedPrice: string | null;
+  discountStartsAt: Date | null;
+  discountEndsAt: Date | null;
   thumbnail: string | null;
   teacherId: string;
   teacherName: string | null;
@@ -62,6 +68,9 @@ export interface IInstructorPublicProfile {
     type: CourseType;
     price: string | null;
     discountedPrice: string | null;
+    effectivePrice: number;
+    originalPrice: number;
+    hasDiscount: boolean;
     thumbnail: string | null;
     avgRating: number | null;
     teacher: { id: string; name: string | null };
@@ -233,6 +242,8 @@ export class InstructorPublicProfileService {
           type: schema.courses.type,
           price: schema.courses.price,
           discountedPrice: schema.courses.discountedPrice,
+          discountStartsAt: schema.courses.discountStartsAt,
+          discountEndsAt: schema.courses.discountEndsAt,
           thumbnail: schema.courses.thumbnail,
           teacherId: schema.courses.teacherId,
           teacherName: schema.user.name,
@@ -242,7 +253,7 @@ export class InstructorPublicProfileService {
         .where(
           and(
             eq(schema.courses.teacherId, teacherId),
-            eq(schema.courses.isPublished, true),
+            publicVisibilityCondition(),
           ),
         ),
       this.database
@@ -328,6 +339,7 @@ export class InstructorPublicProfileService {
         type: c.type,
         price: c.price,
         discountedPrice: c.discountedPrice,
+        ...publicPriceFields(c),
         thumbnail: c.thumbnail,
         avgRating: stats?.avgRating ?? null,
         teacher: { id: c.teacherId, name: c.teacherName },

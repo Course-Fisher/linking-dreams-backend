@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -375,7 +375,7 @@ export class RefundsService {
       .where(eq(schema.transactionModules.transactionId, transaction.id));
 
     if (purchasedModules.length > 0) {
-      await tx
+      const revoked = await tx
         .update(schema.moduleEnrollments)
         .set({ status: 'refunded' })
         .where(
@@ -386,8 +386,35 @@ export class RefundsService {
               purchasedModules.map((m) => m.moduleId),
             ),
           ),
-        );
-      return;
+        )
+        .returning({ id: schema.moduleEnrollments.id });
+      if (revoked.length > 0) {
+        const [wholeCoursePurchase] = await tx
+          .select({ id: schema.transactions.id })
+          .from(schema.transactions)
+          .where(
+            and(
+              eq(schema.transactions.studentId, transaction.studentId),
+              eq(schema.transactions.courseId, transaction.courseId),
+              eq(schema.transactions.status, 'completed'),
+              sql`NOT EXISTS (SELECT 1 FROM transaction_modules tm WHERE tm.transaction_id = ${schema.transactions.id})`,
+            ),
+          )
+          .limit(1);
+        if (!wholeCoursePurchase) {
+          await tx
+            .update(schema.enrollments)
+            .set({ accessType: 'partial' })
+            .where(
+              and(
+                eq(schema.enrollments.studentId, transaction.studentId),
+                eq(schema.enrollments.courseId, transaction.courseId),
+                eq(schema.enrollments.accessType, 'full'),
+              ),
+            );
+        }
+        return;
+      }
     }
 
     await tx

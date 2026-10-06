@@ -6,6 +6,7 @@ import {
   MessageEvent,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -49,6 +50,7 @@ export class CourseChatService {
     private readonly instructorContext: InstructorContextService,
     private readonly documentsService: DocumentsService,
     private readonly attachmentUpload: AttachmentUploadService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async requireChatMembership(courseId: number, session: UserSession) {
@@ -156,6 +158,13 @@ export class CourseChatService {
 
     this.broadcast({ courseId, type: 'message.created', data: message });
 
+    this.eventEmitter.emit('chat.message.created', {
+      courseId,
+      authorId: session.user.id,
+      authorName: session.user.name,
+      body: dto.body,
+    });
+
     return message;
   }
 
@@ -208,6 +217,18 @@ export class CourseChatService {
   async markRead(courseId: number, dto: MarkReadDto, session: UserSession) {
     await this.requireChatMembership(courseId, session);
     await this.requireMessage(courseId, dto.lastReadMessageId);
+
+    await this.database
+      .update(schema.notifications)
+      .set({ isRead: true })
+      .where(
+        and(
+          eq(schema.notifications.userId, session.user.id),
+          eq(schema.notifications.type, 'chat_message'),
+          eq(schema.notifications.relatedId, courseId),
+          eq(schema.notifications.isRead, false),
+        ),
+      );
 
     await this.database
       .insert(schema.courseChatReads)

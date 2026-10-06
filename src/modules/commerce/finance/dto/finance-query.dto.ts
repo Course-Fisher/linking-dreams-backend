@@ -55,6 +55,22 @@ export class ReleasePaymentDto {
   @IsOptional()
   @IsString()
   invoiceImage?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  amount?: number;
+}
+
+export class FinanceDateRangeDto {
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
 }
 
 export class CreateAdjustmentDto {

@@ -35,7 +35,7 @@ import { MemberScopeService } from '@shared/member-scope.service';
 import { paginate } from '@utils/pagination.util';
 import {
   PENDING_VERIFICATION,
-  hasPendingVerification,
+  findPendingPayment,
 } from '@modules/commerce/enrollments/enrollment-state';
 import { InstructorPublicProfileService } from '../users/instructor-profiles/instructor-public-profile.service';
 import { ResourcesService } from './resources/resources.service';
@@ -48,6 +48,7 @@ import {
 } from './pricing-rules';
 import {
   computeLabels,
+  promotionalVideoKind,
   publicVisibilityCondition,
   resolvePublicPrice,
 } from './course-showcase';
@@ -413,25 +414,27 @@ export class CoursesService {
       }),
     ];
 
-    const term = search?.trim();
-    const likeAnywhere = term ? `%${escapeLike(term)}%` : null;
-    if (term && likeAnywhere) {
+    const words = (search ?? '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 8);
+    for (const word of words) {
+      const likeAnywhere = `%${escapeLike(word)}%`;
       conditions.push(
         sql`(${schema.courses.title} ILIKE ${likeAnywhere}
           OR ${schema.courses.subtitle} ILIKE ${likeAnywhere}
-          OR EXISTS (SELECT 1 FROM ${schema.categories} WHERE ${schema.categories.id} = ${schema.courses.categoryId} AND ${schema.categories.title} ILIKE ${likeAnywhere})
+          OR ${schema.courses.description} ILIKE ${likeAnywhere}
+          OR EXISTS (SELECT 1 FROM categories search_category LEFT JOIN categories search_parent ON search_parent.id = search_category.parent_id WHERE search_category.id = ${schema.courses.categoryId} AND (search_category.title ILIKE ${likeAnywhere} OR search_parent.title ILIKE ${likeAnywhere}))
           OR EXISTS (SELECT 1 FROM ${schema.user} WHERE ${schema.user.id} = ${schema.courses.teacherId} AND ${schema.user.name} ILIKE ${likeAnywhere}))`,
       );
     }
 
+    const payablePrice = sql`CASE WHEN ${schema.courses.isFree} THEN 0 ELSE COALESCE(NULLIF(${schema.courses.discountedPrice}::numeric, 0), ${schema.courses.price}::numeric, 0) END`;
     if (minPrice !== undefined)
-      conditions.push(
-        sql`COALESCE(${schema.courses.discountedPrice}, ${schema.courses.price}, 0)::numeric >= ${minPrice}`,
-      );
+      conditions.push(sql`${payablePrice} >= ${minPrice}`);
     if (maxPrice !== undefined)
-      conditions.push(
-        sql`COALESCE(${schema.courses.discountedPrice}, ${schema.courses.price}, 0)::numeric <= ${maxPrice}`,
-      );
+      conditions.push(sql`${payablePrice} <= ${maxPrice}`);
     if (minRating !== undefined)
       conditions.push(
         sql`COALESCE(${ratingAgg.avgRating}, 0)::numeric >= ${minRating}`,
@@ -449,9 +452,9 @@ export class CoursesService {
             : desc(schema.courses.createdAt);
 
     const orderBy: SQL[] = [
-      ...(term && likeAnywhere
+      ...(words.length > 0
         ? [
-            sql`CASE WHEN ${schema.courses.title} ILIKE ${`${escapeLike(term)}%`} THEN 0 WHEN ${schema.courses.title} ILIKE ${likeAnywhere} THEN 1 ELSE 2 END`,
+            sql`CASE WHEN ${schema.courses.title} ILIKE ${`${escapeLike(words[0])}%`} THEN 0 WHEN ${schema.courses.title} ILIKE ${`%${escapeLike(words[0])}%`} THEN 1 ELSE 2 END`,
           ]
         : []),
       primaryOrder,
@@ -523,7 +526,10 @@ export class CoursesService {
     const categoryIds = await this.expandCategoryIds(opts.categoryIds);
 
     const pinnedRows = await this.database
-      .select({ courseId: schema.showcaseRailCourses.courseId })
+      .select({
+        courseId: schema.showcaseRailCourses.courseId,
+        railCategoryId: schema.showcaseRails.categoryId,
+      })
       .from(schema.showcaseRailCourses)
       .innerJoin(
         schema.showcaseRails,
@@ -553,7 +559,10 @@ export class CoursesService {
 
     const visiblePinned = pinnedIds.length
       ? await this.database
-          .select({ id: schema.courses.id })
+          .select({
+            id: schema.courses.id,
+            categoryId: schema.courses.categoryId,
+          })
           .from(schema.courses)
           .where(
             and(
@@ -562,7 +571,22 @@ export class CoursesService {
             ),
           )
       : [];
-    const visibleSet = new Set(visiblePinned.map((r) => r.id));
+    const scopedCategoryIds = new Set(categoryIds);
+    const categoryPinned = new Set(
+      pinnedRows
+        .filter((r) => r.railCategoryId !== null)
+        .map((r) => r.courseId),
+    );
+    const visibleSet = new Set(
+      visiblePinned
+        .filter(
+          (r) =>
+            scopedCategoryIds.size === 0 ||
+            categoryPinned.has(r.id) ||
+            (r.categoryId !== null && scopedCategoryIds.has(r.categoryId)),
+        )
+        .map((r) => r.id),
+    );
     const ids = pinnedIds.filter((id) => visibleSet.has(id)).slice(0, limit);
 
     if (ids.length < limit) {
@@ -666,9 +690,32 @@ export class CoursesService {
       this.findFeatured(scopeIds, 10),
     ]);
 
+    const scopedCategory =
+      categoryId !== undefined
+        ? await this.database.query.categories.findFirst({
+            where: eq(schema.categories.id, categoryId),
+            columns: { title: true },
+          })
+        : undefined;
+    const scopeLabel = scopedCategory?.title ?? null;
+
     return {
       interests,
       selectedCategoryId: categoryId ?? null,
+      rails: [
+        { key: 'recommended', title: 'Recommended for you' },
+        {
+          key: 'popular',
+          title: scopeLabel ? `Popular in ${scopeLabel}` : 'Popular courses',
+        },
+        {
+          key: 'topRated',
+          title: scopeLabel
+            ? `Top courses in ${scopeLabel}`
+            : 'Top rated courses',
+        },
+        { key: 'featured', title: 'Featured courses' },
+      ],
       recommended,
       popular: popular.data,
       topRated: topRated.data,
@@ -694,7 +741,8 @@ export class CoursesService {
     if (courses.length === 0) return [];
     const ids = courses.map((c) => c.id);
 
-    const [sectionCounts, ratings, sales] = await Promise.all([
+    const [trialClasses, sectionCounts, ratings, sales] = await Promise.all([
+      this.freeTrialClassCounts(ids),
       this.database
         .select({
           courseId: schema.sections.courseId,
@@ -744,6 +792,7 @@ export class CoursesService {
         effectivePrice: pricing.effectivePrice,
         originalPrice: pricing.originalPrice,
         hasDiscount: pricing.hasDiscount,
+        freeTrial: this.freeTrialFor(c.isFree, trialClasses.get(c.id)),
         sectionsCount: sectionMap.get(c.id) ?? 0,
         avgRating: rating ? Number(rating.avgRating) : null,
         reviewsCount: rating?.reviewsCount ?? 0,
@@ -758,6 +807,35 @@ export class CoursesService {
         }),
       };
     });
+  }
+
+  private async freeTrialClassCounts(courseIds: number[]) {
+    if (courseIds.length === 0) return new Map<number, number>();
+    const rows = await this.database
+      .select({
+        courseId: schema.moduleBundles.courseId,
+        classCount: sql<number>`COUNT(${schema.courseModules.id})::int`,
+      })
+      .from(schema.moduleBundles)
+      .innerJoin(
+        schema.courseModules,
+        eq(schema.courseModules.bundleId, schema.moduleBundles.id),
+      )
+      .where(
+        and(
+          inArray(schema.moduleBundles.courseId, courseIds),
+          sql`${schema.moduleBundles.price}::numeric = 0`,
+          eq(schema.courseModules.isPublished, true),
+          eq(schema.courseModules.type, 'regular'),
+        ),
+      )
+      .groupBy(schema.moduleBundles.courseId);
+    return new Map(rows.map((row) => [row.courseId, row.classCount]));
+  }
+
+  private freeTrialFor(isFree: boolean, classCount = 0) {
+    const available = !isFree && classCount > 0;
+    return { available, classCount: available ? classCount : 0 };
   }
 
   async findAllForInstructor(session: UserSession, params: CoursesQueryParams) {
@@ -1099,12 +1177,11 @@ export class CoursesService {
     const totalDurationMinutes = Math.round(totalDurationSeconds / 60);
     const studentsCount = enrolledRow.count;
 
+    const pendingPayment = studentId
+      ? await findPendingPayment(this.database, studentId, id)
+      : null;
     let myEnrollmentStatus: string | null = myEnrollment?.status ?? null;
-    if (
-      !myEnrollmentStatus &&
-      studentId &&
-      (await hasPendingVerification(this.database, studentId, id))
-    ) {
+    if (!myEnrollmentStatus && pendingPayment?.paymentState === 'in_review') {
       myEnrollmentStatus = PENDING_VERIFICATION;
     }
 
@@ -1183,11 +1260,14 @@ export class CoursesService {
 
     const pricing = resolvePublicPrice(course);
     const frontendUrl = this.config.get<string>('FRONTEND_URL') ?? '';
+    const trialClasses = await this.freeTrialClassCounts([id]);
 
     return {
       ...course,
       sections,
       promotionalVideo,
+      promotionalVideoKind: promotionalVideoKind(course.promotionalVideo),
+      freeTrial: this.freeTrialFor(course.isFree, trialClasses.get(id)),
       discountedPrice:
         pricing.discountedPrice === null
           ? null
@@ -1227,6 +1307,7 @@ export class CoursesService {
       instructors,
       myEnrollmentStatus,
       myEnrollmentAccessType,
+      pendingPayment,
     };
   }
 

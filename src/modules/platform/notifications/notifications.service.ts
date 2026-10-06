@@ -56,6 +56,7 @@ const PUSH_CATEGORY_BY_TYPE: Partial<
   Record<NotificationType, keyof typeof DEFAULT_PREFERENCES>
 > = {
   announcement: 'courseUpdates',
+  chat_message: 'courseUpdates',
   promotion: 'courseUpdates',
   course_published: 'courseUpdates',
   course_unpublished: 'courseUpdates',
@@ -254,10 +255,12 @@ export class NotificationsService {
         {
           title: notificationTitle(notification.type),
           body: notification.message,
+          ...(notification.imageUrl ? { imageUrl: notification.imageUrl } : {}),
         },
         {
           notificationId: String(notification.id),
           type: notification.type,
+          ...(notification.imageUrl ? { imageUrl: notification.imageUrl } : {}),
           ...(target
             ? {
                 targetType: target.type,

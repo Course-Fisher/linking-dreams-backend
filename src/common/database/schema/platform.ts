@@ -53,6 +53,7 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'forum_reply',
   'forum_reported',
   'forum_moderated',
+  'chat_message',
   'class_reminder',
   'class_cancelled',
   'promotion',

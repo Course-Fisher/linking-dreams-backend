@@ -27,6 +27,7 @@ import { FinanceService } from './finance.service';
 import {
   CreateAdjustmentDto,
   DaybookQueryDto,
+  FinanceDateRangeDto,
   FinanceRangeQueryDto,
   ReleasePaymentDto,
 } from './dto/finance-query.dto';
@@ -132,6 +133,28 @@ export class AdminFinanceController {
   ) {
     await this.assertInstructorInScope(session, instructorId);
     return this.financeService.getPayoutPreview(instructorId);
+  }
+
+  @Get('instructors/:instructorId/earnings')
+  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  async getInstructorEarnings(
+    @Session() session: UserSession,
+    @Param('instructorId') instructorId: string,
+    @Query() query: FinanceDateRangeDto,
+  ) {
+    await this.assertInstructorInScope(session, instructorId);
+    return this.financeService.getInstructorEarnings(instructorId, query);
+  }
+
+  @Get('instructors/:instructorId/balance-history')
+  @MemberHasPermission({ permissions: { finance: ['read'] } })
+  async getInstructorBalanceHistory(
+    @Session() session: UserSession,
+    @Param('instructorId') instructorId: string,
+    @Query() query: FinanceDateRangeDto,
+  ) {
+    await this.assertInstructorInScope(session, instructorId);
+    return this.financeService.getInstructorBalanceHistory(instructorId, query);
   }
 
   @Post('instructors/:instructorId/release')
