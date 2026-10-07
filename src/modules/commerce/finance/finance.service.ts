@@ -22,6 +22,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { parseRangeEnd, parseRangeStart } from '@utils/date-range.util';
 import { paginate } from '@utils/pagination.util';
 import { MemberScopeService } from '@shared/member-scope.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
@@ -75,23 +76,6 @@ interface LedgerAccountRow {
   opening_balance: string | null;
   credits: string | null;
   debits: string | null;
-}
-
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-const NEPAL_OFFSET = '+05:45';
-
-function parseRangeStart(value?: string) {
-  if (!value) return null;
-  return DATE_ONLY.test(value)
-    ? new Date(`${value}T00:00:00.000${NEPAL_OFFSET}`)
-    : new Date(value);
-}
-
-function parseRangeEnd(value?: string) {
-  if (!value) return null;
-  return DATE_ONLY.test(value)
-    ? new Date(`${value}T23:59:59.999${NEPAL_OFFSET}`)
-    : new Date(value);
 }
 
 function money(value: string | number | null | undefined) {
@@ -247,12 +231,21 @@ export class FinanceService {
     };
   }
 
-  async getSettlementHistory(instructorId: string, query: PaginationQueryDto) {
+  async getSettlementHistory(
+    instructorId: string,
+    query: PaginationQueryDto & { from?: string; to?: string },
+  ) {
     const { page = 1, limit = 10 } = query;
     const offset = (page - 1) * limit;
+    const from = parseRangeStart(query.from);
+    const to = parseRangeEnd(query.to);
 
     const rows = await this.database.query.settlements.findMany({
-      where: eq(schema.settlements.instructorId, instructorId),
+      where: and(
+        eq(schema.settlements.instructorId, instructorId),
+        from ? gte(schema.settlements.createdAt, from) : undefined,
+        to ? lte(schema.settlements.createdAt, to) : undefined,
+      ),
       orderBy: [desc(schema.settlements.createdAt)],
       limit: limit + 1,
       offset,

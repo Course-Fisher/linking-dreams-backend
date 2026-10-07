@@ -7,12 +7,14 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { parseRangeEnd, parseRangeStart } from '@utils/date-range.util';
 import { paginate } from '@utils/pagination.util';
+import type { MemberScopeService } from '@shared/member-scope.service';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import {
@@ -617,6 +619,85 @@ export class CourseModulesService {
         choices.find((choice) => choice.id === response.choiceId)?.label ??
         null,
     }));
+  }
+
+  async findOfferResponses(params: {
+    courseId?: number;
+    moduleId?: number;
+    from?: string;
+    to?: string;
+    page?: number;
+    limit?: number;
+    teacherId?: string;
+    scopedCourseIds?: ReturnType<MemberScopeService['courseIdsWhere']>;
+  }) {
+    const { page = 1, limit = 20 } = params;
+    const from = parseRangeStart(params.from);
+    const to = parseRangeEnd(params.to);
+
+    const rows = await this.database
+      .select({
+        id: schema.moduleOfferResponses.id,
+        choiceId: schema.moduleOfferResponses.choiceId,
+        createdAt: schema.moduleOfferResponses.createdAt,
+        moduleId: schema.courseModules.id,
+        moduleTitle: schema.courseModules.title,
+        offerData: schema.courseModules.offerData,
+        courseId: schema.courses.id,
+        courseTitle: schema.courses.title,
+        studentId: schema.user.id,
+        studentName: schema.user.name,
+        studentEmail: schema.user.email,
+        studentPhone: schema.user.phoneNumber,
+      })
+      .from(schema.moduleOfferResponses)
+      .innerJoin(
+        schema.courseModules,
+        eq(schema.courseModules.id, schema.moduleOfferResponses.moduleId),
+      )
+      .innerJoin(
+        schema.courses,
+        eq(schema.courses.id, schema.moduleOfferResponses.courseId),
+      )
+      .innerJoin(
+        schema.user,
+        eq(schema.user.id, schema.moduleOfferResponses.studentId),
+      )
+      .where(
+        and(
+          params.courseId !== undefined
+            ? eq(schema.moduleOfferResponses.courseId, params.courseId)
+            : undefined,
+          params.moduleId !== undefined
+            ? eq(schema.moduleOfferResponses.moduleId, params.moduleId)
+            : undefined,
+          params.teacherId
+            ? eq(schema.courses.teacherId, params.teacherId)
+            : undefined,
+          params.scopedCourseIds
+            ? inArray(
+                schema.moduleOfferResponses.courseId,
+                params.scopedCourseIds,
+              )
+            : undefined,
+          from ? gte(schema.moduleOfferResponses.createdAt, from) : undefined,
+          to ? lte(schema.moduleOfferResponses.createdAt, to) : undefined,
+        ),
+      )
+      .orderBy(desc(schema.moduleOfferResponses.createdAt))
+      .limit(limit + 1)
+      .offset((page - 1) * limit);
+
+    return paginate(
+      rows.map(({ offerData, ...row }) => ({
+        ...row,
+        choiceLabel:
+          offerData?.choices?.find((choice) => choice.id === row.choiceId)
+            ?.label ?? null,
+      })),
+      limit,
+      page,
+    );
   }
 
   async updateOfferData(

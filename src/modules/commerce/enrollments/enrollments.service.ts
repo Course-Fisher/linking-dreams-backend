@@ -671,11 +671,14 @@ export class EnrollmentsService {
     ];
 
     const transactions = await this.database.query.transactions.findMany({
-      where: or(
-        ...uniquePairs.map((r) =>
-          and(
-            eq(schema.transactions.studentId, r.studentId),
-            eq(schema.transactions.courseId, r.courseId),
+      where: and(
+        sql`${schema.transactions.amount}::numeric > 0`,
+        or(
+          ...uniquePairs.map((r) =>
+            and(
+              eq(schema.transactions.studentId, r.studentId),
+              eq(schema.transactions.courseId, r.courseId),
+            ),
           ),
         ),
       ),

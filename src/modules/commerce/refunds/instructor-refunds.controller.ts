@@ -15,6 +15,7 @@ import { RequirePermission } from '@decorators/require-permission.decorator';
 import { PermissionGuard } from '@shared/permission.guard';
 import { RefundsService } from './refunds.service';
 import { RefundsQueryDto } from './dto/refunds-query.dto';
+import { RefundProofDto } from './dto/refund-proof.dto';
 import { ReviewRefundDto } from './dto/review-refund.dto';
 
 @ApiExcludeController()
@@ -39,6 +40,16 @@ export class InstructorRefundsController {
     @Session() session: UserSession,
   ) {
     return this.refundsService.findOneForInstructor(id, session);
+  }
+
+  @Patch(':id/proof')
+  @RequirePermission({ refunds: ['update'] })
+  attachProof(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RefundProofDto,
+    @Session() session: UserSession,
+  ) {
+    return this.refundsService.attachProof(id, dto.proofImage, session);
   }
 
   @Patch(':id/review')

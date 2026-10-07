@@ -17,6 +17,7 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import { MemberScopeService } from '@shared/member-scope.service';
 import { RefundsService } from './refunds.service';
 import { RefundsQueryDto } from './dto/refunds-query.dto';
+import { RefundProofDto } from './dto/refund-proof.dto';
 import { ReviewRefundDto } from './dto/review-refund.dto';
 
 @ApiExcludeController()
@@ -45,6 +46,16 @@ export class AdminRefundsController {
   @MemberHasPermission({ permissions: { refunds: ['read'] } })
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.refundsService.findOneForAdmin(id);
+  }
+
+  @Patch(':id/proof')
+  @MemberHasPermission({ permissions: { refunds: ['update'] } })
+  attachProof(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RefundProofDto,
+    @Session() session: UserSession,
+  ) {
+    return this.refundsService.attachProof(id, dto.proofImage, session);
   }
 
   @Patch(':id/review')

@@ -63,6 +63,16 @@ export class ReleasePaymentDto {
   amount?: number;
 }
 
+export class SettlementsQueryDto extends PaginationQueryDto {
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
+}
+
 export class FinanceDateRangeDto {
   @IsOptional()
   @IsDateString()

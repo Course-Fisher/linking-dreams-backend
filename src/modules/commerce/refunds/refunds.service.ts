@@ -7,11 +7,12 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import { parseRangeEnd, parseRangeStart } from '@utils/date-range.util';
 import { paginate } from '@utils/pagination.util';
 import { StorageService } from '@storage/storage.service';
 import { AuthorizationService } from '@shared/authorization.service';
@@ -169,6 +170,7 @@ export class RefundsService {
     const conditions = [
       id !== undefined ? eq(schema.refundRequests.id, id) : undefined,
       status ? eq(schema.refundRequests.status, status) : undefined,
+      ...this.createdRange(params),
       params.scopedTransactionIds
         ? inArray(
             schema.refundRequests.transactionId,
@@ -212,6 +214,7 @@ export class RefundsService {
         reason: schema.refundRequests.reason,
         status: schema.refundRequests.status,
         adminRemarks: schema.refundRequests.adminRemarks,
+        proofImage: schema.refundRequests.proofImage,
         reviewedAt: schema.refundRequests.reviewedAt,
         createdAt: schema.refundRequests.createdAt,
         student: {
@@ -244,13 +247,50 @@ export class RefundsService {
           eq(schema.courses.teacherId, instructorId),
           id !== undefined ? eq(schema.refundRequests.id, id) : undefined,
           status ? eq(schema.refundRequests.status, status) : undefined,
+          ...this.createdRange(params),
         ),
       )
       .orderBy(desc(schema.refundRequests.createdAt))
       .limit(limit + 1)
       .offset(offset);
 
-    return paginate(rows, limit, page);
+    const signed = await Promise.all(
+      rows.map(async (row) => ({
+        ...row,
+        proofImage: await this.storage.signUrl(row.proofImage),
+      })),
+    );
+
+    return paginate(signed, limit, page);
+  }
+
+  private createdRange(params: { from?: string; to?: string }) {
+    const from = parseRangeStart(params.from);
+    const to = parseRangeEnd(params.to);
+    return [
+      from ? gte(schema.refundRequests.createdAt, from) : undefined,
+      to ? lte(schema.refundRequests.createdAt, to) : undefined,
+    ];
+  }
+
+  async attachProof(id: number, proofImage: string, session: UserSession) {
+    const refundRequest = this.authorizationService.isAdmin(session)
+      ? await this.findOneWithOwnership(id)
+      : await this.findOneForInstructor(id, session);
+
+    if (refundRequest.status !== 'approved') {
+      throw new BadRequestException(
+        'Proof can be attached only to an approved refund',
+      );
+    }
+
+    const [updated] = await this.database
+      .update(schema.refundRequests)
+      .set({ proofImage })
+      .where(eq(schema.refundRequests.id, id))
+      .returning();
+
+    return this.withSignedProof(updated);
   }
 
   private async withSignedProof<T extends { proofImage: string | null }>(

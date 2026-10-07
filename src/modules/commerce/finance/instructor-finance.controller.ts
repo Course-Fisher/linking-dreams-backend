@@ -15,7 +15,11 @@ import { InstructorContextService } from '@shared/instructor-context.service';
 import { PermissionGuard } from '@shared/permission.guard';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import { FinanceService } from './finance.service';
-import { DaybookQueryDto, FinanceDateRangeDto } from './dto/finance-query.dto';
+import {
+  DaybookQueryDto,
+  FinanceDateRangeDto,
+  SettlementsQueryDto,
+} from './dto/finance-query.dto';
 import { INSTRUCTOR_EXPORT_COLUMNS, toCsv } from './finance-csv.util';
 
 @ApiExcludeController()
@@ -65,7 +69,7 @@ export class InstructorFinanceController {
   @RequirePermission({ finance: ['read'] })
   async getSettlements(
     @Session() session: UserSession,
-    @Query() query: PaginationQueryDto,
+    @Query() query: SettlementsQueryDto,
   ) {
     const instructorId = this.instructorContext.resolveInstructorId(session);
     return this.financeService.getSettlementHistory(instructorId, query);

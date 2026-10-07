@@ -5,7 +5,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, count, eq, inArray, ne } from 'drizzle-orm';
+import { and, count, eq, gte, inArray, lte, ne } from 'drizzle-orm';
+
+import { parseRangeEnd, parseRangeStart } from '@utils/date-range.util';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -104,14 +106,20 @@ export class CouponsService {
           type: dto.type,
           value: dto.value?.toString(),
           maxRedemptions: dto.maxRedemptions,
-          perUserLimit: dto.perUserLimit,
-          minAmount: dto.minAmount?.toString(),
-          validFrom: dto.validFrom
-            ? parseCouponDate(dto.validFrom, 'start')
-            : undefined,
-          validUntil: dto.validUntil
-            ? parseCouponDate(dto.validUntil, 'end')
-            : undefined,
+          perUserLimit: dto.perUserLimit ?? undefined,
+          minAmount: dto.minAmount === null ? null : dto.minAmount?.toString(),
+          validFrom:
+            dto.validFrom === null
+              ? null
+              : dto.validFrom
+                ? parseCouponDate(dto.validFrom, 'start')
+                : undefined,
+          validUntil:
+            dto.validUntil === null
+              ? null
+              : dto.validUntil
+                ? parseCouponDate(dto.validUntil, 'end')
+                : undefined,
           isActive: dto.isActive,
         })
         .where(eq(schema.coupons.id, id))
@@ -142,11 +150,21 @@ export class CouponsService {
     return { success: true };
   }
 
+  private createdRange(query: { from?: string; to?: string }) {
+    const from = parseRangeStart(query.from);
+    const to = parseRangeEnd(query.to);
+    return [
+      from ? gte(schema.coupons.createdAt, from) : undefined,
+      to ? lte(schema.coupons.createdAt, to) : undefined,
+    ];
+  }
+
   async findAllForAdmin(query: AdminCouponsQueryParams) {
     const { limit = 10, page = 1, search, isActive } = query;
     const offset = (page - 1) * limit;
 
     const where = and(
+      ...this.createdRange(query),
       isActive !== undefined
         ? eq(schema.coupons.isActive, isActive)
         : undefined,
@@ -202,7 +220,12 @@ export class CouponsService {
         schema.courses,
         eq(schema.courses.id, schema.couponCourses.courseId),
       )
-      .where(eq(schema.courses.teacherId, instructorId))
+      .where(
+        and(
+          eq(schema.courses.teacherId, instructorId),
+          ...this.createdRange(query),
+        ),
+      )
       .orderBy(schema.coupons.id)
       .limit(limit + 1)
       .offset(offset);

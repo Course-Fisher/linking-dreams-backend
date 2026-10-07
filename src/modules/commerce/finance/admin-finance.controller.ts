@@ -28,6 +28,7 @@ import {
   CreateAdjustmentDto,
   DaybookQueryDto,
   FinanceDateRangeDto,
+  SettlementsQueryDto,
   FinanceRangeQueryDto,
   ReleasePaymentDto,
 } from './dto/finance-query.dto';
@@ -103,7 +104,7 @@ export class AdminFinanceController {
   async getSettlementsForInstructor(
     @Session() session: UserSession,
     @Param('instructorId') instructorId: string,
-    @Query() query: PaginationQueryDto,
+    @Query() query: SettlementsQueryDto,
   ) {
     await this.assertInstructorInScope(session, instructorId);
     return this.financeService.getSettlementHistory(instructorId, query);
