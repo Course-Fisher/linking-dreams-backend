@@ -33,7 +33,6 @@ import {
         const isCrossSiteDeploy = config
           .getOrThrow<string>('BETTER_AUTH_URL')
           .startsWith('https://');
-        const frontendHostname = new URL(frontendUrl).hostname;
 
         return {
           disableTrustedOriginsCors: true,
@@ -62,19 +61,8 @@ import {
                 rpName: 'Coursefisher',
                 origin: trustedOrigins,
               },
-              sendVerificationOTP: async ({ email, otp, type }, ctx) => {
-                const requestOrigin = ctx?.request?.headers.get('origin');
-                const requestHostname = requestOrigin
-                  ? URL.parse(requestOrigin)?.hostname
-                  : undefined;
-                if (
-                  type === 'email-verification' &&
-                  requestHostname === frontendHostname
-                ) {
-                  return;
-                }
-                await emails.sendOtp(email, otp, type);
-              },
+              sendVerificationOTP: ({ email, otp, type }) =>
+                emails.sendOtp(email, otp, type),
               sendPhoneOTP: async ({ phoneNumber, code }) => {
                 const smsUrl = config.get<string>('SMS_API_URL');
                 if (!smsUrl) {

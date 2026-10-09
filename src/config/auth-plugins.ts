@@ -58,7 +58,7 @@ export function buildAuthPlugins(options: AuthPluginOptions = {}) {
     emailOTP({
       otpLength: 6,
       expiresIn: 60 * 10,
-      sendVerificationOnSignUp: true,
+      sendVerificationOnSignUp: false,
       changeEmail: { enabled: true },
       sendVerificationOTP:
         options.sendVerificationOTP ?? (() => Promise.resolve()),
