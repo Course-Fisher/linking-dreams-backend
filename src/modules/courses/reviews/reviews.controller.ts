@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Delete,
-  ForbiddenException,
   Get,
   Param,
   ParseIntPipe,
@@ -10,13 +9,16 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import {
+  OptionalAuth,
+  Session,
+  type UserSession,
+} from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { MemberScopeService } from '@shared/member-scope.service';
-import { StudentCourseAccessService } from '@shared/student-course-access.service';
 import { ReviewsService } from './reviews.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
@@ -31,7 +33,6 @@ export class ReviewsController {
     private readonly reviewsService: ReviewsService,
     private readonly authorizationService: AuthorizationService,
     private readonly courseOwnership: CourseOwnershipService,
-    private readonly studentAccess: StudentCourseAccessService,
     private readonly memberScope: MemberScopeService,
   ) {}
 
@@ -46,12 +47,13 @@ export class ReviewsController {
   }
 
   @Get()
+  @OptionalAuth()
   async findAll(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Query() query: ReviewsQueryDto,
-    @Session() session: UserSession,
+    @Session() session: UserSession | null,
   ) {
-    if (await this.isStaffForCourse(courseId, session)) {
+    if (session && (await this.isStaffForCourse(courseId, session))) {
       await this.memberScope.assertCoursesInScope(session, [courseId]);
       return this.reviewsService.findAllByCourseForStaff(courseId, {
         studentId: query.studentId ? String(query.studentId) : undefined,
@@ -62,15 +64,6 @@ export class ReviewsController {
       });
     }
 
-    const enrolled = await this.studentAccess.isEnrolled(
-      courseId,
-      session.user.id,
-    );
-    if (!enrolled) {
-      throw new ForbiddenException(
-        'You must be enrolled in this course to view reviews',
-      );
-    }
     return this.reviewsService.findAllByCourse(courseId, {
       rating: query.rating,
       page: query.page ?? 1,
@@ -79,18 +72,23 @@ export class ReviewsController {
   }
 
   @Get(':id')
+  @OptionalAuth()
   async findOne(
     @Param('id', ParseIntPipe) id: number,
     @Param('courseId', ParseIntPipe) courseId: number,
-    @Session() session: UserSession,
+    @Session() session: UserSession | null,
   ) {
-    if (this.authorizationService.isAdmin(session)) {
-      return this.reviewsService.findOneForAdmin(id);
+    if (session) {
+      if (this.authorizationService.isAdmin(session)) {
+        return this.reviewsService.findOneForAdmin(id);
+      }
+      if (
+        await this.courseOwnership.validateCourseOwnership(courseId, session)
+      ) {
+        return this.reviewsService.findOneForInstructor(id, session);
+      }
     }
-    if (await this.courseOwnership.validateCourseOwnership(courseId, session)) {
-      return this.reviewsService.findOneForInstructor(id, session);
-    }
-    return this.reviewsService.findOne(id);
+    return this.reviewsService.findOne(id, courseId);
   }
 
   @Patch(':id')

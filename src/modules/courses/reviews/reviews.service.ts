@@ -182,7 +182,7 @@ export class ReviewsService {
     return paginate(reviews, limit, page);
   }
 
-  async findOne(id: number) {
+  async findOne(id: number, courseId: number) {
     const review = await this.database.query.reviews.findFirst({
       columns: {
         id: true,
@@ -192,7 +192,11 @@ export class ReviewsService {
         updatedAt: true,
         courseId: true,
       },
-      where: eq(schema.reviews.id, id),
+      where: and(
+        eq(schema.reviews.id, id),
+        eq(schema.reviews.courseId, courseId),
+        eq(schema.reviews.isPublished, true),
+      ),
     });
 
     if (!review) {
