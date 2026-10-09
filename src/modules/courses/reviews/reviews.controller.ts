@@ -9,11 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import {
-  OptionalAuth,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { AuthorizationService } from '@shared/authorization.service';
@@ -47,13 +43,12 @@ export class ReviewsController {
   }
 
   @Get()
-  @OptionalAuth()
   async findAll(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Query() query: ReviewsQueryDto,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession,
   ) {
-    if (session && (await this.isStaffForCourse(courseId, session))) {
+    if (await this.isStaffForCourse(courseId, session)) {
       await this.memberScope.assertCoursesInScope(session, [courseId]);
       return this.reviewsService.findAllByCourseForStaff(courseId, {
         studentId: query.studentId ? String(query.studentId) : undefined,
@@ -72,21 +67,16 @@ export class ReviewsController {
   }
 
   @Get(':id')
-  @OptionalAuth()
   async findOne(
     @Param('id', ParseIntPipe) id: number,
     @Param('courseId', ParseIntPipe) courseId: number,
-    @Session() session: UserSession | null,
+    @Session() session: UserSession,
   ) {
-    if (session) {
-      if (this.authorizationService.isAdmin(session)) {
-        return this.reviewsService.findOneForAdmin(id);
-      }
-      if (
-        await this.courseOwnership.validateCourseOwnership(courseId, session)
-      ) {
-        return this.reviewsService.findOneForInstructor(id, session);
-      }
+    if (this.authorizationService.isAdmin(session)) {
+      return this.reviewsService.findOneForAdmin(id);
+    }
+    if (await this.courseOwnership.validateCourseOwnership(courseId, session)) {
+      return this.reviewsService.findOneForInstructor(id, session);
     }
     return this.reviewsService.findOne(id, courseId);
   }
