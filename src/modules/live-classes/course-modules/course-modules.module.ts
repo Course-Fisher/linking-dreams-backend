@@ -4,10 +4,7 @@ import { AdminCourseModulesController } from './admin-course-modules.controller'
 import { InstructorCourseModulesController } from './instructor-course-modules.controller';
 import { CourseModulesService } from './course-modules.service';
 
-import {
-  AdminOfferResponsesController,
-  InstructorOfferResponsesController,
-} from './offer-responses.controller';
+import { AdminOfferResponsesController } from './offer-responses.controller';
 
 @Module({
   controllers: [
@@ -15,7 +12,6 @@ import {
     AdminCourseModulesController,
     InstructorCourseModulesController,
     AdminOfferResponsesController,
-    InstructorOfferResponsesController,
   ],
   providers: [CourseModulesService],
   exports: [CourseModulesService],

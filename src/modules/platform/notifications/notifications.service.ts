@@ -762,17 +762,36 @@ export class NotificationsService {
   }
 
   async markAsRead(id: number, session: UserSession) {
-    await (this.authorizationService.isAdmin(session)
-      ? this.findOneForAdmin(id)
-      : this.findOneForUser(id, session));
+    await this.findOneForUser(id, session);
 
     const [updated] = await this.database
       .update(schema.notifications)
       .set({ isRead: true })
-      .where(eq(schema.notifications.id, id))
+      .where(
+        and(
+          eq(schema.notifications.id, id),
+          eq(schema.notifications.userId, session.user.id),
+        ),
+      )
       .returning();
 
     return updated;
+  }
+
+  async markTypesAsRead(types: NotificationType[], session: UserSession) {
+    const updated = await this.database
+      .update(schema.notifications)
+      .set({ isRead: true })
+      .where(
+        and(
+          eq(schema.notifications.userId, session.user.id),
+          eq(schema.notifications.isRead, false),
+          matchesAnyType(types),
+        ),
+      )
+      .returning({ id: schema.notifications.id });
+
+    return { updated: updated.length };
   }
 
   async markAllAsRead(session: UserSession) {

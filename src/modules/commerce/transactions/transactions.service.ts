@@ -8,7 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import PDFDocument from 'pdfkit';
 import { InvoiceEmailService } from '@email/invoice-emails';
@@ -23,6 +23,7 @@ import { InstructorContextService } from '@shared/instructor-context.service';
 import {
   LedgerExecutor,
   LedgerService,
+  share,
 } from '@modules/commerce/ledger/ledger.service';
 import { CreatePaymentProofDto } from './dto/create-payment-proof.dto';
 import { ReviewTransactionDto } from './dto/review-transaction.dto';
@@ -128,11 +129,21 @@ const PARTIAL_PURCHASE_SQL = sql`(exists (
 
 const PURCHASE_TYPE_SQL = sql<TransactionPurchaseType>`case when ${PARTIAL_PURCHASE_SQL} then 'partial' else 'full' end`;
 
+const COUPON_CODE_SQL = sql<
+  string | null
+>`(select c.code from coupons c where c.id = ${schema.transactions.couponId})`;
+
+const DISCOUNT_PERCENT_SQL = sql<string>`case when coalesce(${schema.transactions.originalAmount}, 0) > 0 and ${schema.transactions.discountAmount} > 0 then round(least(100, ${schema.transactions.discountAmount} / ${schema.transactions.originalAmount} * 100), 2)::text else '0.00' end`;
+
 const FULL_TRANSACTION_COLUMNS = {
   id: schema.transactions.id,
   studentId: schema.transactions.studentId,
   courseId: schema.transactions.courseId,
   amount: schema.transactions.amount,
+  originalAmount: schema.transactions.originalAmount,
+  discountAmount: schema.transactions.discountAmount,
+  discountPercent: DISCOUNT_PERCENT_SQL,
+  couponCode: COUPON_CODE_SQL,
   status: schema.transactions.status,
   remarks: schema.transactions.remarks,
   adminRemarks: schema.transactions.adminRemarks,
@@ -273,7 +284,9 @@ export class TransactionsService {
     if (params.studentId)
       conditions.push(eq(schema.transactions.studentId, params.studentId));
     else {
-      conditions.push(sql`${schema.transactions.amount}::numeric > 0`);
+      conditions.push(
+        sql`(${schema.transactions.amount}::numeric > 0 OR ${schema.transactions.couponId} IS NOT NULL)`,
+      );
       conditions.push(
         sql`NOT (${schema.transactions.status} IN ('pending', 'failed') AND ${schema.transactions.paymentProofUrl} IS NULL AND ${schema.transactions.reviewedAt} IS NULL)`,
       );
@@ -426,6 +439,8 @@ export class TransactionsService {
         studentId: true,
         courseId: true,
         amount: true,
+        originalAmount: true,
+        discountAmount: true,
         status: true,
         remarks: true,
         adminRemarks: true,
@@ -443,7 +458,11 @@ export class TransactionsService {
         student: { columns: { name: true, email: true } },
         course: { columns: { title: true } },
       },
-      extras: { purchaseType: PURCHASE_TYPE_SQL.as('purchase_type') },
+      extras: {
+        purchaseType: PURCHASE_TYPE_SQL.as('purchase_type'),
+        discountPercent: DISCOUNT_PERCENT_SQL.as('discount_percent'),
+        couponCode: COUPON_CODE_SQL.as('coupon_code'),
+      },
       where,
       orderBy: this.resolveTransactionOrderBy(sortBy, sortOrder),
       limit: limit + 1,
@@ -793,6 +812,8 @@ export class TransactionsService {
         studentId: true,
         courseId: true,
         amount: true,
+        originalAmount: true,
+        discountAmount: true,
         status: true,
         remarks: true,
         adminRemarks: true,
@@ -809,6 +830,10 @@ export class TransactionsService {
       with: {
         student: { columns: { name: true, email: true } },
         course: { columns: { title: true, teacherId: true } },
+      },
+      extras: {
+        discountPercent: DISCOUNT_PERCENT_SQL.as('discount_percent'),
+        couponCode: COUPON_CODE_SQL.as('coupon_code'),
       },
       where: eq(schema.transactions.id, id),
     });
@@ -981,6 +1006,16 @@ export class TransactionsService {
 
     if (!transaction) {
       throw new NotFoundException('Transaction not found');
+    }
+
+    if (
+      transaction.status === 'refunded' &&
+      dto.status !== undefined &&
+      dto.status !== 'refunded'
+    ) {
+      throw new BadRequestException(
+        'A refunded transaction cannot be changed to another status',
+      );
     }
 
     const isReviewTransition =
@@ -1197,6 +1232,31 @@ export class TransactionsService {
         transaction.amount,
         purchasedModules.map((module) => module.price),
       );
+      const shareAllocations = allocateProRata(
+        share(transaction.amount, course?.splitPercentage ?? 0),
+        allocations,
+      );
+
+      const prior = await tx
+        .select({
+          moduleId: schema.moduleEnrollments.moduleId,
+          status: schema.moduleEnrollments.status,
+        })
+        .from(schema.moduleEnrollments)
+        .where(
+          and(
+            eq(schema.moduleEnrollments.studentId, transaction.studentId),
+            inArray(
+              schema.moduleEnrollments.moduleId,
+              purchasedModules.map((module) => module.moduleId),
+            ),
+          ),
+        );
+      const reactivated = new Set(
+        prior
+          .filter((row) => !['active', 'completed'].includes(row.status))
+          .map((row) => row.moduleId),
+      );
 
       const created = await tx
         .insert(schema.moduleEnrollments)
@@ -1208,11 +1268,18 @@ export class TransactionsService {
             pricePaid: allocations[index],
           })),
         )
-        .onConflictDoNothing({
+        .onConflictDoUpdate({
           target: [
             schema.moduleEnrollments.studentId,
             schema.moduleEnrollments.moduleId,
           ],
+          set: {
+            status: 'active',
+            pricePaid: sql`excluded.price_paid`,
+            enrolledAt: new Date(),
+            completedAt: null,
+          },
+          setWhere: sql`${schema.moduleEnrollments.status} NOT IN ('active', 'completed')`,
         })
         .returning({
           id: schema.moduleEnrollments.id,
@@ -1231,12 +1298,15 @@ export class TransactionsService {
               instructorId: course.teacherId,
               grossAmount: allocations[index],
               splitPercentage: course.splitPercentage,
+              shareAmount: shareAllocations[index],
               courseId: transaction.courseId,
               moduleId: module.moduleId,
               studentId: transaction.studentId,
               transactionId: transaction.id,
               sourceType: 'module_enrollment',
-              sourceId: enrollment.id,
+              sourceId: reactivated.has(module.moduleId)
+                ? `${enrollment.id}:${transaction.id}`
+                : enrollment.id,
             },
             tx,
           );
@@ -1265,7 +1335,10 @@ export class TransactionsService {
           and(
             eq(schema.enrollments.studentId, transaction.studentId),
             eq(schema.enrollments.courseId, transaction.courseId),
-            eq(schema.enrollments.accessType, 'free'),
+            or(
+              eq(schema.enrollments.accessType, 'free'),
+              inArray(schema.enrollments.status, ['refunded', 'cancelled']),
+            ),
           ),
         );
 

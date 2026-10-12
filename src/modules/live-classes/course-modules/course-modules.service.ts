@@ -28,6 +28,7 @@ import { SetModuleBundlesDto } from './dto/set-module-bundles.dto';
 import { UpdateModuleOfferDto } from './dto/update-module-offer.dto';
 import { RespondToOfferDto } from './dto/respond-to-offer.dto';
 import { findPendingPayment } from '@modules/commerce/enrollments/enrollment-state';
+import { computeBundleLocks } from '@modules/commerce/enrollments/bundle-order';
 import { isSlotType } from './module-type.util';
 
 type ModuleType = 'regular' | 'offer' | 'payment' | 'notification' | 'ad';
@@ -61,12 +62,7 @@ export function deriveLiveState(m: {
   liveEndedAt: Date | null;
 }): LiveState {
   if (m.status === 'cancelled') return 'cancelled';
-  const now = Date.now();
-  if (
-    m.status === 'completed' ||
-    (m.liveEndedAt && m.liveEndedAt.getTime() <= now)
-  )
-    return 'completed';
+  if (m.status === 'completed') return 'completed';
   if (m.status === 'live') return 'live';
   return 'upcoming';
 }
@@ -319,6 +315,12 @@ export class CourseModulesService {
       return a.id - b.id;
     });
 
+    const classes = ordered.filter((m) => m.type === 'regular');
+    const currentId = (
+      classes.find((m) => deriveLiveState(m) === 'live') ??
+      classes.find((m) => deriveLiveState(m) === 'upcoming')
+    )?.id;
+
     return ordered.map((m) => ({
       id: m.id,
       bundleId: m.bundleId,
@@ -344,6 +346,7 @@ export class CourseModulesService {
       isAdminCreated: m.isAdminCreated,
       cancellationReason: m.cancellationReason,
       isUnlocked: isModuleUnlocked(m),
+      isCurrent: m.id === currentId,
       hasResponded: m.type === 'offer' ? responded.has(m.id) : undefined,
     }));
   }
@@ -991,8 +994,8 @@ export class CourseModulesService {
   }
 
   async findBundlesForStudent(courseId: number, studentId: string) {
-    const [bundles, fullAccess, purchases, course, pending] = await Promise.all(
-      [
+    const [bundles, fullAccess, purchases, course, pending, locks] =
+      await Promise.all([
         this.readBundles(courseId, { publishedOnly: true, classesOnly: true }),
         this.studentAccess.hasFullCourseAccess(courseId, studentId),
         this.database
@@ -1014,8 +1017,8 @@ export class CourseModulesService {
           columns: { isFree: true },
         }),
         findPendingPayment(this.database, studentId, courseId),
-      ],
-    );
+        computeBundleLocks(this.database, courseId, studentId),
+      ]);
 
     if (course?.isFree) return [];
 
@@ -1038,6 +1041,9 @@ export class CourseModulesService {
               ? ('partial' as const)
               : ('none' as const);
 
+        const lockedReason =
+          access === 'none' ? (locks.get(bundle.id) ?? null) : null;
+
         const pricePaid = owned.reduce(
           (sum, id) => sum + Number(purchaseByModule.get(id)?.pricePaid ?? 0),
           0,
@@ -1051,6 +1057,8 @@ export class CourseModulesService {
           ...bundle,
           access,
           isUnlocked: access === 'course' || access === 'bundle',
+          canPurchase: access === 'none' && !lockedReason,
+          lockedReason,
           ownedModuleIds: owned,
           pricePaid: owned.length > 0 ? pricePaid.toFixed(2) : null,
           purchasedAt: enrolledAts[0] ?? null,

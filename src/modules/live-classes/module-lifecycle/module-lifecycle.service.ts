@@ -1,13 +1,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { and, eq, inArray, isNotNull, lte } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 
-const ENDABLE_STATUSES = ['scheduled', 'upcoming', 'live'] as const;
+const UNSTARTED_STATUSES = ['scheduled', 'upcoming'] as const;
 
 type ModuleRef = { id: number; courseId: number; title: string };
 
@@ -35,7 +35,13 @@ export class ModuleLifecycleService {
         and(
           eq(schema.courseModules.type, 'regular'),
           eq(schema.courseModules.isPublished, true),
-          inArray(schema.courseModules.status, [...ENDABLE_STATUSES]),
+          or(
+            eq(schema.courseModules.status, 'live'),
+            and(
+              inArray(schema.courseModules.status, [...UNSTARTED_STATUSES]),
+              sql`EXISTS (SELECT 1 FROM ${schema.courses} WHERE ${schema.courses.id} = ${schema.courseModules.courseId} AND ${schema.courses.type} IN ('physical', 'offline'))`,
+            ),
+          ),
           isNotNull(schema.courseModules.liveEndedAt),
           lte(schema.courseModules.liveEndedAt, now),
         ),

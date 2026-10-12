@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { ShowcaseRailKey } from './showcase/dto/set-showcase-rail.dto';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import {
   and,
@@ -514,16 +515,13 @@ export class CoursesService {
       .where(eq(schema.studentCategoryPreferences.studentId, studentId));
   }
 
-  private async curatedRail(opts: {
-    key: 'recommended' | 'featured';
+  private async pinnedRailIds(opts: {
+    key: ShowcaseRailKey;
     categoryIds: number[];
     limit: number;
     excludeCourseIds: number[];
-    autoConditions?: SQL[];
-    autoOrder: SQL[];
   }) {
-    const { key, limit, excludeCourseIds } = opts;
-    const categoryIds = await this.expandCategoryIds(opts.categoryIds);
+    const { key, limit, excludeCourseIds, categoryIds } = opts;
 
     const pinnedRows = await this.database
       .select({
@@ -537,7 +535,7 @@ export class CoursesService {
       )
       .where(
         and(
-          eq(schema.showcaseRails.key, key),
+          sql`${schema.showcaseRails.key}::text = ${key}`,
           eq(schema.showcaseRails.isActive, true),
           categoryIds.length > 0
             ? or(
@@ -587,7 +585,89 @@ export class CoursesService {
         )
         .map((r) => r.id),
     );
-    const ids = pinnedIds.filter((id) => visibleSet.has(id)).slice(0, limit);
+    return pinnedIds.filter((id) => visibleSet.has(id)).slice(0, limit);
+  }
+
+  private async sortedRail(opts: {
+    key: ShowcaseRailKey;
+    sortBy: 'popular' | 'trending' | 'top_rated';
+    categoryIds: number[];
+    limit: number;
+  }) {
+    const { key, sortBy, limit } = opts;
+    const pinnedIds = await this.pinnedRailIds({
+      key,
+      categoryIds: await this.expandCategoryIds(opts.categoryIds),
+      limit,
+      excludeCourseIds: [],
+    });
+    const [pinned, auto] = await Promise.all([
+      this.loadCardsInOrder(pinnedIds),
+      this.findAll({
+        categoryIds: opts.categoryIds,
+        sortBy,
+        limit: limit + pinnedIds.length,
+      }),
+    ]);
+    const pinnedSet = new Set(pinnedIds);
+    return [...pinned, ...auto.data.filter((c) => !pinnedSet.has(c.id))].slice(
+      0,
+      limit,
+    );
+  }
+
+  private async relatedCategories(scopeIds: number[], limit = 2) {
+    if (scopeIds.length === 0) return [];
+    const scoped = await this.database
+      .select({ parentId: schema.categories.parentId })
+      .from(schema.categories)
+      .where(inArray(schema.categories.id, scopeIds));
+    const parentIds = [
+      ...new Set(
+        scoped.map((c) => c.parentId).filter((id): id is number => id !== null),
+      ),
+    ];
+    const includesTopLevel = scoped.some((c) => c.parentId === null);
+    const excluded = await this.expandCategoryIds(scopeIds);
+
+    const siblingCondition = or(
+      parentIds.length > 0
+        ? inArray(schema.categories.parentId, parentIds)
+        : undefined,
+      includesTopLevel ? isNull(schema.categories.parentId) : undefined,
+    );
+    if (!siblingCondition) return [];
+
+    return this.database
+      .select({ id: schema.categories.id, title: schema.categories.title })
+      .from(schema.categories)
+      .where(
+        and(
+          siblingCondition,
+          notInArray(schema.categories.id, excluded),
+          sql`EXISTS (SELECT 1 FROM ${schema.courses} WHERE ${schema.courses.categoryId} = ${schema.categories.id} AND ${publicVisibilityCondition()})`,
+        ),
+      )
+      .orderBy(asc(schema.categories.title))
+      .limit(limit);
+  }
+
+  private async curatedRail(opts: {
+    key: ShowcaseRailKey;
+    categoryIds: number[];
+    limit: number;
+    excludeCourseIds: number[];
+    autoConditions?: SQL[];
+    autoOrder: SQL[];
+  }) {
+    const { key, limit, excludeCourseIds } = opts;
+    const categoryIds = await this.expandCategoryIds(opts.categoryIds);
+    const ids = await this.pinnedRailIds({
+      key,
+      categoryIds,
+      limit,
+      excludeCourseIds,
+    });
 
     if (ids.length < limit) {
       const taken = [...excludeCourseIds, ...ids];
@@ -683,12 +763,39 @@ export class CoursesService {
     const scopeIds =
       categoryId !== undefined ? [categoryId] : interests.map((c) => c.id);
 
-    const [recommended, popular, topRated, featured] = await Promise.all([
-      this.findRecommended(session, 10, categoryId),
-      this.findAll({ categoryIds: scopeIds, sortBy: 'popular', limit: 10 }),
-      this.findAll({ categoryIds: scopeIds, sortBy: 'top_rated', limit: 10 }),
-      this.findFeatured(scopeIds, 10),
-    ]);
+    const related = await this.relatedCategories(scopeIds);
+
+    const [recommended, popular, topRated, trending, featured, ...relatedRows] =
+      await Promise.all([
+        this.findRecommended(session, 10, categoryId),
+        this.sortedRail({
+          key: 'popular',
+          sortBy: 'popular',
+          categoryIds: scopeIds,
+          limit: 10,
+        }),
+        this.sortedRail({
+          key: 'top_rated',
+          sortBy: 'top_rated',
+          categoryIds: scopeIds,
+          limit: 10,
+        }),
+        this.sortedRail({
+          key: 'trending',
+          sortBy: 'trending',
+          categoryIds: scopeIds,
+          limit: 10,
+        }),
+        this.findFeatured(scopeIds, 10),
+        ...related.map((category) =>
+          this.sortedRail({
+            key: 'related',
+            sortBy: 'top_rated',
+            categoryIds: [category.id],
+            limit: 10,
+          }),
+        ),
+      ]);
 
     const scopedCategory =
       categoryId !== undefined
@@ -697,7 +804,11 @@ export class CoursesService {
             columns: { title: true },
           })
         : undefined;
-    const scopeLabel = scopedCategory?.title ?? null;
+    const scopeLabel =
+      scopedCategory?.title ??
+      (categoryId === undefined && interests.length === 1
+        ? interests[0].title
+        : null);
 
     return {
       interests,
@@ -714,12 +825,20 @@ export class CoursesService {
             ? `Top courses in ${scopeLabel}`
             : 'Top rated courses',
         },
+        { key: 'trending', title: 'Trending courses' },
         { key: 'featured', title: 'Featured courses' },
+        ...related.map((category, index) => ({
+          key: `related${index + 1}`,
+          title: `Top courses in ${category.title}`,
+        })),
       ],
       recommended,
-      popular: popular.data,
-      topRated: topRated.data,
+      popular,
+      topRated,
+      trending,
       featured,
+      related1: relatedRows[0] ?? [],
+      related2: relatedRows[1] ?? [],
     };
   }
 
@@ -831,6 +950,30 @@ export class CoursesService {
       )
       .groupBy(schema.moduleBundles.courseId);
     return new Map(rows.map((row) => [row.courseId, row.classCount]));
+  }
+
+  private async hasUsedFreeTrial(courseId: number, studentId: string) {
+    const [row] = await this.database
+      .select({ id: schema.moduleEnrollments.id })
+      .from(schema.moduleEnrollments)
+      .innerJoin(
+        schema.courseModules,
+        eq(schema.courseModules.id, schema.moduleEnrollments.moduleId),
+      )
+      .innerJoin(
+        schema.moduleBundles,
+        eq(schema.moduleBundles.id, schema.courseModules.bundleId),
+      )
+      .where(
+        and(
+          eq(schema.moduleEnrollments.studentId, studentId),
+          eq(schema.moduleEnrollments.courseId, courseId),
+          inArray(schema.moduleEnrollments.status, ['active', 'completed']),
+          sql`${schema.moduleBundles.price}::numeric = 0`,
+        ),
+      )
+      .limit(1);
+    return !!row;
   }
 
   private freeTrialFor(isFree: boolean, classCount = 0) {
@@ -1032,6 +1175,14 @@ export class CoursesService {
     });
 
     if (!course) throw new NotFoundException();
+
+    const lessonsWithVideo = new Set(
+      course.sections.flatMap((section) =>
+        section.lessons
+          .filter((lesson) => !!lesson.videoUrl)
+          .map((lesson) => lesson.id),
+      ),
+    );
 
     course.sections = course.sections.map((section) => ({
       ...section,
@@ -1238,6 +1389,7 @@ export class CoursesService {
               section.isFree ||
               hasFullAccess
             ),
+            hasVideo: lessonsWithVideo.has(lesson.id),
           })),
         ),
       })),
@@ -1260,14 +1412,20 @@ export class CoursesService {
 
     const pricing = resolvePublicPrice(course);
     const frontendUrl = this.config.get<string>('FRONTEND_URL') ?? '';
-    const trialClasses = await this.freeTrialClassCounts([id]);
+    const [trialClasses, trialUsed] = await Promise.all([
+      this.freeTrialClassCounts([id]),
+      studentId ? this.hasUsedFreeTrial(id, studentId) : false,
+    ]);
 
     return {
       ...course,
       sections,
       promotionalVideo,
       promotionalVideoKind: promotionalVideoKind(course.promotionalVideo),
-      freeTrial: this.freeTrialFor(course.isFree, trialClasses.get(id)),
+      freeTrial: {
+        ...this.freeTrialFor(course.isFree, trialClasses.get(id)),
+        used: trialUsed,
+      },
       discountedPrice:
         pricing.discountedPrice === null
           ? null

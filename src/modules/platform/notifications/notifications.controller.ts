@@ -28,6 +28,7 @@ import {
   resolveTypeFilter,
   type FilterPersona,
 } from './notification-categories';
+import { ReadByTypeDto } from './dto/read-by-type.dto';
 import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
 import { SetNotificationPreferencesDto } from './dto/set-notification-preferences.dto';
 import { NotificationsService } from './notifications.service';
@@ -128,6 +129,14 @@ export class NotificationsController {
     @Session() session: UserSession,
   ) {
     return this.notificationsService.markAsRead(id, session);
+  }
+
+  @Patch('read-by-type')
+  async markTypesAsRead(
+    @Body() dto: ReadByTypeDto,
+    @Session() session: UserSession,
+  ) {
+    return this.notificationsService.markTypesAsRead(dto.types, session);
   }
 
   @Patch('read-all')

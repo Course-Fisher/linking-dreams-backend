@@ -13,6 +13,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lte,
   sql,
@@ -23,6 +24,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { parseRangeEnd, parseRangeStart } from '@utils/date-range.util';
+import { discountPercent } from '@utils/discount.util';
 import { paginate } from '@utils/pagination.util';
 import { MemberScopeService } from '@shared/member-scope.service';
 import { PaginationQueryDto } from '@dto/pagination.dto';
@@ -645,9 +647,80 @@ export class FinanceService {
         .orderBy(asc(sql`MIN(${schema.ledgerEntries.occurredAt})`)),
     ]);
 
+    const rangeFrom = parseRangeStart(query.from);
+    const rangeTo = parseRangeEnd(query.to);
+    const couponDate = sql<Date>`COALESCE(${schema.transactions.reviewedAt}, ${schema.transactions.createdAt})`;
+    const couponEnrollments = await this.database
+      .select({
+        courseId: schema.transactions.courseId,
+        transactionId: schema.transactions.id,
+        studentId: schema.transactions.studentId,
+        studentName: schema.user.name,
+        occurredAt: couponDate,
+        splitPercentage: schema.courses.splitPercentage,
+      })
+      .from(schema.transactions)
+      .innerJoin(
+        schema.courses,
+        eq(schema.courses.id, schema.transactions.courseId),
+      )
+      .leftJoin(schema.user, eq(schema.user.id, schema.transactions.studentId))
+      .where(
+        and(
+          eq(schema.courses.teacherId, instructorId),
+          eq(schema.transactions.status, 'completed'),
+          isNotNull(schema.transactions.couponId),
+          sql`${schema.transactions.amount}::numeric = 0`,
+          ...(rangeFrom ? [sql`${couponDate} >= ${rangeFrom}`] : []),
+          ...(rangeTo ? [sql`${couponDate} <= ${rangeTo}`] : []),
+        ),
+      );
+
+    const allEntries = [
+      ...entries,
+      ...couponEnrollments.map((row) => ({
+        courseId: row.courseId,
+        transactionId: row.transactionId,
+        type: 'sale' as const,
+        studentId: row.studentId,
+        studentName: row.studentName,
+        occurredAt: new Date(row.occurredAt),
+        paidAmount: '0',
+        share: '0',
+        splitPercentage: row.splitPercentage ?? '0',
+      })),
+    ].sort(
+      (a, b) =>
+        new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime(),
+    );
+
+    const transactionIds = [
+      ...new Set(
+        allEntries
+          .map((e) => e.transactionId)
+          .filter((id): id is number => !!id),
+      ),
+    ];
+    const discounts = transactionIds.length
+      ? await this.database
+          .select({
+            id: schema.transactions.id,
+            originalAmount: schema.transactions.originalAmount,
+            discountAmount: schema.transactions.discountAmount,
+            couponCode: schema.coupons.code,
+          })
+          .from(schema.transactions)
+          .leftJoin(
+            schema.coupons,
+            eq(schema.coupons.id, schema.transactions.couponId),
+          )
+          .where(inArray(schema.transactions.id, transactionIds))
+      : [];
+    const discountByTransaction = new Map(discounts.map((d) => [d.id, d]));
+
     const courseIds = [
       ...new Set(
-        entries.map((e) => e.courseId).filter((id): id is number => !!id),
+        allEntries.map((e) => e.courseId).filter((id): id is number => !!id),
       ),
     ];
     const courses = courseIds.length
@@ -666,8 +739,8 @@ export class FinanceService {
       : [];
     const courseById = new Map(courses.map((c) => [c.id, c]));
 
-    const grouped = new Map<number | null, typeof entries>();
-    for (const entry of entries) {
+    const grouped = new Map<number | null, typeof allEntries>();
+    for (const entry of allEntries) {
       const list = grouped.get(entry.courseId) ?? [];
       list.push(entry);
       grouped.set(entry.courseId, list);
@@ -684,6 +757,10 @@ export class FinanceService {
             : Number(course.price ?? 0);
       const rows = list.map((entry) => {
         const sign = entry.type === 'refund' ? -1 : 1;
+        const discount =
+          entry.transactionId === null
+            ? undefined
+            : discountByTransaction.get(entry.transactionId);
         return {
           transactionId: entry.transactionId,
           type: entry.type,
@@ -693,6 +770,13 @@ export class FinanceService {
           paidAmount: money(Number(entry.paidAmount)),
           splitPercentage: money(entry.splitPercentage),
           amount: money(sign * Number(entry.share)),
+          originalAmount: money(discount?.originalAmount ?? entry.paidAmount),
+          discountAmount: money(discount?.discountAmount),
+          discountPercent: discountPercent(
+            discount?.originalAmount,
+            discount?.discountAmount,
+          ),
+          couponCode: discount?.couponCode ?? null,
         };
       });
       const total = rows.reduce((sum, row) => sum + Number(row.amount), 0);

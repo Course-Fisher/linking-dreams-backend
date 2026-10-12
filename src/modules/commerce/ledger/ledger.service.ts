@@ -26,6 +26,7 @@ interface SaleInput {
     'transaction' | 'enrollment' | 'module_enrollment'
   >;
   sourceId: number | string;
+  shareAmount?: string;
   occurredAt?: Date;
 }
 
@@ -55,8 +56,13 @@ function money(value: string | number | null | undefined): string {
   return (Math.abs(amount) < 0.005 ? 0 : amount).toFixed(2);
 }
 
-function share(grossAmount: string | number, splitPercentage: string | number) {
-  return ((Number(grossAmount) * Number(splitPercentage)) / 100).toFixed(2);
+export function share(
+  grossAmount: string | number,
+  splitPercentage: string | number,
+) {
+  const paisa = Math.round(Number(grossAmount) * 100);
+  const basisPoints = Math.round(Number(splitPercentage) * 100);
+  return (Math.round((paisa * basisPoints) / 10000) / 100).toFixed(2);
 }
 
 export const OUTSTANDING_ENTRY_TYPES = [
@@ -77,7 +83,10 @@ export class LedgerService {
     if (Number(gross) <= 0) return null;
 
     const split = money(input.splitPercentage);
-    const amount = share(gross, split);
+    const amount =
+      input.shareAmount !== undefined
+        ? money(input.shareAmount)
+        : share(gross, split);
 
     const [entry] = await tx
       .insert(schema.ledgerEntries)

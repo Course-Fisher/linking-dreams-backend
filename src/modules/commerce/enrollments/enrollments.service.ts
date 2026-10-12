@@ -34,6 +34,7 @@ import { CouponsService } from '../coupons/coupons.service';
 import { ModuleProgressService } from '@modules/live-classes/module-progress/module-progress.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PENDING_VERIFICATION, findPendingPayment } from './enrollment-state';
+import { computeBundleLocks } from './bundle-order';
 import { CreateEnrollmentIntentDto } from './dto/create-enrollment-intent.dto';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 
@@ -201,7 +202,7 @@ export class EnrollmentsService {
   }
 
   async createIntent(dto: CreateEnrollmentIntentDto, session: UserSession) {
-    const [existing, pending, course] = await Promise.all([
+    const [enrollmentRow, pending, course] = await Promise.all([
       this.database.query.enrollments.findFirst({
         where: and(
           eq(schema.enrollments.studentId, session.user.id),
@@ -237,6 +238,11 @@ export class EnrollmentsService {
     if (!course || !course.isPublished) {
       throw new NotFoundException('Course not found');
     }
+
+    const existing =
+      enrollmentRow && ['active', 'completed'].includes(enrollmentRow.status)
+        ? enrollmentRow
+        : undefined;
 
     if (!existing && !pending) {
       if (course.isHiddenFromApp) {
@@ -283,6 +289,10 @@ export class EnrollmentsService {
             accessType: 'full',
             pricePaid: '0',
             crn: await this.nextCrn(dto.courseId, tx),
+          })
+          .onConflictDoUpdate({
+            target: [schema.enrollments.studentId, schema.enrollments.courseId],
+            set: { accessType: 'full', pricePaid: '0', status: 'active' },
           })
           .returning(ENROLLMENT_INTENT_COLUMNS);
 
@@ -342,6 +352,10 @@ export class EnrollmentsService {
           accessType: 'free',
           pricePaid: '0',
           crn,
+        })
+        .onConflictDoUpdate({
+          target: [schema.enrollments.studentId, schema.enrollments.courseId],
+          set: { accessType: 'free', pricePaid: '0', status: 'active' },
         })
         .returning(ENROLLMENT_INTENT_COLUMNS);
 
@@ -651,6 +665,19 @@ export class EnrollmentsService {
     if (alreadyOwned) {
       throw new ConflictException(
         'You already have access to one or more modules in these bundles',
+      );
+    }
+
+    const locks = await computeBundleLocks(this.database, courseId, studentId);
+    const lockedReason = bundleIds
+      .map((id) => locks.get(id) ?? null)
+      .find((reason) => reason !== null);
+    if (lockedReason === 'previous_unpaid') {
+      throw new ConflictException('Pay the earlier installment first');
+    }
+    if (lockedReason === 'previous_classes_pending') {
+      throw new ConflictException(
+        'This installment opens after the classes of the earlier installment finish',
       );
     }
 

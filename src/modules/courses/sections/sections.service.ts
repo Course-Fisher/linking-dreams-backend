@@ -219,11 +219,14 @@ export class SectionsService {
           (sum, lesson) => sum + (lesson.videoDuration ?? 0),
           0,
         ),
-        lessons: section.lessons.map((lesson) =>
-          unlocked || lesson.isFreePreview
-            ? lesson
-            : { ...lesson, videoUrl: null, content: null },
-        ),
+        lessons: section.lessons.map((lesson) => {
+          const open = unlocked || lesson.isFreePreview;
+          return {
+            ...(open ? lesson : { ...lesson, videoUrl: null, content: null }),
+            isLocked: !open,
+            hasVideo: !!lesson.videoUrl,
+          };
+        }),
       };
     });
   }

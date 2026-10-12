@@ -62,7 +62,9 @@ export class ChoiceDto {
 
 export class OfferDataDto {
   @IsOptional()
-  @IsString()
+  @Transform(normalizeUrl)
+  @ValidateIf((o: OfferDataDto) => !!o.ctaUrl)
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
   ctaUrl?: string;
 
   @IsOptional()

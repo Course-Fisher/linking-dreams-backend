@@ -10,9 +10,23 @@ import {
   MaxLength,
 } from 'class-validator';
 
+import { schema } from '@db/schema';
+
+export const SHOWCASE_RAIL_KEYS = schema.showcaseRailKeyEnum.enumValues;
+export type ShowcaseRailKey = (typeof SHOWCASE_RAIL_KEYS)[number];
+
+export const SHOWCASE_RAIL_TITLES: Record<ShowcaseRailKey, string> = {
+  recommended: 'Recommended for you',
+  featured: 'Featured courses',
+  popular: 'Popular courses',
+  top_rated: 'Top rated courses',
+  trending: 'Trending courses',
+  related: 'Top courses in related category',
+};
+
 export class SetShowcaseRailDto {
-  @IsIn(['recommended', 'featured'])
-  key!: 'recommended' | 'featured';
+  @IsIn(SHOWCASE_RAIL_KEYS)
+  key!: ShowcaseRailKey;
 
   @IsOptional()
   @Type(() => Number)
@@ -37,8 +51,8 @@ export class SetShowcaseRailDto {
 
 export class ShowcaseRailsQueryDto {
   @IsOptional()
-  @IsIn(['recommended', 'featured'])
-  key?: 'recommended' | 'featured';
+  @IsIn(SHOWCASE_RAIL_KEYS)
+  key?: ShowcaseRailKey;
 
   @IsOptional()
   @Type(() => Number)

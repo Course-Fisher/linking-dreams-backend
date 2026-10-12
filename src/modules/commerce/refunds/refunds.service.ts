@@ -15,6 +15,7 @@ import { schema } from '@db/schema';
 import { parseRangeEnd, parseRangeStart } from '@utils/date-range.util';
 import { paginate } from '@utils/pagination.util';
 import { StorageService } from '@storage/storage.service';
+import { RefundEmailService } from '@email/refund-emails';
 import { AuthorizationService } from '@shared/authorization.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
 import { LedgerService } from '@modules/commerce/ledger/ledger.service';
@@ -41,6 +42,7 @@ export class RefundsService {
     private readonly eventEmitter: EventEmitter2,
     private readonly ledger: LedgerService,
     private readonly storage: StorageService,
+    private readonly refundEmail: RefundEmailService,
   ) {}
 
   async createRequest(dto: CreateRefundRequestDto, session: UserSession) {
@@ -397,7 +399,36 @@ export class RefundsService {
       status: dto.status,
     });
 
+    void this.emailDecision(refundRequest, dto).catch(() => undefined);
+
     return updated;
+  }
+
+  private async emailDecision(
+    refundRequest: {
+      student: { name: string };
+      transaction: {
+        studentId: string;
+        amount: string;
+        course: { title: string };
+      };
+    },
+    dto: ReviewRefundDto,
+  ) {
+    const [student] = await this.database
+      .select({ email: schema.user.email })
+      .from(schema.user)
+      .where(eq(schema.user.id, refundRequest.transaction.studentId))
+      .limit(1);
+    if (!student?.email) return;
+
+    await this.refundEmail.sendDecision(student.email, {
+      studentName: refundRequest.student.name,
+      courseTitle: refundRequest.transaction.course.title,
+      amount: refundRequest.transaction.amount,
+      status: dto.status,
+      remarks: dto.adminRemarks,
+    });
   }
 
   private async revokeAccess(
@@ -453,8 +484,50 @@ export class RefundsService {
               ),
             );
         }
+        if (!(await this.hasPaidPurchase(tx, transaction))) {
+          await this.releaseEnrollment(tx, transaction);
+        }
         return;
       }
+    }
+
+    await this.releaseEnrollment(tx, transaction);
+  }
+
+  private async hasPaidPurchase(
+    tx: Pick<NodePgDatabase<typeof schema>, 'select' | 'update'>,
+    transaction: { studentId: string; courseId: number },
+  ) {
+    const [paid] = await tx
+      .select({ id: schema.transactions.id })
+      .from(schema.transactions)
+      .where(
+        and(
+          eq(schema.transactions.studentId, transaction.studentId),
+          eq(schema.transactions.courseId, transaction.courseId),
+          eq(schema.transactions.status, 'completed'),
+          sql`${schema.transactions.amount}::numeric > 0`,
+        ),
+      )
+      .limit(1);
+    return !!paid;
+  }
+
+  private async releaseEnrollment(
+    tx: Pick<NodePgDatabase<typeof schema>, 'select' | 'update'>,
+    transaction: { studentId: string; courseId: number },
+  ) {
+    if (!(await this.hasPaidPurchase(tx, transaction))) {
+      await tx
+        .update(schema.moduleEnrollments)
+        .set({ status: 'refunded' })
+        .where(
+          and(
+            eq(schema.moduleEnrollments.studentId, transaction.studentId),
+            eq(schema.moduleEnrollments.courseId, transaction.courseId),
+            inArray(schema.moduleEnrollments.status, ['active', 'completed']),
+          ),
+        );
     }
 
     await tx

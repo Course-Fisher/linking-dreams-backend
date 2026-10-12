@@ -11,7 +11,11 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { MemberScopeService } from '@shared/member-scope.service';
-import { SetShowcaseRailDto } from './dto/set-showcase-rail.dto';
+import {
+  SHOWCASE_RAIL_TITLES,
+  SetShowcaseRailDto,
+  type ShowcaseRailKey,
+} from './dto/set-showcase-rail.dto';
 
 @Injectable()
 export class ShowcaseService {
@@ -21,10 +25,7 @@ export class ShowcaseService {
     private readonly memberScope: MemberScopeService,
   ) {}
 
-  async listRails(params: {
-    key?: 'recommended' | 'featured';
-    categoryId?: number;
-  }) {
+  async listRails(params: { key?: ShowcaseRailKey; categoryId?: number }) {
     const rails = await this.database.query.showcaseRails.findMany({
       where: and(
         params.key ? eq(schema.showcaseRails.key, params.key) : undefined,
@@ -108,11 +109,7 @@ export class ShowcaseService {
           .values({
             key: dto.key,
             categoryId,
-            title:
-              dto.title ??
-              (dto.key === 'recommended'
-                ? 'Recommended for you'
-                : 'Featured courses'),
+            title: dto.title ?? SHOWCASE_RAIL_TITLES[dto.key],
             isActive: dto.isActive ?? true,
           })
           .returning({ id: schema.showcaseRails.id });

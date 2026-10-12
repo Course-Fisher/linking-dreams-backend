@@ -1,5 +1,5 @@
 import { IsOptional, IsIn, IsBoolean, IsString } from 'class-validator';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import { PaginationQueryDto } from '@dto/pagination.dto';
 import {
   NOTIFICATION_CATEGORIES,
@@ -37,7 +37,12 @@ export class NotificationsQueryDto extends PaginationQueryDto {
   audience?: 'student' | 'instructor' | 'admin';
 
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(({ obj, key }) => {
+    const raw = (obj as Record<string, unknown>)[key];
+    if (raw === undefined || raw === '') return undefined;
+    if (typeof raw === 'boolean') return raw;
+    return raw === 'true' ? true : raw === 'false' ? false : raw;
+  })
   @IsBoolean()
   isRead?: boolean;
 

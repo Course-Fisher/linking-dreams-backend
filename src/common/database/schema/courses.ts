@@ -79,6 +79,10 @@ export const courseLabelEnum = pgEnum('course_label', [
 export const showcaseRailKeyEnum = pgEnum('showcase_rail_key', [
   'recommended',
   'featured',
+  'popular',
+  'top_rated',
+  'trending',
+  'related',
 ]);
 
 export const categories = pgTable(
