@@ -20,8 +20,7 @@ export const en = {
   'common.error': 'Something went wrong. Please try again.',
   'common.errorWithConnection':
     'Something went wrong. Please check your connection and try again.',
-  'common.notFound':
-    "Page not found, it doesn't exist or may have been moved.",
+  'common.notFound': "Page not found, it doesn't exist or may have been moved.",
 
   'site.nav.categories': 'Categories',
   'site.nav.myLearning': 'My Learning',

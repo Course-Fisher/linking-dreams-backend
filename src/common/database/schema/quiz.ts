@@ -94,9 +94,7 @@ export const quizAttempts = pgTable(
 
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
-  (t) => [
-    index('idx_quiz_attempts_quiz_student').on(t.quizId, t.studentId),
-  ],
+  (t) => [index('idx_quiz_attempts_quiz_student').on(t.quizId, t.studentId)],
 );
 
 export const quizzesRelations = relations(quizzes, ({ one, many }) => ({
