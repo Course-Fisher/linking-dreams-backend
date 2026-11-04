@@ -1,0 +1,68 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: coursefisher-postgres
+    restart: unless-stopped
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: coursefisher
+      POSTGRES_PASSWORD: coursefisher
+      POSTGRES_DB: coursefisher
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: coursefisher-rustfs
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      RUSTFS_ACCESS_KEY: coursefisher
+      RUSTFS_SECRET_KEY: coursefisher-secret
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - rustfs-data:/data
+
+  rustfs-init:
+    image: amazon/aws-cli:latest
+    container_name: coursefisher-rustfs-init
+    restart: "no"
+    depends_on:
+      - rustfs
+    environment:
+      AWS_ACCESS_KEY_ID: coursefisher
+      AWS_SECRET_ACCESS_KEY: coursefisher-secret
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        E="--endpoint-url=http://rustfs:9000"
+        until aws $$E s3 ls >/dev/null 2>&1; do sleep 2; done
+        aws $$E s3api head-bucket --bucket coursefisher 2>/dev/null \
+          || aws $$E s3api create-bucket --bucket coursefisher
+        aws $$E s3api put-bucket-policy --bucket coursefisher --policy '{
+          "Version": "2012-10-17",
+          "Statement": [{
+            "Effect": "Allow",
+            "Principal": "*",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::coursefisher/public/*"
+          }]
+        }'
+        aws $$E s3api put-bucket-cors --bucket coursefisher --cors-configuration '{
+          "CORSRules": [{
+            "AllowedOrigins": ["*"],
+            "AllowedMethods": ["GET", "PUT", "HEAD"],
+            "AllowedHeaders": ["*"],
+            "MaxAgeSeconds": 3600
+          }]
+        }' || echo "put-bucket-cors not supported, skipping"
+
+volumes:
+  postgres-data:
+  rustfs-data:
