@@ -45,6 +45,7 @@ import { InstructorAnalyticsModule } from '@modules/users/instructor-analytics/i
 import { BannersModule } from '@modules/platform/banners/banners.module';
 import { AdvertisementsModule } from '@modules/platform/advertisements/advertisements.module';
 import { FaqsModule } from '@modules/platform/faqs/faqs.module';
+import { CustomerCareModule } from '@modules/platform/customer-care/customer-care.module';
 import { NotificationsModule } from '@modules/platform/notifications/notifications.module';
 import { SettingsModule } from '@modules/platform/settings/settings.module';
 import { UploadsModule } from '@modules/platform/uploads/uploads.module';
@@ -124,6 +125,7 @@ import { ModuleLifecycleModule } from '@modules/live-classes/module-lifecycle/mo
     BannersModule,
     AdvertisementsModule,
     FaqsModule,
+    CustomerCareModule,
     NotificationsModule,
     SettingsModule,
     UploadsModule,
