@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -34,6 +35,8 @@ interface AdminRefundsQueryParams extends RefundsQueryDto {
 
 @Injectable()
 export class RefundsService {
+  private readonly logger = new Logger(RefundsService.name);
+
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
@@ -89,6 +92,19 @@ export class RefundsService {
       teacherId: transaction.course.teacherId,
       courseTitle: transaction.course.title,
     });
+
+    void this.refundEmail
+      .sendRequested(session.user.email, {
+        studentName: session.user.name,
+        courseTitle: transaction.course.title,
+        amount: transaction.amount,
+      })
+      .catch((error) =>
+        this.logger.error(
+          `Failed to email refund request ${refundRequest.id}`,
+          error,
+        ),
+      );
 
     return this.findOneForStudent(refundRequest.id, session);
   }
@@ -399,7 +415,9 @@ export class RefundsService {
       status: dto.status,
     });
 
-    void this.emailDecision(refundRequest, dto).catch(() => undefined);
+    void this.emailDecision(refundRequest, dto).catch((error) =>
+      this.logger.error(`Failed to email refund decision ${id}`, error),
+    );
 
     return updated;
   }

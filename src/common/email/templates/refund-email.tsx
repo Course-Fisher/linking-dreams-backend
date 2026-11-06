@@ -11,20 +11,28 @@ export function RefundEmail({
   studentName: string;
   courseTitle: string;
   amount: string;
-  status: 'approved' | 'rejected';
+  status: 'requested' | 'approved' | 'rejected';
   remarks?: string | null;
 }) {
   const approved = status === 'approved';
   return (
     <EmailLayout
       preview={
-        approved
-          ? `Your refund for ${courseTitle} was approved`
-          : `Your refund request for ${courseTitle} was not approved`
+        status === 'requested'
+          ? `We received your refund request for ${courseTitle}`
+          : approved
+            ? `Your refund for ${courseTitle} was approved`
+            : `Your refund request for ${courseTitle} was not approved`
       }
     >
       <Text style={text}>Hi {studentName},</Text>
-      {approved ? (
+      {status === 'requested' ? (
+        <Text style={text}>
+          We received your refund request of NPR {amount} for &ldquo;
+          {courseTitle}&rdquo;. It will be reviewed shortly and we will email
+          you once a decision is made.
+        </Text>
+      ) : approved ? (
         <Text style={text}>
           Your refund of NPR {amount} for &ldquo;{courseTitle}&rdquo; has been
           approved. Your access to the paid classes of this course has ended.
