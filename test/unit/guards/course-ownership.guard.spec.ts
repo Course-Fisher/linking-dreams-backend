@@ -78,7 +78,7 @@ describe('CourseOwnershipGuard', () => {
       courseId: '42',
     });
 
-    expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
   });

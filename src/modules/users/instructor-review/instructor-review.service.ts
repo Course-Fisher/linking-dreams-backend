@@ -77,7 +77,7 @@ export class InstructorReviewService {
     message: string,
     scope: Scope,
   ) {
-    return this.append({
+    const event = await this.append({
       profileId,
       authorId: adminId,
       authorRole: 'admin',
@@ -85,6 +85,19 @@ export class InstructorReviewService {
       scope,
       message,
     });
+
+    const profile = await this.database.query.instructorProfiles.findFirst({
+      where: eq(schema.instructorProfiles.id, profileId),
+      columns: { userId: true },
+    });
+    if (profile) {
+      this.eventEmitter.emit('instructor.review.message', {
+        userId: profile.userId,
+        profileId,
+      });
+    }
+
+    return event;
   }
 
   async resubmit(userId: string, message: string | null) {

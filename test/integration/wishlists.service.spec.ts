@@ -51,7 +51,7 @@ describe('WishlistsService.create', () => {
     const session = studentSession(student.id);
     await service.create(course.id, session);
 
-    expect(service.create(course.id, session)).rejects.toBeInstanceOf(
+    await expect(service.create(course.id, session)).rejects.toBeInstanceOf(
       ConflictException,
     );
   });
@@ -66,7 +66,7 @@ describe('WishlistsService.remove', () => {
     expect(await service.remove(wishlist.id, session)).toEqual({
       success: true,
     });
-    expect(service.remove(wishlist.id, session)).rejects.toBeInstanceOf(
+    await expect(service.remove(wishlist.id, session)).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });
@@ -78,7 +78,7 @@ describe('WishlistsService.remove', () => {
       studentSession(student.id),
     );
 
-    expect(
+    await expect(
       service.remove(wishlist.id, studentSession(other.id)),
     ).rejects.toBeInstanceOf(NotFoundException);
   });

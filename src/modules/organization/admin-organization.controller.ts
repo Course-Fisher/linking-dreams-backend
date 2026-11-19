@@ -32,11 +32,15 @@ import {
   ScopeInstructorOptionsQueryDto,
 } from './dto/scope-options-query.dto';
 import { OrganizationService } from './organization.service';
+import { RoleScopeDiagnosticService } from './role-scope-diagnostic.service';
 
 @ApiExcludeController()
 @Controller('admin/organization')
 export class AdminOrganizationController {
-  constructor(private readonly organizationService: OrganizationService) {}
+  constructor(
+    private readonly organizationService: OrganizationService,
+    private readonly roleScopeDiagnostic: RoleScopeDiagnosticService,
+  ) {}
 
   @Get('members')
   @MemberHasPermission({ permissions: { organization: ['read'] } })
@@ -231,6 +235,15 @@ export class AdminOrganizationController {
       fromNodeHeaders(request.headers),
       session.session,
     );
+  }
+
+  @Get('roles/:roleId/scope-diagnostic')
+  @MemberHasPermission({ permissions: { organization: ['manage'] } })
+  diagnoseRoleScope(
+    @Session() session: UserSession,
+    @Param('roleId') roleId: string,
+  ) {
+    return this.roleScopeDiagnostic.diagnose(session.session, roleId);
   }
 
   @Post('roles')

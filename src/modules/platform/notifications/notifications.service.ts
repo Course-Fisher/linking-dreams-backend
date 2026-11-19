@@ -515,6 +515,14 @@ export class NotificationsService {
     return { count: created.length };
   }
 
+  getStaffUserIdsForCourse(courseId: number): Promise<string[]> {
+    return this.organizationService.getPlatformUserIdsWithPermissionForCourse(
+      'courses',
+      'read',
+      courseId,
+    );
+  }
+
   async notifyAdmins(
     notification: Pick<
       CreateNotificationDto,

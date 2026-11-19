@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -83,6 +83,10 @@ export class ShowcaseService {
     }
 
     const railId = await this.database.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${`showcase_rail:${dto.key}:${categoryId ?? 'global'}`}))`,
+      );
+
       const found = await tx.query.showcaseRails.findFirst({
         where: and(
           eq(schema.showcaseRails.key, dto.key),

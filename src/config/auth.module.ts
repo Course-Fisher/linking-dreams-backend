@@ -1,13 +1,22 @@
 import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
-import { betterAuth } from 'better-auth';
+import { APIError, betterAuth } from 'better-auth';
+import { createAuthMiddleware } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import type { schema } from '@db/schema';
 import { AuthEmailService } from '@email/auth-emails';
+import {
+  CLIENT_ACCESS_ERROR,
+  emailCollisionDenial,
+  originOf,
+  resolveClientType,
+  signupAccountType,
+} from './client-access';
+import { findAccountKind } from './client-access.queries';
 import {
   buildAuthPlugins,
   sessionAdditionalFields,
@@ -30,6 +39,9 @@ import {
         const dashboardUrl = config.getOrThrow<string>('DASHBOARD_URL');
         const frontendUrl = config.getOrThrow<string>('FRONTEND_URL');
         const trustedOrigins = [dashboardUrl, frontendUrl];
+        const dashboardOrigins = [originOf(dashboardUrl)].filter(
+          (origin): origin is string => origin !== null,
+        );
         const isCrossSiteDeploy = config
           .getOrThrow<string>('BETTER_AUTH_URL')
           .startsWith('https://');
@@ -125,6 +137,41 @@ import {
                 '/phone-number/send-otp': { window: 300, max: 3 },
                 '/phone-number/verify': { window: 60, max: 5 },
               },
+            },
+            hooks: {
+              before: createAuthMiddleware(async (ctx) => {
+                if (ctx.path !== '/sign-up/email') return;
+
+                const client = resolveClientType({
+                  headers: ctx.headers,
+                  method: ctx.method,
+                  dashboardOrigins,
+                });
+                const body = (ctx.body ?? {}) as { email?: string };
+
+                if (body.email) {
+                  const kind = await findAccountKind(database, {
+                    email: body.email.trim().toLowerCase(),
+                  });
+                  if (kind) {
+                    const denial =
+                      client === 'dashboard'
+                        ? emailCollisionDenial(kind)
+                        : {
+                            code: CLIENT_ACCESS_ERROR.emailRegistered,
+                            message:
+                              'This email is already registered. Please sign in instead.',
+                          };
+                    throw new APIError('CONFLICT', denial);
+                  }
+                }
+
+                return {
+                  context: {
+                    body: { ...body, accountType: signupAccountType(client) },
+                  },
+                };
+              }),
             },
             databaseHooks: {},
             trustedOrigins: isAppleSignInEnabled(config)

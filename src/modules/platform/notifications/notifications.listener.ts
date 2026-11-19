@@ -134,6 +134,23 @@ export class NotificationsListener {
     }
   }
 
+  @OnEvent('instructor.review.message')
+  async handleInstructorReviewMessage(payload: {
+    userId: string;
+    profileId: number;
+  }) {
+    try {
+      await this.notificationsService.create({
+        userId: payload.userId,
+        type: 'instructor_application',
+        relatedId: payload.profileId,
+        message: 'Your reviewer left a message about your application.',
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle instructor.review.message', error);
+    }
+  }
+
   @OnEvent('instructor.profile.approved')
   async handleInstructorApproved(payload: {
     userId: string;
@@ -1016,6 +1033,10 @@ export class NotificationsListener {
       skip.add(payload.authorId);
       const recipients = new Set(members.map((row) => row.userId));
       if (course.teacherId) recipients.add(course.teacherId);
+      const staff = await this.notificationsService.getStaffUserIdsForCourse(
+        payload.courseId,
+      );
+      for (const userId of staff) recipients.add(userId);
 
       await this.notificationsService.createMany(
         [...recipients]

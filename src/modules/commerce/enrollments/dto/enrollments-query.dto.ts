@@ -17,6 +17,11 @@ export enum EnrollmentSortBy {
   CRN = 'crn',
 }
 
+export enum TrialFilter {
+  ONLY = 'only',
+  EXCLUDE = 'exclude',
+}
+
 export enum SortOrder {
   ASC = 'asc',
   DESC = 'desc',
@@ -49,6 +54,10 @@ export class EnrollmentsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
   instructorId?: string;
+
+  @IsOptional()
+  @IsEnum(TrialFilter)
+  trial?: TrialFilter;
 
   @IsOptional()
   @IsEnum(EnrollmentSortBy)

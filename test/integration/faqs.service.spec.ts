@@ -106,7 +106,9 @@ describe('FaqsService public reads', () => {
   test('does not serve unpublished faqs by id', async () => {
     const { draft, payments } = await seedFaqs();
 
-    expect(service.findOne(draft.id)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.findOne(draft.id)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
     expect((await service.findOne(payments.id)).question).toBe('How do I pay?');
   });
 });
@@ -160,8 +162,10 @@ describe('FaqsService admin operations', () => {
     const { draft } = await seedFaqs();
 
     expect(await service.remove(draft.id)).toEqual({ success: true });
-    expect(service.remove(draft.id)).rejects.toBeInstanceOf(NotFoundException);
-    expect(
+    await expect(service.remove(draft.id)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(
       service.update(draft.id, { answer: 'Changed' }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });

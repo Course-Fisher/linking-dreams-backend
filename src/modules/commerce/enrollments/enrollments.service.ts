@@ -6,6 +6,7 @@ import {
   ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import {
   and,
@@ -23,6 +24,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import type { CsvValue } from '../finance/finance-csv.util';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { isDiscountActive } from '@modules/courses/pricing-rules';
@@ -66,11 +68,15 @@ interface EnrollmentsQueryParams {
   courseId?: number;
   categoryId?: number;
   instructorId?: string;
+  trial?: 'only' | 'exclude';
   sortBy?: EnrollmentSortColumn;
   sortOrder?: 'asc' | 'desc';
   page?: number;
   limit?: number;
 }
+
+const EXPORT_PAGE_SIZE = 100;
+const EXPORT_MAX_PAGES = 500;
 
 const ENROLLMENT_SORT_COLUMNS = {
   enrolledAt: schema.enrollments.enrolledAt,
@@ -115,7 +121,23 @@ export class EnrollmentsService {
     private readonly instructorContext: InstructorContextService,
     private readonly memberScope: MemberScopeService,
     private readonly moduleProgressService: ModuleProgressService,
+    private readonly config: ConfigService,
   ) {}
+
+  private async assertProfileComplete(userId: string) {
+    if (this.config.get<string>('ENROLLMENT_REQUIRES_PHONE') !== 'true') return;
+
+    const profile = await this.database.query.user.findFirst({
+      where: eq(schema.user.id, userId),
+      columns: { phoneNumber: true },
+    });
+    if (!profile?.phoneNumber?.trim()) {
+      throw new BadRequestException({
+        code: 'PROFILE_INCOMPLETE',
+        message: 'Please add your phone number to your profile to continue.',
+      });
+    }
+  }
 
   private async nextCrn(
     courseId: number,
@@ -150,8 +172,25 @@ export class EnrollmentsService {
     courseId?: number;
     categoryId?: number;
     instructorId?: string;
+    trial?: 'only' | 'exclude';
   }): SQL | undefined {
     const conditions: SQL[] = [];
+
+    if (params.trial) {
+      const trialOnly = and(
+        eq(schema.enrollments.accessType, 'partial'),
+        sql`NOT EXISTS (
+          SELECT 1 FROM ${schema.moduleEnrollments}
+          WHERE ${schema.moduleEnrollments.studentId} = ${schema.enrollments.studentId}
+            AND ${schema.moduleEnrollments.courseId} = ${schema.enrollments.courseId}
+            AND ${schema.moduleEnrollments.status} IN ('active', 'completed')
+            AND ${schema.moduleEnrollments.pricePaid}::numeric > 0
+        )`,
+      )!;
+      conditions.push(
+        params.trial === 'only' ? trialOnly : sql`NOT (${trialOnly})`,
+      );
+    }
 
     if (params.id !== undefined)
       conditions.push(eq(schema.enrollments.id, params.id));
@@ -248,6 +287,7 @@ export class EnrollmentsService {
       if (course.isHiddenFromApp) {
         throw new NotFoundException('Course not found');
       }
+      await this.assertProfileComplete(session.user.id);
       if (course.totalSeats !== null) {
         const [taken] = await this.database
           .select({ count: count() })
@@ -733,6 +773,7 @@ export class EnrollmentsService {
       courseId,
       categoryId,
       instructorId,
+      trial,
       sortBy,
       sortOrder,
       page = 1,
@@ -748,6 +789,7 @@ export class EnrollmentsService {
       courseId,
       categoryId,
       instructorId,
+      trial,
     });
 
     const enrollments = await this.database.query.enrollments.findMany({
@@ -763,7 +805,18 @@ export class EnrollmentsService {
         crn: true,
       },
       with: {
-        student: { columns: { id: true, name: true, email: true } },
+        student: {
+          columns: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            whatsappNumber: true,
+            dateOfBirth: true,
+            address: true,
+            academic: true,
+          },
+        },
         course: { columns: { title: true } },
       },
       where,
@@ -775,6 +828,39 @@ export class EnrollmentsService {
     const page_ = paginate(enrollments, limit, page);
     const withTransactions = await this.attachTransactions(page_.data);
     return { ...page_, data: await this.attachModuleStats(withTransactions) };
+  }
+
+  async exportForAdmin(
+    params: Omit<EnrollmentsQueryParams, 'page' | 'limit'>,
+  ): Promise<Record<string, CsvValue>[]> {
+    const rows: Record<string, CsvValue>[] = [];
+    for (let page = 1; page <= EXPORT_MAX_PAGES; page++) {
+      const result = await this.findAllForAdmin({
+        ...params,
+        page,
+        limit: EXPORT_PAGE_SIZE,
+      });
+      for (const row of result.data) {
+        rows.push({
+          name: row.student?.name,
+          email: row.student?.email,
+          phoneNumber: row.student?.phoneNumber,
+          whatsappNumber: row.student?.whatsappNumber,
+          dateOfBirth: row.student?.dateOfBirth,
+          address: row.student?.address,
+          academic: row.student?.academic,
+          course: row.course?.title,
+          crn: row.crn,
+          status: row.status,
+          type: row.isFreeTrial ? 'free trial' : row.accessType,
+          totalPaid: row.totalPaid,
+          enrolledAt: row.enrolledAt,
+          completedAt: row.completedAt,
+        });
+      }
+      if (!result.hasMore) break;
+    }
+    return rows;
   }
 
   private async attachModuleStats<
@@ -792,6 +878,7 @@ export class EnrollmentsService {
       modulesCompleted: { completed: number; total: number };
       modules: EnrollmentModuleMeta[];
       cells: EnrollmentModuleCell[];
+      isFreeTrial: boolean;
     };
 
     const empty = (row: T): WithStats => ({
@@ -801,6 +888,7 @@ export class EnrollmentsService {
       modulesCompleted: { completed: 0, total: 0 },
       modules: [],
       cells: [],
+      isFreeTrial: false,
     });
 
     const relevant = rows.filter((r) => r.accessType !== 'free');
@@ -896,7 +984,9 @@ export class EnrollmentsService {
 
       const cells = courseModules.map((courseModule): EnrollmentModuleCell => {
         const key = `${row.studentId}:${courseModule.id}`;
-        const moduleEnrollment = moduleEnrollmentByKey.get(key);
+        const found = moduleEnrollmentByKey.get(key);
+        const moduleEnrollment =
+          found?.status === 'cancelled' ? undefined : found;
         const record = attendanceByKey.get(key);
 
         const access = isFullAccess
@@ -917,6 +1007,7 @@ export class EnrollmentsService {
         };
       });
 
+      const paidTotal = paidByPair.get(`${row.studentId}:${row.courseId}`) ?? 0;
       const accessible = cells.filter((c) => c.access !== 'none');
       const present = accessible.filter(
         (c) => c.attendance === 'present',
@@ -927,15 +1018,13 @@ export class EnrollmentsService {
 
       return {
         ...row,
-        totalPaid: isFullAccess
-          ? (row.pricePaid ?? '0')
-          : (paidByPair.get(`${row.studentId}:${row.courseId}`) ?? 0).toFixed(
-              2,
-            ),
+        pricePaid: isFullAccess ? row.pricePaid : paidTotal.toFixed(2),
+        totalPaid: isFullAccess ? (row.pricePaid ?? '0') : paidTotal.toFixed(2),
         attendance: { present, total: accessible.length },
         modulesCompleted: { completed, total: accessible.length },
         modules: courseModules.map(({ courseId: _courseId, ...meta }) => meta),
         cells,
+        isFreeTrial: row.accessType === 'partial' && paidTotal === 0,
       };
     });
   }

@@ -44,12 +44,19 @@ export async function createTestApp(
 
   const app = await NestFactory.create<NestExpressApplication>(TestModule, {
     logger: false,
+    abortOnError: false,
   });
-  app.use((req: any, _res: unknown, next: () => void) => {
-    const raw = req.headers[SESSION_HEADER];
-    if (typeof raw === 'string') req.session = JSON.parse(raw);
-    next();
-  });
+  app.use(
+    (
+      req: { headers: Record<string, unknown>; session?: unknown },
+      _res: unknown,
+      next: () => void,
+    ) => {
+      const raw = req.headers[SESSION_HEADER];
+      if (typeof raw === 'string') req.session = JSON.parse(raw);
+      next();
+    },
+  );
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

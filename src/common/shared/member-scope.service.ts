@@ -119,7 +119,25 @@ export class MemberScopeService {
     return perRole.length === 1 ? perRole[0] : or(...perRole);
   }
 
-  private conditionForRole(scope: RoleScope): SQL {
+  async isCourseInMemberScope(
+    organizationId: string,
+    userId: string,
+    courseId: number,
+  ): Promise<boolean> {
+    const scopes = await this.scopesForMember(organizationId, userId);
+    if (!scopes) return true;
+
+    const perRole = scopes.map((scope) => this.conditionForRole(scope));
+    const condition = perRole.length === 1 ? perRole[0] : or(...perRole);
+    const [match] = await this.database
+      .select({ id: schema.courses.id })
+      .from(schema.courses)
+      .where(and(eq(schema.courses.id, courseId), condition))
+      .limit(1);
+    return !!match;
+  }
+
+  conditionForRole(scope: RoleScope): SQL {
     const clauses: SQL[] = [];
 
     if (scope.categoryIds !== null) {

@@ -68,7 +68,7 @@ describe('CouponsService.create', () => {
     const { admin } = await seed();
     await service.create({ code: 'SAVE', type: 'fixed', value: 50 }, admin.id);
 
-    expect(
+    await expect(
       service.create({ code: 'save', type: 'fixed', value: 10 }, admin.id),
     ).rejects.toBeInstanceOf(ConflictException);
   });
@@ -131,11 +131,11 @@ describe('CouponsService.update and remove', () => {
   });
 
   test('reports missing coupons', async () => {
-    expect(service.update(999, { isActive: false })).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    expect(service.remove(999)).rejects.toBeInstanceOf(NotFoundException);
-    expect(service.findOneForAdmin(999)).rejects.toBeInstanceOf(
+    await expect(
+      service.update(999, { isActive: false }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.remove(999)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.findOneForAdmin(999)).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });
@@ -148,7 +148,7 @@ describe('CouponsService.update and remove', () => {
     );
 
     expect(await service.remove(coupon.id)).toEqual({ success: true });
-    expect(service.findOneForAdmin(coupon.id)).rejects.toBeInstanceOf(
+    await expect(service.findOneForAdmin(coupon.id)).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });
@@ -188,7 +188,7 @@ describe('CouponsService.validateAndCompute', () => {
     );
 
     for (const code of ['MISSING', 'OFF']) {
-      expect(
+      await expect(
         service.validateAndCompute(code, course.id, '100', student.id),
       ).rejects.toThrow('Invalid coupon code');
     }
@@ -215,10 +215,10 @@ describe('CouponsService.validateAndCompute', () => {
       admin.id,
     );
 
-    expect(
+    await expect(
       service.validateAndCompute('FUTURE', course.id, '100', student.id),
     ).rejects.toThrow('not yet valid');
-    expect(
+    await expect(
       service.validateAndCompute('PAST', course.id, '100', student.id),
     ).rejects.toThrow('expired');
   });
@@ -230,7 +230,7 @@ describe('CouponsService.validateAndCompute', () => {
       admin.id,
     );
 
-    expect(
+    await expect(
       service.validateAndCompute('MIN', course.id, '999', student.id),
     ).rejects.toThrow('minimum purchase');
     expect(
@@ -251,7 +251,7 @@ describe('CouponsService.validateAndCompute', () => {
       admin.id,
     );
 
-    expect(
+    await expect(
       service.validateAndCompute('ONLY', otherCourse.id, '100', student.id),
     ).rejects.toThrow('not applicable');
     expect(
@@ -269,7 +269,7 @@ describe('CouponsService.validateAndCompute', () => {
     );
     await redeem(coupon.id, other.id, course.id);
 
-    expect(
+    await expect(
       service.validateAndCompute('ONCE', course.id, '100', student.id),
     ).rejects.toThrow('redemption limit reached');
   });
@@ -282,7 +282,7 @@ describe('CouponsService.validateAndCompute', () => {
     );
     await redeem(coupon.id, student.id, course.id);
 
-    expect(
+    await expect(
       service.validateAndCompute('SOLO', course.id, '100', student.id),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
@@ -315,11 +315,7 @@ describe('CouponsService.lockAndRevalidateRedemption', () => {
     );
 
     await handle.db.transaction(async (tx) => {
-      await service.lockAndRevalidateRedemption(
-        tx as never,
-        coupon.id,
-        student.id,
-      );
+      await service.lockAndRevalidateRedemption(tx, coupon.id, student.id);
     });
   });
 
@@ -332,7 +328,7 @@ describe('CouponsService.lockAndRevalidateRedemption', () => {
     );
     await redeem(coupon.id, other.id, course.id);
 
-    expect(
+    await expect(
       handle.db.transaction((tx) =>
         service.lockAndRevalidateRedemption(tx as never, coupon.id, student.id),
       ),
@@ -341,7 +337,7 @@ describe('CouponsService.lockAndRevalidateRedemption', () => {
 
   test('reports missing coupons', async () => {
     const { student } = await seed();
-    expect(
+    await expect(
       handle.db.transaction((tx) =>
         service.lockAndRevalidateRedemption(tx as never, 999, student.id),
       ),
