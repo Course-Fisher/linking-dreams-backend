@@ -330,7 +330,7 @@ export class CoursesService {
       conditions.push(eq(schema.courses.status, params.status));
     if (params.search)
       conditions.push(
-        sql`${schema.courses.title} ILIKE ${'%' + params.search + '%'}`,
+        sql`${schema.courses.title} ILIKE ${`%${escapeLike(params.search)}%`}`,
       );
 
     return conditions;
