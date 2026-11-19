@@ -2,8 +2,8 @@ import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 
 import {
   PAYMENT_PROVIDERS,
-  PaymentProvider,
-  PaymentProviderKey,
+  type PaymentProvider,
+  type PaymentProviderKey,
 } from './providers/payment-provider.interface';
 
 @Injectable()
