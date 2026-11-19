@@ -43,6 +43,7 @@ export class AdminEnrollmentsController {
       courseId: query.courseId,
       categoryId: query.categoryId,
       instructorId: query.instructorId,
+      trial: query.trial,
       sortBy: query.sortBy,
       sortOrder: query.sortOrder,
       page: query.page ?? 1,
