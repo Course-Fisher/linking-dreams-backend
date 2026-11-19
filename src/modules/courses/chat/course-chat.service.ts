@@ -19,6 +19,7 @@ import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { DocumentsService } from '@shared/documents.service';
 import { InstructorContextService } from '@shared/instructor-context.service';
+import { MemberScopeService } from '@shared/member-scope.service';
 import {
   ACCESS_STATUSES,
   StudentCourseAccessService,
@@ -51,6 +52,7 @@ export class CourseChatService {
     private readonly documentsService: DocumentsService,
     private readonly attachmentUpload: AttachmentUploadService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly memberScope: MemberScopeService,
   ) {}
 
   async requireChatMembership(courseId: number, session: UserSession) {
@@ -357,7 +359,14 @@ export class CourseChatService {
   }
 
   private async membershipCourseIds(session: UserSession) {
-    if (this.authorization.isAdmin(session)) return [];
+    if (this.authorization.isAdmin(session)) {
+      const condition = await this.memberScope.courseCondition(session);
+      const rows = await this.database
+        .select({ courseId: schema.courses.id })
+        .from(schema.courses)
+        .where(condition);
+      return rows.map((row) => row.courseId);
+    }
 
     const enrolled = await this.database
       .select({ courseId: schema.enrollments.courseId })

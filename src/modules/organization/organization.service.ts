@@ -252,6 +252,35 @@ export class OrganizationService implements OnApplicationBootstrap {
       .map((row) => row.userId);
   }
 
+  async getPlatformUserIdsWithPermissionForCourse(
+    resource: string,
+    action: string,
+    courseId: number,
+  ): Promise<string[]> {
+    const userIds = await this.getPlatformUserIdsWithPermission(
+      resource,
+      action,
+    );
+    if (userIds.length === 0) return [];
+
+    const organization = await this.database.query.organization.findFirst({
+      where: eq(schema.organization.slug, PLATFORM_ORG_SLUG),
+      columns: { id: true },
+    });
+    if (!organization) return [];
+
+    const inScope = await Promise.all(
+      userIds.map((userId) =>
+        this.memberScope.isCourseInMemberScope(
+          organization.id,
+          userId,
+          courseId,
+        ),
+      ),
+    );
+    return userIds.filter((_, index) => inScope[index]);
+  }
+
   private parseRoleNames(role: string): string[] {
     return role
       .split(',')

@@ -1016,6 +1016,10 @@ export class NotificationsListener {
       skip.add(payload.authorId);
       const recipients = new Set(members.map((row) => row.userId));
       if (course.teacherId) recipients.add(course.teacherId);
+      const staff = await this.notificationsService.getStaffUserIdsForCourse(
+        payload.courseId,
+      );
+      for (const userId of staff) recipients.add(userId);
 
       await this.notificationsService.createMany(
         [...recipients]
