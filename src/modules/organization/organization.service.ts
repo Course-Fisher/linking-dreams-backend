@@ -580,10 +580,8 @@ export class OrganizationService implements OnApplicationBootstrap {
   private async writeRoleScope(
     organizationId: string,
     role: string,
-    rawScope: RoleScopeDto,
+    scope: Required<RoleScopeDto>,
   ): Promise<void> {
-    const scope = await this.normaliseScope(rawScope);
-
     const rows = [
       ...scope.categoryIds.map((categoryId) => ({
         scopeType: 'category',
@@ -906,12 +904,34 @@ export class OrganizationService implements OnApplicationBootstrap {
   ) {
     const organization = await this.getActiveOrganization(session);
     this.assertRolesAreManageable(organization.kind);
+    const normalisedScope = scope ? await this.normaliseScope(scope) : null;
     const role = await this.authService.api.createOrgRole({
       headers,
       body: { organizationId: organization.id, role: name, permission },
     });
-    if (scope) {
-      await this.writeRoleScope(organization.id, name.toLowerCase(), scope);
+    if (normalisedScope) {
+      try {
+        await this.writeRoleScope(
+          organization.id,
+          name.toLowerCase(),
+          normalisedScope,
+        );
+      } catch (error) {
+        const created = await this.database.query.organizationRole.findFirst({
+          where: and(
+            eq(schema.organizationRole.organizationId, organization.id),
+            eq(schema.organizationRole.role, name.toLowerCase()),
+          ),
+          columns: { id: true },
+        });
+        if (created) {
+          await this.authService.api.deleteOrgRole({
+            headers,
+            body: { organizationId: organization.id, roleId: created.id },
+          });
+        }
+        throw error;
+      }
     }
     return role;
   }
@@ -925,12 +945,13 @@ export class OrganizationService implements OnApplicationBootstrap {
   ) {
     const organization = await this.getActiveOrganization(session);
     this.assertRolesAreManageable(organization.kind);
+    const normalisedScope = scope ? await this.normaliseScope(scope) : null;
     const result = await this.authService.api.updateOrgRole({
       headers,
       body: { organizationId: organization.id, roleId, data: { permission } },
     });
 
-    if (scope) {
+    if (normalisedScope) {
       const row = await this.database.query.organizationRole.findFirst({
         where: and(
           eq(schema.organizationRole.id, roleId),
@@ -938,7 +959,9 @@ export class OrganizationService implements OnApplicationBootstrap {
         ),
         columns: { role: true },
       });
-      if (row) await this.writeRoleScope(organization.id, row.role, scope);
+      if (row) {
+        await this.writeRoleScope(organization.id, row.role, normalisedScope);
+      }
     }
 
     return result;
