@@ -1179,6 +1179,46 @@ export class TransactionsService {
     return this.withSignedImageUrls(updated);
   }
 
+  private async grantTrialModules(
+    studentId: string,
+    courseId: number,
+    tx: LedgerExecutor,
+  ): Promise<void> {
+    const trialModules = await tx
+      .select({ id: schema.courseModules.id })
+      .from(schema.courseModules)
+      .innerJoin(
+        schema.moduleBundles,
+        eq(schema.courseModules.bundleId, schema.moduleBundles.id),
+      )
+      .where(
+        and(
+          eq(schema.courseModules.courseId, courseId),
+          eq(schema.courseModules.isPublished, true),
+          eq(schema.courseModules.type, 'regular'),
+          sql`${schema.moduleBundles.price}::numeric = 0`,
+        ),
+      );
+    if (trialModules.length === 0) return;
+
+    await tx
+      .insert(schema.moduleEnrollments)
+      .values(
+        trialModules.map((module) => ({
+          studentId,
+          moduleId: module.id,
+          courseId,
+          pricePaid: '0',
+        })),
+      )
+      .onConflictDoNothing({
+        target: [
+          schema.moduleEnrollments.studentId,
+          schema.moduleEnrollments.moduleId,
+        ],
+      });
+  }
+
   private async createEnrollment(
     transaction: {
       id: number;
@@ -1341,6 +1381,14 @@ export class TransactionsService {
             ),
           ),
         );
+
+      if (Number(transaction.amount) > 0) {
+        await this.grantTrialModules(
+          transaction.studentId,
+          transaction.courseId,
+          tx,
+        );
+      }
 
       const owned = await tx
         .select({ moduleId: schema.moduleEnrollments.moduleId })
