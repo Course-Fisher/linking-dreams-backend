@@ -6,6 +6,7 @@ import {
   ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { UserSession } from '@thallesp/nestjs-better-auth';
 import {
   and,
@@ -115,7 +116,23 @@ export class EnrollmentsService {
     private readonly instructorContext: InstructorContextService,
     private readonly memberScope: MemberScopeService,
     private readonly moduleProgressService: ModuleProgressService,
+    private readonly config: ConfigService,
   ) {}
+
+  private async assertProfileComplete(userId: string) {
+    if (this.config.get<string>('ENROLLMENT_REQUIRES_PHONE') !== 'true') return;
+
+    const profile = await this.database.query.user.findFirst({
+      where: eq(schema.user.id, userId),
+      columns: { phoneNumber: true },
+    });
+    if (!profile?.phoneNumber?.trim()) {
+      throw new BadRequestException({
+        code: 'PROFILE_INCOMPLETE',
+        message: 'Please add your phone number to your profile to continue.',
+      });
+    }
+  }
 
   private async nextCrn(
     courseId: number,
@@ -248,6 +265,7 @@ export class EnrollmentsService {
       if (course.isHiddenFromApp) {
         throw new NotFoundException('Course not found');
       }
+      await this.assertProfileComplete(session.user.id);
       if (course.totalSeats !== null) {
         const [taken] = await this.database
           .select({ count: count() })
