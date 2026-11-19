@@ -6,7 +6,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
-import { EmailService } from '@email/email.service';
+import { InstructorEmailService } from '@email/instructor-emails';
 
 @Injectable()
 export class InstructorListener {
@@ -15,7 +15,7 @@ export class InstructorListener {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
-    private readonly email: EmailService,
+    private readonly email: InstructorEmailService,
     private readonly config: ConfigService,
   ) {}
 
@@ -43,19 +43,11 @@ export class InstructorListener {
   }
 
   private async sendApprovalEmail(payload: { email: string; name: string }) {
-    const dashboardUrl = this.config.get<string>('DASHBOARD_URL', '');
-    const subject =
-      'Welcome to Coursefisher, Your Instructor Profile is Approved!';
-    const html = `
-      <p>Hi ${payload.name},</p>
-      <p>Congratulations! Your instructor profile has been approved.</p>
-      <p>You can now access your instructor dashboard and start creating courses:</p>
-      <p><a href="${dashboardUrl}/instructor">${dashboardUrl}/instructor</a></p>
-      <p>We're excited to have you on board.</p>
-      <p>Best regards,<br/>Coursefisher Team</p>
-    `;
-
-    await this.email.send(payload.email, subject, html);
+    await this.email.sendApproved(
+      payload.email,
+      payload.name,
+      this.config.get<string>('DASHBOARD_URL', ''),
+    );
   }
 
   private async sendRejectionEmail(payload: {
@@ -63,19 +55,12 @@ export class InstructorListener {
     name: string;
     reason: string;
   }) {
-    const dashboardUrl = this.config.get<string>('DASHBOARD_URL', '');
-    const subject = 'Update Needed, Your Instructor Profile Requires Changes';
-    const html = `
-      <p>Hi ${payload.name},</p>
-      <p>Thank you for your interest in becoming an instructor on Coursefisher. After reviewing your application, we were unable to approve it at this time.</p>
-      <p><strong>Reason:</strong> ${payload.reason}</p>
-      <p>You can update and resubmit your profile for re-review:</p>
-      <p><a href="${dashboardUrl}/instructor/onboarding">${dashboardUrl}/instructor/onboarding</a></p>
-      <p>If you have any questions, feel free to reach out to our support team.</p>
-      <p>Best regards,<br/>Coursefisher Team</p>
-    `;
-
-    await this.email.send(payload.email, subject, html);
+    await this.email.sendChangesRequested(
+      payload.email,
+      payload.name,
+      payload.reason,
+      this.config.get<string>('DASHBOARD_URL', ''),
+    );
   }
 
   private async tryDowngradeRole(payload: {
