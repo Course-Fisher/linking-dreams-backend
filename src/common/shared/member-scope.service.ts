@@ -137,7 +137,7 @@ export class MemberScopeService {
     return !!match;
   }
 
-  private conditionForRole(scope: RoleScope): SQL {
+  conditionForRole(scope: RoleScope): SQL {
     const clauses: SQL[] = [];
 
     if (scope.categoryIds !== null) {
