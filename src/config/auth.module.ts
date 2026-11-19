@@ -11,9 +11,9 @@ import type { schema } from '@db/schema';
 import { AuthEmailService } from '@email/auth-emails';
 import {
   CLIENT_ACCESS_ERROR,
-  CLIENT_TYPE_HEADER,
   emailCollisionDenial,
-  parseClientType,
+  originOf,
+  resolveClientType,
   signupAccountType,
 } from './client-access';
 import { findAccountKind } from './client-access.queries';
@@ -39,6 +39,9 @@ import {
         const dashboardUrl = config.getOrThrow<string>('DASHBOARD_URL');
         const frontendUrl = config.getOrThrow<string>('FRONTEND_URL');
         const trustedOrigins = [dashboardUrl, frontendUrl];
+        const dashboardOrigins = [originOf(dashboardUrl)].filter(
+          (origin): origin is string => origin !== null,
+        );
         const isCrossSiteDeploy = config
           .getOrThrow<string>('BETTER_AUTH_URL')
           .startsWith('https://');
@@ -139,9 +142,11 @@ import {
               before: createAuthMiddleware(async (ctx) => {
                 if (ctx.path !== '/sign-up/email') return;
 
-                const client = parseClientType(
-                  ctx.headers?.get(CLIENT_TYPE_HEADER),
-                );
+                const client = resolveClientType({
+                  headers: ctx.headers,
+                  method: ctx.method,
+                  dashboardOrigins,
+                });
                 const body = (ctx.body ?? {}) as { email?: string };
 
                 if (body.email) {

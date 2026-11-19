@@ -26,6 +26,36 @@ export function parseClientType(
     : null;
 }
 
+export function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+export interface ClientSignals {
+  headers?: Headers | null;
+  method?: string | null;
+  dashboardOrigins: string[];
+}
+
+// Native app requests carry no Origin; GET navigations (OAuth, email links) stay unclassified.
+export function resolveClientType(signals: ClientSignals): ClientType | null {
+  const explicit = parseClientType(signals.headers?.get(CLIENT_TYPE_HEADER));
+  if (explicit) return explicit;
+
+  const origin = signals.headers?.get('origin');
+  if (origin) {
+    return signals.dashboardOrigins.includes(origin) ? 'dashboard' : null;
+  }
+  if (signals.headers?.has('expo-origin')) return 'mobile';
+
+  const method = signals.method?.toUpperCase();
+  if (!method || method === 'GET' || method === 'HEAD') return null;
+  return 'mobile';
+}
+
 export function classifyAccount(input: {
   role?: string | null;
   accountType?: string | null;

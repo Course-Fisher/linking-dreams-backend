@@ -14,9 +14,9 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import {
-  CLIENT_TYPE_HEADER,
   clientAccessDenial,
-  parseClientType,
+  originOf,
+  resolveClientType,
 } from '../../config/client-access';
 import { findAccountKind } from '../../config/client-access.queries';
 
@@ -28,8 +28,9 @@ interface HookUser {
 
 interface HookContext {
   path?: string;
+  method?: string;
   headers?: Headers | null;
-  request?: { headers?: Headers | null } | null;
+  request?: { method?: string; headers?: Headers | null } | null;
 }
 
 interface HookSession {
@@ -81,8 +82,14 @@ export class SessionOrganizationHook {
   ) {
     if (!context || context.path?.startsWith('/admin/impersonate')) return;
 
-    const headers = context.headers ?? context.request?.headers;
-    const client = parseClientType(headers?.get(CLIENT_TYPE_HEADER));
+    const dashboardOrigin = originOf(
+      this.config.getOrThrow<string>('DASHBOARD_URL'),
+    );
+    const client = resolveClientType({
+      headers: context.headers ?? context.request?.headers,
+      method: context.method ?? context.request?.method,
+      dashboardOrigins: dashboardOrigin ? [dashboardOrigin] : [],
+    });
     const kind = await findAccountKind(this.database, { id: userId });
     if (!kind) return;
 
