@@ -6,8 +6,14 @@ export function toCsv(
 ): string {
   const escape = (value: CsvValue) => {
     if (value === null || value === undefined) return '';
-    const text = value instanceof Date ? value.toISOString() : String(value);
-    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    let text = value instanceof Date ? value.toISOString() : String(value);
+    if (
+      typeof value === 'string' &&
+      /^(?:[=@\t\r]|[+-](?![\d\s()-]*$))/.test(text)
+    ) {
+      text = `'${text}`;
+    }
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const lines = [columns.join(',')];
   for (const row of rows) {
@@ -45,4 +51,21 @@ export const ADMIN_EXPORT_COLUMNS = [
   'settlementId',
   'transactionId',
   'note',
+];
+
+export const ENROLLMENT_EXPORT_COLUMNS = [
+  'name',
+  'email',
+  'phoneNumber',
+  'whatsappNumber',
+  'dateOfBirth',
+  'address',
+  'academic',
+  'course',
+  'crn',
+  'status',
+  'type',
+  'totalPaid',
+  'enrolledAt',
+  'completedAt',
 ];

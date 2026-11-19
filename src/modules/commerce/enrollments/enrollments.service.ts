@@ -24,6 +24,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { paginate } from '@utils/pagination.util';
+import type { CsvValue } from '../finance/finance-csv.util';
 import { AuthorizationService } from '@shared/authorization.service';
 import { CourseOwnershipService } from '@shared/course-ownership.service';
 import { isDiscountActive } from '@modules/courses/pricing-rules';
@@ -73,6 +74,9 @@ interface EnrollmentsQueryParams {
   page?: number;
   limit?: number;
 }
+
+const EXPORT_PAGE_SIZE = 100;
+const EXPORT_MAX_PAGES = 500;
 
 const ENROLLMENT_SORT_COLUMNS = {
   enrolledAt: schema.enrollments.enrolledAt,
@@ -801,7 +805,18 @@ export class EnrollmentsService {
         crn: true,
       },
       with: {
-        student: { columns: { id: true, name: true, email: true } },
+        student: {
+          columns: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            whatsappNumber: true,
+            dateOfBirth: true,
+            address: true,
+            academic: true,
+          },
+        },
         course: { columns: { title: true } },
       },
       where,
@@ -813,6 +828,39 @@ export class EnrollmentsService {
     const page_ = paginate(enrollments, limit, page);
     const withTransactions = await this.attachTransactions(page_.data);
     return { ...page_, data: await this.attachModuleStats(withTransactions) };
+  }
+
+  async exportForAdmin(
+    params: Omit<EnrollmentsQueryParams, 'page' | 'limit'>,
+  ): Promise<Record<string, CsvValue>[]> {
+    const rows: Record<string, CsvValue>[] = [];
+    for (let page = 1; page <= EXPORT_MAX_PAGES; page++) {
+      const result = await this.findAllForAdmin({
+        ...params,
+        page,
+        limit: EXPORT_PAGE_SIZE,
+      });
+      for (const row of result.data) {
+        rows.push({
+          name: row.student?.name,
+          email: row.student?.email,
+          phoneNumber: row.student?.phoneNumber,
+          whatsappNumber: row.student?.whatsappNumber,
+          dateOfBirth: row.student?.dateOfBirth,
+          address: row.student?.address,
+          academic: row.student?.academic,
+          course: row.course?.title,
+          crn: row.crn,
+          status: row.status,
+          type: row.isFreeTrial ? 'free trial' : row.accessType,
+          totalPaid: row.totalPaid,
+          enrolledAt: row.enrolledAt,
+          completedAt: row.completedAt,
+        });
+      }
+      if (!result.hasMore) break;
+    }
+    return rows;
   }
 
   private async attachModuleStats<

@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   ParseIntPipe,
   Patch,
@@ -16,6 +17,7 @@ import {
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { MemberScopeService } from '@shared/member-scope.service';
+import { ENROLLMENT_EXPORT_COLUMNS, toCsv } from '../finance/finance-csv.util';
 import { EnrollmentsService } from './enrollments.service';
 import { UpdateEnrollmentDto } from './dto/update-enrollment.dto';
 import { EnrollmentsQueryDto } from './dto/enrollments-query.dto';
@@ -49,6 +51,30 @@ export class AdminEnrollmentsController {
       page: query.page ?? 1,
       limit: query.limit,
     });
+  }
+
+  @Get('export')
+  @MemberHasPermission({ permissions: { enrollments: ['read'] } })
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="enrollments.csv"')
+  async exportCsv(
+    @Session() session: UserSession,
+    @Query() query: EnrollmentsQueryDto,
+  ) {
+    const rows = await this.enrollmentsService.exportForAdmin({
+      scopedCourseIds: this.memberScope.courseIdsWhere(
+        await this.memberScope.courseCondition(session),
+      ),
+      studentId: query.studentId,
+      status: query.status,
+      courseId: query.courseId,
+      categoryId: query.categoryId,
+      instructorId: query.instructorId,
+      trial: query.trial,
+      sortBy: query.sortBy,
+      sortOrder: query.sortOrder,
+    });
+    return `\uFEFF${toCsv(rows, ENROLLMENT_EXPORT_COLUMNS)}`;
   }
 
   @Get(':id/timeline')
