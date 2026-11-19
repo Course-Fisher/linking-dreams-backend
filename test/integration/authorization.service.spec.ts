@@ -108,21 +108,21 @@ describe('CourseOwnershipService', () => {
     expect(await ownership.validateCourseOwnership(course.id, session)).toBe(
       false,
     );
-    expect(ownership.assertCourseOwnership(course.id, session)).rejects.toThrow(
-      'You do not own this course',
-    );
+    await expect(
+      ownership.assertCourseOwnership(course.id, session),
+    ).rejects.toThrow('You do not own this course');
   });
 
   test('reports unknown courses and sections', async () => {
     const { teacher } = await seed();
     const session = instructorSession(teacher.id);
 
-    expect(ownership.validateCourseOwnership(999, session)).rejects.toThrow(
-      NotFoundException,
-    );
-    expect(ownership.validateSectionOwnership(999, session)).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      ownership.validateCourseOwnership(999, session),
+    ).rejects.toThrow(NotFoundException);
+    await expect(
+      ownership.validateSectionOwnership(999, session),
+    ).rejects.toThrow(NotFoundException);
   });
 
   test('resolves section ownership through the parent course', async () => {
@@ -134,7 +134,7 @@ describe('CourseOwnershipService', () => {
         instructorSession(teacher.id),
       ),
     ).toBe(true);
-    expect(
+    await expect(
       ownership.assertSectionOwnership(section.id, instructorSession(other.id)),
     ).rejects.toThrow('You do not own this section');
   });

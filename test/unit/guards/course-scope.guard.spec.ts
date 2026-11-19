@@ -125,7 +125,7 @@ describe('CourseScopeGuard', () => {
       courseId: '10',
     });
 
-    expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });
@@ -136,7 +136,7 @@ describe('CourseScopeGuard', () => {
       lessonId: '5',
     });
 
-    expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
     expect(memberScope.resolveCourseId).toHaveBeenCalledWith('lesson', 5);
