@@ -389,3 +389,67 @@ describe('CouponsService listings', () => {
     expect(result.data.map((c) => c.code)).toEqual(['MINE']);
   });
 });
+
+describe('coupon course restriction', () => {
+  test('a coupon can be limited to a single course', async () => {
+    const { admin, course } = await seed();
+
+    const coupon = await service.create(
+      { code: 'ONE', type: 'percentage', value: 10, courseIds: [course.id] },
+      admin.id,
+    );
+
+    const rows = await handle.db
+      .select()
+      .from(schema.couponCourses)
+      .where(eq(schema.couponCourses.couponId, coupon.id));
+    expect(rows.map((row) => row.courseId)).toEqual([course.id]);
+  });
+
+  test('a coupon can be limited to several courses and duplicates are ignored', async () => {
+    const { admin, course, otherCourse } = await seed();
+
+    const coupon = await service.create(
+      {
+        code: 'TWO',
+        type: 'percentage',
+        value: 10,
+        courseIds: [course.id, otherCourse.id, course.id],
+      },
+      admin.id,
+    );
+
+    const rows = await handle.db
+      .select()
+      .from(schema.couponCourses)
+      .where(eq(schema.couponCourses.couponId, coupon.id));
+    expect(rows).toHaveLength(2);
+  });
+
+  test('rejects a course that does not exist instead of failing with a database error', async () => {
+    const { admin } = await seed();
+
+    await expect(
+      service.create(
+        { code: 'BAD', type: 'percentage', value: 10, courseIds: [9999] },
+        admin.id,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  test('updating without courseIds keeps the existing restriction', async () => {
+    const { admin, course } = await seed();
+    const coupon = await service.create(
+      { code: 'KEEP', type: 'percentage', value: 10, courseIds: [course.id] },
+      admin.id,
+    );
+
+    await service.update(coupon.id, { isActive: false });
+
+    const rows = await handle.db
+      .select()
+      .from(schema.couponCourses)
+      .where(eq(schema.couponCourses.couponId, coupon.id));
+    expect(rows).toHaveLength(1);
+  });
+});

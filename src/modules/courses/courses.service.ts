@@ -460,6 +460,7 @@ export class CoursesService {
         : []),
       primaryOrder,
       desc(schema.courses.createdAt),
+      desc(schema.courses.id),
     ];
 
     const [{ total }] = await this.database
@@ -548,6 +549,7 @@ export class CoursesService {
       .orderBy(
         sql`(${schema.showcaseRails.categoryId} IS NULL)`,
         asc(schema.showcaseRailCourses.position),
+        asc(schema.showcaseRailCourses.id),
       );
 
     const excluded = new Set(excludeCourseIds);
@@ -713,7 +715,12 @@ export class CoursesService {
           this.database
             .select({ courseId: schema.enrollments.courseId })
             .from(schema.enrollments)
-            .where(eq(schema.enrollments.studentId, studentId)),
+            .where(
+              and(
+                eq(schema.enrollments.studentId, studentId),
+                inArray(schema.enrollments.status, ['active', 'completed']),
+              ),
+            ),
         ])
       : [[], [], []];
 
@@ -740,6 +747,7 @@ export class CoursesService {
       autoOrder: [
         desc(schema.courses.isFeatured),
         desc(schema.courses.createdAt),
+        desc(schema.courses.id),
       ],
     });
   }
@@ -751,7 +759,7 @@ export class CoursesService {
       limit,
       excludeCourseIds: [],
       autoConditions: [eq(schema.courses.isFeatured, true)],
-      autoOrder: [desc(schema.courses.createdAt)],
+      autoOrder: [desc(schema.courses.createdAt), desc(schema.courses.id)],
     });
   }
 
@@ -1516,6 +1524,7 @@ export class CoursesService {
         .orderBy(
           desc(schema.courses.isFeatured),
           desc(schema.courses.createdAt),
+          desc(schema.courses.id),
         )
         .limit(limit - ids.length);
       ids.push(...sameCategory.map((r) => r.id));
