@@ -1,11 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
-import { ACTIVE_ENROLLMENT_STATUSES } from '@modules/courses/courses.service';
 import {
+  ACTIVE_ENROLLMENT_STATUSES,
   publicPriceFields,
   publicVisibilityCondition,
 } from '@modules/courses/course-showcase';
@@ -35,6 +35,9 @@ type ReviewStats = {
 };
 
 export interface IInstructorPublicProfile {
+  id: string;
+  name: string;
+  image: string | null;
   headline: string | null;
   bio: string | null;
   qualifications: string | null;
@@ -209,71 +212,85 @@ export class InstructorPublicProfileService {
     };
   }
 
+  async hasInstructorProfile(userId: string): Promise<boolean> {
+    const row = await this.database.query.instructorProfiles.findFirst({
+      where: eq(schema.instructorProfiles.userId, userId),
+      columns: { id: true },
+    });
+    return !!row;
+  }
+
   async getPublicProfile(teacherId: string): Promise<IInstructorPublicProfile> {
-    const [instructorProfile, courseRows, studentRow] = await Promise.all([
-      this.database.query.instructorProfiles.findFirst({
-        where: eq(schema.instructorProfiles.userId, teacherId),
-        columns: {
-          headline: true,
-          bio: true,
-          id: true,
-          qualifications: true,
-          verificationStatus: true,
-          yearsOfExperience: true,
-          currentOrganization: true,
-          jobTitle: true,
-          expertiseAreas: true,
-          skills: true,
-          location: true,
-          linkedinUrl: true,
-          websiteUrl: true,
-          teachingLevels: true,
-          teachingLanguages: true,
-        },
-      }),
-      this.database
-        .select({
-          id: schema.courses.id,
-          slug: schema.courses.slug,
-          title: schema.courses.title,
-          isFree: schema.courses.isFree,
-          isFeatured: schema.courses.isFeatured,
-          level: schema.courses.level,
-          type: schema.courses.type,
-          price: schema.courses.price,
-          discountedPrice: schema.courses.discountedPrice,
-          discountStartsAt: schema.courses.discountStartsAt,
-          discountEndsAt: schema.courses.discountEndsAt,
-          thumbnail: schema.courses.thumbnail,
-          teacherId: schema.courses.teacherId,
-          teacherName: schema.user.name,
-        })
-        .from(schema.courses)
-        .innerJoin(schema.user, eq(schema.courses.teacherId, schema.user.id))
-        .where(
-          and(
-            eq(schema.courses.teacherId, teacherId),
-            publicVisibilityCondition(),
+    const [teacher, instructorProfile, courseRows, studentRow] =
+      await Promise.all([
+        this.database.query.user.findFirst({
+          where: eq(schema.user.id, teacherId),
+          columns: { id: true, name: true, image: true },
+        }),
+        this.database.query.instructorProfiles.findFirst({
+          where: eq(schema.instructorProfiles.userId, teacherId),
+          columns: {
+            headline: true,
+            bio: true,
+            id: true,
+            qualifications: true,
+            verificationStatus: true,
+            yearsOfExperience: true,
+            currentOrganization: true,
+            jobTitle: true,
+            expertiseAreas: true,
+            skills: true,
+            location: true,
+            linkedinUrl: true,
+            websiteUrl: true,
+            teachingLevels: true,
+            teachingLanguages: true,
+          },
+        }),
+        this.database
+          .select({
+            id: schema.courses.id,
+            slug: schema.courses.slug,
+            title: schema.courses.title,
+            isFree: schema.courses.isFree,
+            isFeatured: schema.courses.isFeatured,
+            level: schema.courses.level,
+            type: schema.courses.type,
+            price: schema.courses.price,
+            discountedPrice: schema.courses.discountedPrice,
+            discountStartsAt: schema.courses.discountStartsAt,
+            discountEndsAt: schema.courses.discountEndsAt,
+            thumbnail: schema.courses.thumbnail,
+            teacherId: schema.courses.teacherId,
+            teacherName: schema.user.name,
+          })
+          .from(schema.courses)
+          .innerJoin(schema.user, eq(schema.courses.teacherId, schema.user.id))
+          .where(
+            and(
+              eq(schema.courses.teacherId, teacherId),
+              publicVisibilityCondition(),
+            ),
           ),
-        ),
-      this.database
-        .select({
-          count: sql<number>`COUNT(DISTINCT ${schema.enrollments.studentId})`,
-        })
-        .from(schema.enrollments)
-        .innerJoin(
-          schema.courses,
-          eq(schema.enrollments.courseId, schema.courses.id),
-        )
-        .where(
-          and(
-            eq(schema.courses.teacherId, teacherId),
-            inArray(schema.enrollments.status, ACTIVE_ENROLLMENT_STATUSES),
+        this.database
+          .select({
+            count: sql<number>`COUNT(DISTINCT ${schema.enrollments.studentId})`,
+          })
+          .from(schema.enrollments)
+          .innerJoin(
+            schema.courses,
+            eq(schema.enrollments.courseId, schema.courses.id),
+          )
+          .where(
+            and(
+              eq(schema.courses.teacherId, teacherId),
+              inArray(schema.enrollments.status, ACTIVE_ENROLLMENT_STATUSES),
+            ),
           ),
-        ),
-    ]);
+      ]);
 
     const credentials = await this.loadCredentials(instructorProfile);
+    if (!teacher) throw new NotFoundException('Instructor not found');
 
     const courseIds = courseRows.map((c) => c.id);
 
@@ -347,6 +364,9 @@ export class InstructorPublicProfileService {
     });
 
     return {
+      id: teacher.id,
+      name: teacher.name,
+      image: teacher.image,
       headline: instructorProfile?.headline ?? null,
       bio: instructorProfile?.bio ?? null,
       qualifications: instructorProfile?.qualifications ?? null,

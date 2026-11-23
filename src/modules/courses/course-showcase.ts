@@ -19,6 +19,8 @@ export function seatsTakenSql(): SQL<number> {
   return sql<number>`(SELECT COUNT(*) FROM ${schema.enrollments} WHERE ${schema.enrollments.courseId} = ${schema.courses.id} AND ${schema.enrollments.status} IN ('active', 'completed'))`;
 }
 
+export const ACTIVE_ENROLLMENT_STATUSES = ['active', 'completed'] as const;
+
 export function publicVisibilityCondition(): SQL {
   return sql`(${schema.courses.isPublished} = true AND ${schema.courses.isHiddenFromApp} = false AND (${schema.courses.totalSeats} IS NULL OR ${seatsTakenSql()} < ${schema.courses.totalSeats}))`;
 }

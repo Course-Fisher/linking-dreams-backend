@@ -48,6 +48,7 @@ import {
   normalizeDiscountWindow,
 } from './pricing-rules';
 import {
+  ACTIVE_ENROLLMENT_STATUSES,
   computeLabels,
   promotionalVideoKind,
   publicVisibilityCondition,
@@ -88,8 +89,6 @@ const STAFF_COURSE_SORT_COLUMNS = {
   createdAt: schema.courses.createdAt,
   status: schema.courses.status,
 } as const;
-
-export const ACTIVE_ENROLLMENT_STATUSES = ['active', 'completed'] as const;
 
 export const PUBLIC_COURSE_CARD_COLUMNS = {
   id: true,
