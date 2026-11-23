@@ -24,6 +24,11 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
+import {
+  ACADEMIC_BACKGROUNDS,
+  OCCUPATIONS,
+  REQUIRED_PROFILE_FIELDS,
+} from './student-profile-options';
 import { StorageService } from '@storage/storage.service';
 import { paginate } from '@utils/pagination.util';
 import { PaginationQueryDto } from '@dto/pagination.dto';
@@ -55,6 +60,9 @@ const MY_PROFILE_FIELDS = {
   dateOfBirth: schema.user.dateOfBirth,
   academic: schema.user.academic,
   address: schema.user.address,
+  currentAddress: schema.user.currentAddress,
+  homeAddress: schema.user.homeAddress,
+  occupation: schema.user.occupation,
   bio: schema.user.bio,
 } as const;
 
@@ -108,7 +116,7 @@ export class StudentsService {
       throw new NotFoundException();
     }
 
-    return { ...profile, isProfileComplete: Boolean(profile.phoneNumber) };
+    return this.withCompleteness(profile);
   }
 
   async updateMyProfile(dto: UpdateStudentProfileDto, session: UserSession) {
@@ -134,6 +142,11 @@ export class StudentsService {
         ...(dto.dateOfBirth !== undefined && { dateOfBirth: dto.dateOfBirth }),
         ...(dto.academic !== undefined && { academic: dto.academic }),
         ...(dto.address !== undefined && { address: dto.address }),
+        ...((dto.currentAddress ?? dto.address) !== undefined && {
+          currentAddress: dto.currentAddress ?? dto.address,
+        }),
+        ...(dto.homeAddress !== undefined && { homeAddress: dto.homeAddress }),
+        ...(dto.occupation !== undefined && { occupation: dto.occupation }),
         ...(dto.bio !== undefined && { bio: dto.bio }),
       })
       .where(eq(schema.user.id, session.user.id))
@@ -143,7 +156,45 @@ export class StudentsService {
       throw new NotFoundException();
     }
 
-    return updated;
+    return this.withCompleteness(updated);
+  }
+
+  getProfileOptions() {
+    return {
+      academicBackgrounds: ACADEMIC_BACKGROUNDS,
+      occupations: OCCUPATIONS,
+    };
+  }
+
+  // isProfileComplete stays phone-only because enrollment depends on it;
+  // missingFields lists every starred field the app form still needs.
+  private withCompleteness<
+    T extends {
+      name: string | null;
+      phoneNumber: string | null;
+      dateOfBirth: string | null;
+      academic: string | null;
+      address: string | null;
+      currentAddress: string | null;
+      homeAddress: string | null;
+    },
+  >(profile: T) {
+    const filled = (value: string | null) => Boolean(value?.trim());
+    const values: Record<(typeof REQUIRED_PROFILE_FIELDS)[number], boolean> = {
+      name: filled(profile.name),
+      phoneNumber: filled(profile.phoneNumber),
+      dateOfBirth: filled(profile.dateOfBirth),
+      academic: filled(profile.academic),
+      currentAddress: filled(profile.currentAddress ?? profile.address),
+      homeAddress: filled(profile.homeAddress),
+    };
+
+    return {
+      ...profile,
+      address: profile.currentAddress ?? profile.address,
+      isProfileComplete: values.phoneNumber,
+      missingFields: REQUIRED_PROFILE_FIELDS.filter((field) => !values[field]),
+    };
   }
 
   async updateMyAvatar(file: Express.Multer.File, session: UserSession) {

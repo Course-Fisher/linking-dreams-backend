@@ -1,4 +1,5 @@
 import {
+  IsIn,
   IsISO8601,
   IsOptional,
   IsString,
@@ -6,6 +7,8 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+
+import { OCCUPATION_VALUES } from '../student-profile-options';
 
 const PHONE_PATTERN = /^\+?[0-9]{7,15}$/;
 
@@ -39,6 +42,20 @@ export class UpdateStudentProfileDto {
   @IsString()
   @MaxLength(500)
   address?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  currentAddress?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  homeAddress?: string;
+
+  @IsOptional()
+  @IsIn(OCCUPATION_VALUES)
+  occupation?: string;
 
   @IsOptional()
   @IsString()

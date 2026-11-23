@@ -45,6 +45,11 @@ export class StudentsController {
     return this.studentsService.updateMyAvatar(file, session);
   }
 
+  @Get('me/options')
+  getProfileOptions() {
+    return this.studentsService.getProfileOptions();
+  }
+
   @Get('me/preferences')
   getMyPreferences(@Session() session: UserSession) {
     return this.studentsService.getMyPreferences(session);
