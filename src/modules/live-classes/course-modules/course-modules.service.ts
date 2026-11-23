@@ -67,6 +67,21 @@ export function deriveLiveState(m: {
   return 'upcoming';
 }
 
+// The link opens at the scheduled start (or when the teacher starts early) and closes at the scheduled end.
+export function isJoinWindowOpen(
+  m: {
+    status: string;
+    liveStartedAt: Date | null;
+    liveEndedAt: Date | null;
+  },
+  now = new Date(),
+): boolean {
+  if (m.status === 'cancelled' || m.status === 'completed') return false;
+  if (m.status === 'live') return true;
+  if (!m.liveStartedAt || now < m.liveStartedAt) return false;
+  return !m.liveEndedAt || now < m.liveEndedAt;
+}
+
 @Injectable()
 export class CourseModulesService {
   constructor(
@@ -294,7 +309,7 @@ export class CourseModulesService {
     const canJoinModule = (m: (typeof rows)[number]) =>
       !isPhysical &&
       m.type === 'regular' &&
-      deriveLiveState(m) === 'live' &&
+      isJoinWindowOpen(m) &&
       !!m.joinClassUrl?.trim();
 
     const accessibleSet = new Set(accessibleIds);
@@ -411,7 +426,7 @@ export class CourseModulesService {
     const canJoin =
       !isPhysical &&
       courseModule.type === 'regular' &&
-      liveState === 'live' &&
+      isJoinWindowOpen(rawModule) &&
       !!rawModule.joinClassUrl?.trim();
     const publicModule = {
       ...rawModule,
