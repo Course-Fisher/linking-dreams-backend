@@ -10,6 +10,7 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { sanitizeRichText } from '@utils/rich-text.util';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { parseRangeEnd, parseRangeStart } from '@utils/date-range.util';
@@ -204,6 +205,7 @@ export class CourseModulesService {
       .insert(schema.courseModules)
       .values({
         ...rest,
+        description: sanitizeRichText(rest.description),
         ...schedule,
         courseId,
         type,
@@ -496,6 +498,9 @@ export class CourseModulesService {
       .update(schema.courseModules)
       .set({
         ...rest,
+        ...(rest.description !== undefined && {
+          description: sanitizeRichText(rest.description),
+        }),
         ...(schedule ?? {}),
         ...(price !== undefined && { price: String(price) }),
         ...(enteringCancelled && { cancelledAt: new Date() }),

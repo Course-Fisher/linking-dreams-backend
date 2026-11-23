@@ -52,6 +52,7 @@ export class ChoiceDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(20000)
   description?: string;
 
   @IsOptional()

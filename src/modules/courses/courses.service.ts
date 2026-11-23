@@ -25,6 +25,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { sanitizeRichText } from '@utils/rich-text.util';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { ConfigService } from '@nestjs/config';
@@ -240,6 +241,9 @@ export class CoursesService {
         .insert(schema.courses)
         .values({
           ...createRest,
+          ...(createRest.description !== undefined && {
+            description: sanitizeRichText(createRest.description),
+          }),
           slug,
           teacherId,
           isFree: pricing.isFree,
@@ -1724,6 +1728,9 @@ export class CoursesService {
 
     const payload: Partial<typeof schema.courses.$inferInsert> = {
       ...rest,
+      ...(rest.description !== undefined && {
+        description: sanitizeRichText(rest.description),
+      }),
       ...(title && { title, slug: newSlug }),
       ...pricingPayload,
       ...(startTime !== undefined && {
