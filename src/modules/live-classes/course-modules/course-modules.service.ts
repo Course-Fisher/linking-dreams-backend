@@ -10,6 +10,7 @@ import { UserSession } from '@thallesp/nestjs-better-auth';
 import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { sanitizeRichText } from '@utils/rich-text.util';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { parseRangeEnd, parseRangeStart } from '@utils/date-range.util';
@@ -65,6 +66,21 @@ export function deriveLiveState(m: {
   if (m.status === 'completed') return 'completed';
   if (m.status === 'live') return 'live';
   return 'upcoming';
+}
+
+// The link opens at the scheduled start (or when the teacher starts early) and closes at the scheduled end.
+export function isJoinWindowOpen(
+  m: {
+    status: string;
+    liveStartedAt: Date | null;
+    liveEndedAt: Date | null;
+  },
+  now = new Date(),
+): boolean {
+  if (m.status === 'cancelled' || m.status === 'completed') return false;
+  if (m.status === 'live') return true;
+  if (!m.liveStartedAt || now < m.liveStartedAt) return false;
+  return !m.liveEndedAt || now < m.liveEndedAt;
 }
 
 @Injectable()
@@ -189,6 +205,7 @@ export class CourseModulesService {
       .insert(schema.courseModules)
       .values({
         ...rest,
+        description: sanitizeRichText(rest.description),
         ...schedule,
         courseId,
         type,
@@ -294,7 +311,7 @@ export class CourseModulesService {
     const canJoinModule = (m: (typeof rows)[number]) =>
       !isPhysical &&
       m.type === 'regular' &&
-      deriveLiveState(m) === 'live' &&
+      isJoinWindowOpen(m) &&
       !!m.joinClassUrl?.trim();
 
     const accessibleSet = new Set(accessibleIds);
@@ -411,7 +428,7 @@ export class CourseModulesService {
     const canJoin =
       !isPhysical &&
       courseModule.type === 'regular' &&
-      liveState === 'live' &&
+      isJoinWindowOpen(rawModule) &&
       !!rawModule.joinClassUrl?.trim();
     const publicModule = {
       ...rawModule,
@@ -481,6 +498,9 @@ export class CourseModulesService {
       .update(schema.courseModules)
       .set({
         ...rest,
+        ...(rest.description !== undefined && {
+          description: sanitizeRichText(rest.description),
+        }),
         ...(schedule ?? {}),
         ...(price !== undefined && { price: String(price) }),
         ...(enteringCancelled && { cancelledAt: new Date() }),

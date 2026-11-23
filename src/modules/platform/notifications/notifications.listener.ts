@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, gt, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
@@ -15,6 +15,8 @@ function excerpt(text: string): string {
     ? `${flat.slice(0, EXCERPT_LENGTH - 1)}…`
     : flat;
 }
+
+const STAFF_CHAT_BURST_MS = 60_000;
 
 @Injectable()
 export class NotificationsListener {
@@ -1002,7 +1004,7 @@ export class NotificationsListener {
     body: string;
   }) {
     try {
-      const [course, members, alreadyNotified] = await Promise.all([
+      const [course, members, staff] = await Promise.all([
         this.database.query.courses.findFirst({
           where: eq(schema.courses.id, payload.courseId),
           columns: { title: true, teacherId: true },
@@ -1016,26 +1018,37 @@ export class NotificationsListener {
               inArray(schema.enrollments.status, ['active', 'completed']),
             ),
           ),
-        this.database
-          .select({ userId: schema.notifications.userId })
-          .from(schema.notifications)
-          .where(
-            and(
-              eq(schema.notifications.type, 'chat_message'),
-              eq(schema.notifications.relatedId, payload.courseId),
-              eq(schema.notifications.isRead, false),
-            ),
-          ),
+        this.notificationsService.getStaffUserIdsForCourse(payload.courseId),
       ]);
       if (!course) return;
+
+      // Students may answer each other all day, so one unread notification per course is
+      // enough for them. Messages from the teacher or an admin always notify students,
+      // except for a burst of messages within a minute.
+      const fromStaff =
+        payload.authorId === course.teacherId ||
+        staff.includes(payload.authorId);
+      const alreadyNotified = await this.database
+        .select({ userId: schema.notifications.userId })
+        .from(schema.notifications)
+        .where(
+          and(
+            eq(schema.notifications.type, 'chat_message'),
+            eq(schema.notifications.relatedId, payload.courseId),
+            eq(schema.notifications.isRead, false),
+            fromStaff
+              ? gt(
+                  schema.notifications.createdAt,
+                  new Date(Date.now() - STAFF_CHAT_BURST_MS),
+                )
+              : undefined,
+          ),
+        );
 
       const skip = new Set(alreadyNotified.map((row) => row.userId));
       skip.add(payload.authorId);
       const recipients = new Set(members.map((row) => row.userId));
       if (course.teacherId) recipients.add(course.teacherId);
-      const staff = await this.notificationsService.getStaffUserIdsForCourse(
-        payload.courseId,
-      );
       for (const userId of staff) recipients.add(userId);
 
       await this.notificationsService.createMany(

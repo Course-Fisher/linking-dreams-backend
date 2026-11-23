@@ -14,9 +14,10 @@ export class InstructorsPublicController {
   async findOne(@Param('id') id: string) {
     const profile = await this.publicProfile.getPublicProfile(id);
 
-    if (!profile.bio && profile.coursesCount === 0) {
-      throw new NotFoundException('Instructor not found');
-    }
+    const isTeacher =
+      profile.coursesCount > 0 ||
+      (await this.publicProfile.hasInstructorProfile(id));
+    if (!isTeacher) throw new NotFoundException('Instructor not found');
 
     return profile;
   }

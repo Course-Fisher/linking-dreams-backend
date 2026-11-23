@@ -53,7 +53,7 @@ export class CouponsService {
 
     if (courseIds && courseIds.length > 0) {
       await tx.insert(schema.couponCourses).values(
-        courseIds.map((courseId) => ({
+        [...new Set(courseIds)].map((courseId) => ({
           couponId,
           courseId,
         })),
@@ -61,7 +61,22 @@ export class CouponsService {
     }
   }
 
+  private async assertCoursesExist(courseIds: number[] | undefined) {
+    const unique = [...new Set(courseIds ?? [])];
+    if (unique.length === 0) return;
+
+    const found = await this.database
+      .select({ id: schema.courses.id })
+      .from(schema.courses)
+      .where(inArray(schema.courses.id, unique));
+    if (found.length !== unique.length) {
+      throw new BadRequestException('One or more courses do not exist');
+    }
+  }
+
   async create(dto: CreateCouponDto, createdById: string) {
+    await this.assertCoursesExist(dto.courseIds);
+
     const existing = await this.database.query.coupons.findFirst({
       where: eq(schema.coupons.code, dto.code.toUpperCase()),
       columns: { id: true },
@@ -98,6 +113,7 @@ export class CouponsService {
   }
 
   async update(id: number, dto: UpdateCouponDto) {
+    await this.assertCoursesExist(dto.courseIds);
     return this.database.transaction(async (tx) => {
       const [updated] = await tx
         .update(schema.coupons)

@@ -23,6 +23,7 @@ let admin: Awaited<ReturnType<typeof factories.user>>;
 const unscopedMemberScope = {
   courseCondition: async () => undefined,
   courseIdsWhere: () => undefined,
+  assertCoursesInScope: async () => undefined,
 };
 
 beforeAll(async () => {

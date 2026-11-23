@@ -25,6 +25,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import slugify from 'slugify';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { sanitizeRichText } from '@utils/rich-text.util';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { ConfigService } from '@nestjs/config';
@@ -48,6 +49,7 @@ import {
   normalizeDiscountWindow,
 } from './pricing-rules';
 import {
+  ACTIVE_ENROLLMENT_STATUSES,
   computeLabels,
   promotionalVideoKind,
   publicVisibilityCondition,
@@ -88,8 +90,6 @@ const STAFF_COURSE_SORT_COLUMNS = {
   createdAt: schema.courses.createdAt,
   status: schema.courses.status,
 } as const;
-
-export const ACTIVE_ENROLLMENT_STATUSES = ['active', 'completed'] as const;
 
 export const PUBLIC_COURSE_CARD_COLUMNS = {
   id: true,
@@ -241,6 +241,9 @@ export class CoursesService {
         .insert(schema.courses)
         .values({
           ...createRest,
+          ...(createRest.description !== undefined && {
+            description: sanitizeRichText(createRest.description),
+          }),
           slug,
           teacherId,
           isFree: pricing.isFree,
@@ -460,6 +463,7 @@ export class CoursesService {
         : []),
       primaryOrder,
       desc(schema.courses.createdAt),
+      desc(schema.courses.id),
     ];
 
     const [{ total }] = await this.database
@@ -548,6 +552,7 @@ export class CoursesService {
       .orderBy(
         sql`(${schema.showcaseRails.categoryId} IS NULL)`,
         asc(schema.showcaseRailCourses.position),
+        asc(schema.showcaseRailCourses.id),
       );
 
     const excluded = new Set(excludeCourseIds);
@@ -713,7 +718,12 @@ export class CoursesService {
           this.database
             .select({ courseId: schema.enrollments.courseId })
             .from(schema.enrollments)
-            .where(eq(schema.enrollments.studentId, studentId)),
+            .where(
+              and(
+                eq(schema.enrollments.studentId, studentId),
+                inArray(schema.enrollments.status, ['active', 'completed']),
+              ),
+            ),
         ])
       : [[], [], []];
 
@@ -740,6 +750,7 @@ export class CoursesService {
       autoOrder: [
         desc(schema.courses.isFeatured),
         desc(schema.courses.createdAt),
+        desc(schema.courses.id),
       ],
     });
   }
@@ -751,7 +762,7 @@ export class CoursesService {
       limit,
       excludeCourseIds: [],
       autoConditions: [eq(schema.courses.isFeatured, true)],
-      autoOrder: [desc(schema.courses.createdAt)],
+      autoOrder: [desc(schema.courses.createdAt), desc(schema.courses.id)],
     });
   }
 
@@ -1516,6 +1527,7 @@ export class CoursesService {
         .orderBy(
           desc(schema.courses.isFeatured),
           desc(schema.courses.createdAt),
+          desc(schema.courses.id),
         )
         .limit(limit - ids.length);
       ids.push(...sameCategory.map((r) => r.id));
@@ -1716,6 +1728,9 @@ export class CoursesService {
 
     const payload: Partial<typeof schema.courses.$inferInsert> = {
       ...rest,
+      ...(rest.description !== undefined && {
+        description: sanitizeRichText(rest.description),
+      }),
       ...(title && { title, slug: newSlug }),
       ...pricingPayload,
       ...(startTime !== undefined && {

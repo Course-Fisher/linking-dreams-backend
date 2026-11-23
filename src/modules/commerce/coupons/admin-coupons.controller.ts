@@ -32,7 +32,8 @@ export class AdminCouponsController {
 
   @Post()
   @MemberHasPermission({ permissions: { coupons: ['create'] } })
-  create(@Body() dto: CreateCouponDto, @Session() session: UserSession) {
+  async create(@Body() dto: CreateCouponDto, @Session() session: UserSession) {
+    await this.memberScope.assertCoursesInScope(session, dto.courseIds ?? []);
     return this.couponsService.create(dto, session.user.id);
   }
 
@@ -58,7 +59,12 @@ export class AdminCouponsController {
 
   @Patch(':id')
   @MemberHasPermission({ permissions: { coupons: ['update'] } })
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateCouponDto) {
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateCouponDto,
+    @Session() session: UserSession,
+  ) {
+    await this.memberScope.assertCoursesInScope(session, dto.courseIds ?? []);
     return this.couponsService.update(id, dto);
   }
 
