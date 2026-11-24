@@ -100,13 +100,16 @@ export class ShowcaseService {
       let id: number;
       if (found) {
         id = found.id;
-        await tx
-          .update(schema.showcaseRails)
-          .set({
-            ...(dto.title !== undefined && { title: dto.title }),
-            ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-          })
-          .where(eq(schema.showcaseRails.id, id));
+        const changes = {
+          ...(dto.title !== undefined && { title: dto.title }),
+          ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+        };
+        if (Object.keys(changes).length > 0) {
+          await tx
+            .update(schema.showcaseRails)
+            .set(changes)
+            .where(eq(schema.showcaseRails.id, id));
+        }
       } else {
         const [created] = await tx
           .insert(schema.showcaseRails)
