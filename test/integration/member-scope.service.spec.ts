@@ -219,3 +219,53 @@ describe('MemberScopeService', () => {
     ).toBeInstanceOf(ForbiddenException);
   });
 });
+
+describe('role scope edge cases from production', () => {
+  test('matches a member whose role was saved with different capitals', async () => {
+    const world = await seedWorld();
+    await addMember(world.manager.id, 'Class Manager');
+    await scopeRole('class manager', [
+      { scopeType: 'category', categoryId: world.catA.id },
+      { scopeType: 'instructor', instructorId: world.t1.id },
+    ]);
+
+    expect(await visibleCourseIds(world.manager.id)).toEqual([
+      world.inScopeA.id,
+    ]);
+  });
+
+  test('a parent category covers courses in its subcategories', async () => {
+    const world = await seedWorld();
+    const [child] = await handle.db
+      .insert(schema.categories)
+      .values({ slug: 'child', title: 'IELTS', parentId: world.catA.id })
+      .returning();
+    const inChild = await factories.course(world.t1.id, {
+      categoryId: child.id,
+    });
+    await addMember(world.manager.id, 'class_manager');
+    await scopeRole('class_manager', [
+      { scopeType: 'category', categoryId: world.catA.id },
+      { scopeType: 'instructor', instructorId: world.t1.id },
+    ]);
+
+    expect(await visibleCourseIds(world.manager.id)).toEqual(
+      [world.inScopeA.id, inChild.id].sort((a, b) => a - b),
+    );
+  });
+
+  test('deleted course rows are ignored when other scope rows remain', async () => {
+    const world = await seedWorld();
+    await addMember(world.manager.id, 'class_manager');
+    await scopeRole('class_manager', [
+      { scopeType: 'category', categoryId: world.catA.id },
+      { scopeType: 'instructor', instructorId: world.t1.id },
+      { scopeType: 'instructor', instructorId: world.t2.id },
+      { scopeType: 'course', courseId: null },
+    ]);
+
+    expect(await visibleCourseIds(world.manager.id)).toEqual(
+      [world.inScopeA.id, world.inScopeB.id].sort((a, b) => a - b),
+    );
+  });
+});

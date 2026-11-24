@@ -146,7 +146,7 @@ describe('RoleScopeDiagnosticService', () => {
     expect(result.findings.join(' ')).toContain('unrestricted');
   });
 
-  test('flags scope rows stored under a differently cased role name', async () => {
+  test('counts scope rows saved with different capitals and flags the member', async () => {
     const world = await seed();
     const roleId = await makeRole('manager', []);
     await handle.db.insert(schema.roleScope).values({
@@ -156,11 +156,14 @@ describe('RoleScopeDiagnosticService', () => {
       scopeType: 'category',
       categoryId: world.catA.id,
     });
+    await assign('Manager');
 
     const result = await diagnostic.diagnose(session, roleId);
 
-    expect(result.isScoped).toBe(false);
-    expect(result.findings.join(' ')).toContain('differently cased');
+    expect(result.isScoped).toBe(true);
+    expect(result.totals.visibleToRole).toBe(2);
+    expect(result.members[0].hasExactRole).toBe(false);
+    expect(result.findings.join(' ')).toContain('different capitals');
   });
 
   test('notes members who hold other roles as well', async () => {

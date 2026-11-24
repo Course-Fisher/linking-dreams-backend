@@ -9,7 +9,10 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
-import { MemberScopeService } from '@shared/member-scope.service';
+import {
+  categoryWithChildren,
+  MemberScopeService,
+} from '@shared/member-scope.service';
 
 type ScopeType = 'category' | 'instructor' | 'course';
 
@@ -31,7 +34,12 @@ export interface RoleScopeDiagnostic {
     visibleToRole: number;
   };
   sampleVisibleCourses: { id: number; title: string }[];
-  members: { userId: string; name: string; otherRoles: string[] }[];
+  members: {
+    userId: string;
+    name: string;
+    otherRoles: string[];
+    hasExactRole: boolean;
+  }[];
   findings: string[];
 }
 
@@ -63,24 +71,20 @@ export class RoleScopeDiagnosticService {
       .select()
       .from(schema.roleScope)
       .where(eq(schema.roleScope.organizationId, organizationId));
-    const own = rows.filter((row) => row.role === role);
-    const differentCase = rows.filter(
-      (row) =>
-        row.role !== role && row.role.toLowerCase() === role.toLowerCase(),
+    const own = rows.filter(
+      (row) => row.role.toLowerCase() === role.toLowerCase(),
     );
 
     const scopeRows = await this.describeRows(own);
-    const scope = this.toScope(role, own);
+    const valid = own.filter((_, index) => !scopeRows[index].isOrphaned);
+    const scope = this.toScope(role, valid.length > 0 ? valid : own);
 
     const [{ value: totalCourses }] = await this.database
       .select({ value: count() })
       .from(schema.courses);
 
     const byDimension = {
-      inCategories: await this.countWhere(
-        scope.categoryIds,
-        schema.courses.categoryId,
-      ),
+      inCategories: await this.countCategories(scope.categoryIds),
       byInstructors: await this.countWhere(
         scope.instructorIds,
         schema.courses.teacherId,
@@ -110,7 +114,6 @@ export class RoleScopeDiagnosticService {
       byDimension,
       visibleCount,
       totalCourses,
-      differentCase: differentCase.length,
       members,
     });
 
@@ -148,6 +151,16 @@ export class RoleScopeDiagnosticService {
       instructorIds: pick('instructor', (r) => r.instructorId),
       courseIds: pick('course', (r) => r.courseId),
     };
+  }
+
+  private async countCategories(ids: number[] | null) {
+    if (ids === null) return null;
+    if (ids.length === 0) return 0;
+    const [{ value }] = await this.database
+      .select({ value: count() })
+      .from(schema.courses)
+      .where(inArray(schema.courses.categoryId, categoryWithChildren(ids)));
+    return value;
   }
 
   private async countWhere(
@@ -233,11 +246,16 @@ export class RoleScopeDiagnosticService {
         name: member.name,
         names: member.roles.split(',').map((name) => name.trim()),
       }))
-      .filter((member) => member.names.includes(role))
+      .filter((member) =>
+        member.names.some((name) => name.toLowerCase() === role.toLowerCase()),
+      )
       .map((member) => ({
         userId: member.userId,
         name: member.name,
-        otherRoles: member.names.filter((name) => name !== role),
+        otherRoles: member.names.filter(
+          (name) => name.toLowerCase() !== role.toLowerCase(),
+        ),
+        hasExactRole: member.names.includes(role),
       }));
   }
 
@@ -256,7 +274,6 @@ export class RoleScopeDiagnosticService {
     };
     visibleCount: number;
     totalCourses: number;
-    differentCase: number;
     members: RoleScopeDiagnostic['members'];
   }): string[] {
     const out: string[] = [];
@@ -272,20 +289,16 @@ export class RoleScopeDiagnosticService {
 
     for (const row of input.scopeRows.filter((r) => r.isOrphaned)) {
       out.push(
-        `A ${row.scopeType} scope row points to something that no longer exists (id: ${row.targetId ?? 'deleted'}). Rows like this match nothing, so edit the role and re-select its scope.`,
-      );
-    }
-
-    if (input.differentCase > 0) {
-      out.push(
-        `${input.differentCase} scope row(s) are stored under a differently cased role name and are ignored. Re-save the role to rewrite them.`,
+        `A ${row.scopeType} scope row points to something that no longer exists, so it is ignored. Edit the role and save it to remove it.`,
       );
     }
 
     if (input.isScoped) {
       const { inCategories, byInstructors, inCourseList } = input.byDimension;
       if (inCategories === 0) {
-        out.push('No course belongs to the selected categories.');
+        out.push(
+          'No course belongs to the selected categories or their subcategories.',
+        );
       }
       if (byInstructors === 0) {
         out.push('The selected instructors have no courses.');
@@ -312,6 +325,11 @@ export class RoleScopeDiagnosticService {
 
     if (input.members.length === 0) {
       out.push('No member currently holds this role.');
+    }
+    for (const member of input.members.filter((m) => !m.hasExactRole)) {
+      out.push(
+        `${member.name} has this role saved with different capitals, so its permissions do not apply to them. Assign the role to them again.`,
+      );
     }
     for (const member of input.members.filter((m) => m.otherRoles.length > 0)) {
       out.push(
