@@ -187,6 +187,15 @@ interface OrganizationApi {
   }) => Promise<unknown>;
 }
 
+// better-auth stores custom role names in lower case and matches member roles exactly.
+function normaliseRoleNames(role: string): string {
+  return role
+    .split(',')
+    .map((name) => name.trim().toLowerCase())
+    .filter((name) => name.length > 0)
+    .join(',');
+}
+
 @Injectable()
 export class OrganizationService implements OnApplicationBootstrap {
   private readonly logger = new Logger(OrganizationService.name);
@@ -713,7 +722,7 @@ export class OrganizationService implements OnApplicationBootstrap {
       body: {
         organizationId: organization.id,
         userId: user.id,
-        role: dto.role ?? 'member',
+        role: normaliseRoleNames(dto.role ?? 'member'),
       },
     });
 
@@ -729,7 +738,11 @@ export class OrganizationService implements OnApplicationBootstrap {
     const organization = await this.getActiveOrganization(session);
     return this.authService.api.updateMemberRole({
       headers,
-      body: { organizationId: organization.id, memberId, role },
+      body: {
+        organizationId: organization.id,
+        memberId,
+        role: normaliseRoleNames(role),
+      },
     });
   }
 
@@ -1039,7 +1052,7 @@ export class OrganizationService implements OnApplicationBootstrap {
       body: {
         organizationId: organization.id,
         email: dto.email,
-        role: dto.role ?? 'member',
+        role: normaliseRoleNames(dto.role ?? 'member'),
       },
     });
   }

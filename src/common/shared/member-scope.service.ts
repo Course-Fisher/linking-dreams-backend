@@ -52,13 +52,13 @@ export class MemberScopeService {
 
     const roleNames = member.role
       .split(',')
-      .map((role) => role.trim())
+      .map((role) => role.trim().toLowerCase())
       .filter((role) => role.length > 0);
     if (roleNames.length === 0) return null;
 
     const rows = await this.database
       .select({
-        role: schema.roleScope.role,
+        role: sql<string>`lower(${schema.roleScope.role})`,
         scopeType: schema.roleScope.scopeType,
         categoryId: schema.roleScope.categoryId,
         courseId: schema.roleScope.courseId,
@@ -68,7 +68,7 @@ export class MemberScopeService {
       .where(
         and(
           eq(schema.roleScope.organizationId, organizationId),
-          inArray(schema.roleScope.role, roleNames),
+          inArray(sql`lower(${schema.roleScope.role})`, roleNames),
         ),
       );
 
@@ -78,7 +78,10 @@ export class MemberScopeService {
     if (roleNames.some((role) => !scopedRoles.has(role))) return null;
 
     return roleNames.map((role) => {
-      const own = rows.filter((row) => row.role === role);
+      const all = rows.filter((row) => row.role === role);
+      // Rows whose target was deleted are ignored, unless nothing valid is left.
+      const valid = all.filter(hasTarget);
+      const own = valid.length > 0 ? valid : all;
       return {
         role,
         categoryIds: dimension(own, 'category', (row) => row.categoryId),
@@ -143,7 +146,10 @@ export class MemberScopeService {
     if (scope.categoryIds !== null) {
       clauses.push(
         scope.categoryIds.length > 0
-          ? inArray(schema.courses.categoryId, scope.categoryIds)
+          ? inArray(
+              schema.courses.categoryId,
+              categoryWithChildren(scope.categoryIds),
+            )
           : MATCHES_NOTHING,
       );
     }
@@ -269,6 +275,27 @@ export class MemberScopeService {
       throw new ForbiddenException('errors.forbidden');
     }
   }
+}
+
+function hasTarget(row: {
+  scopeType: string;
+  categoryId: number | null;
+  courseId: number | null;
+  instructorId: string | null;
+}) {
+  if (row.scopeType === 'category') return row.categoryId !== null;
+  if (row.scopeType === 'course') return row.courseId !== null;
+  if (row.scopeType === 'instructor') return row.instructorId !== null;
+  return false;
+}
+
+// Categories are at most one level deep, so a parent covers its direct children.
+export function categoryWithChildren(ids: number[]) {
+  const list = sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  return sql`(SELECT scope_category.id FROM categories AS scope_category WHERE scope_category.id IN (${list}) OR scope_category.parent_id IN (${list}))`;
 }
 
 function dimension<Row extends { scopeType: string }, T>(

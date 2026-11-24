@@ -71,6 +71,13 @@
       "when": 1795446787772,
       "tag": "0009_student_profile_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795544485000,
+      "tag": "0010_lowercase_role_names",
+      "breakpoints": true
     }
   ]
 }
