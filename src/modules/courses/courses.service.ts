@@ -1,3 +1,7 @@
+import {
+  courseRunStatusCondition,
+  type CourseRunStatus,
+} from './course-run-status';
 import { visibleToStudents } from '@modules/live-classes/course-modules/module-type.util';
 import {
   ConflictException,
@@ -69,6 +73,7 @@ interface CoursesQueryParams {
   search?: string;
   isPublished?: boolean;
   status?: 'draft' | 'pending' | 'reviewed' | 'rejected';
+  runStatus?: CourseRunStatus;
   page?: number;
   limit?: number;
   categoryId?: number;
@@ -1010,6 +1015,7 @@ export class CoursesService {
       sortBy = 'newest',
       sortField,
       sortOrder,
+      runStatus,
     } = params;
 
     const offset = (page - 1) * limit;
@@ -1018,6 +1024,7 @@ export class CoursesService {
 
     const conditions: SQL[] = [
       eq(schema.courses.teacherId, instructorId),
+      ...(runStatus ? [courseRunStatusCondition(runStatus)] : []),
       ...this.buildCourseFilterConditions({
         categoryId,
         isFeatured,

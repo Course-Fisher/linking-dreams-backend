@@ -11,6 +11,10 @@ import {
 import { Transform, Type } from 'class-transformer';
 import { SearchQueryDto } from '@dto/pagination.dto';
 import { COURSE_TYPES, type CourseType } from './create-course.dto';
+import {
+  COURSE_RUN_STATUSES,
+  type CourseRunStatus,
+} from '../course-run-status';
 
 const toBoolean = ({ value }: { value: unknown }) =>
   value === 'false' ? false : value === 'true' ? true : value;
@@ -20,6 +24,10 @@ export class CoursesQueryDto extends SearchQueryDto {
   @Transform(toBoolean)
   @IsBoolean()
   isPublished?: boolean;
+
+  @IsOptional()
+  @IsIn(COURSE_RUN_STATUSES)
+  runStatus?: CourseRunStatus;
 
   @IsOptional()
   @IsIn(['draft', 'pending', 'reviewed', 'rejected'])
