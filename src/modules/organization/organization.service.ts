@@ -113,6 +113,20 @@ const ORG_KIND_RESOURCES: Record<string, readonly string[]> = {
   ],
 };
 
+interface StaffAuthContext {
+  internalAdapter: {
+    deleteUserSessions: (userId: string) => Promise<unknown>;
+    updatePassword: (userId: string, hashed: string) => Promise<unknown>;
+    linkAccount: (account: {
+      userId: string;
+      accountId: string;
+      providerId: string;
+      password: string;
+    }) => Promise<unknown>;
+  };
+  password: { hash: (password: string) => Promise<string> };
+}
+
 interface OrganizationApi {
   listMembers: (args: {
     headers: Headers;
@@ -201,7 +215,10 @@ export class OrganizationService implements OnApplicationBootstrap {
   private readonly logger = new Logger(OrganizationService.name);
 
   constructor(
-    private readonly authService: AuthService<{ api: OrganizationApi }>,
+    private readonly authService: AuthService<{
+      api: OrganizationApi;
+      $context: Promise<StaffAuthContext>;
+    }>,
     private readonly configService: ConfigService,
     @Inject(DATABASE_CONNECTION)
     private readonly database: NodePgDatabase<typeof schema>,
@@ -693,35 +710,48 @@ export class OrganizationService implements OnApplicationBootstrap {
     const username = dto.username.toLowerCase();
     const email = `${username}@team.coursefisher.local`;
 
-    const usernameTaken = await this.database.query.user.findFirst({
+    const existing = await this.database.query.user.findFirst({
       where: or(
         eq(schema.user.username, username),
         eq(schema.user.email, email),
       ),
-      columns: { id: true },
+      columns: { id: true, email: true },
     });
-    if (usernameTaken) {
-      throw new BadRequestException(
-        `The username "${dto.username}" is already taken.`,
-      );
+
+    let userId: string;
+    if (existing) {
+      const reusable =
+        existing.email === email &&
+        !(await this.database.query.member.findFirst({
+          where: eq(schema.member.userId, existing.id),
+          columns: { id: true },
+        }));
+      if (!reusable) {
+        throw new BadRequestException(
+          `The username "${dto.username}" is already taken.`,
+        );
+      }
+      userId = existing.id;
+      await this.reactivateStaffUser(userId, dto.name, dto.password);
+    } else {
+      const { user } = await this.authService.api.createUser({
+        body: {
+          email,
+          password: dto.password,
+          name: dto.name,
+          data: { emailVerified: true },
+        },
+      });
+      userId = user.id;
     }
 
-    const { user } = await this.authService.api.createUser({
-      body: {
-        email,
-        password: dto.password,
-        name: dto.name,
-        data: { emailVerified: true },
-      },
-    });
-
-    await this.writeUsername(user.id, dto.username);
+    await this.writeUsername(userId, dto.username);
 
     const member = await this.authService.api.addMember({
       headers,
       body: {
         organizationId: organization.id,
-        userId: user.id,
+        userId,
         role: normaliseRoleNames(dto.role ?? 'member'),
       },
     });
@@ -752,10 +782,57 @@ export class OrganizationService implements OnApplicationBootstrap {
     memberId: string,
   ) {
     const organization = await this.getActiveOrganization(session);
-    return this.authService.api.removeMember({
+    const target = await this.database.query.member.findFirst({
+      where: and(
+        eq(schema.member.id, memberId),
+        eq(schema.member.organizationId, organization.id),
+      ),
+      columns: { userId: true },
+    });
+    const removed = await this.authService.api.removeMember({
       headers,
       body: { organizationId: organization.id, memberIdOrEmail: memberId },
     });
+    const userId = target?.userId;
+    if (userId) {
+      const context = await this.authService.instance.$context;
+      await context.internalAdapter.deleteUserSessions(userId);
+    }
+    return removed;
+  }
+
+  private async reactivateStaffUser(
+    userId: string,
+    name: string,
+    password: string,
+  ) {
+    const context = await this.authService.instance.$context;
+    const hashed = await context.password.hash(password);
+    const [credential] = await this.database
+      .select({ id: schema.account.id })
+      .from(schema.account)
+      .where(
+        and(
+          eq(schema.account.userId, userId),
+          eq(schema.account.providerId, 'credential'),
+        ),
+      )
+      .limit(1);
+    if (credential) {
+      await context.internalAdapter.updatePassword(userId, hashed);
+    } else {
+      await context.internalAdapter.linkAccount({
+        userId,
+        accountId: userId,
+        providerId: 'credential',
+        password: hashed,
+      });
+    }
+    await this.database
+      .update(schema.user)
+      .set({ name, banned: false, banReason: null, banExpires: null })
+      .where(eq(schema.user.id, userId));
+    await context.internalAdapter.deleteUserSessions(userId);
   }
 
   async listScopeCategoryOptions(

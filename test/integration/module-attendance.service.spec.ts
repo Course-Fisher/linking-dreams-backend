@@ -45,7 +45,7 @@ describe('attendance lock', () => {
 
   test('teacher cannot change a completed class', async () => {
     const { service, dto, moduleId, teacher } = await setup('completed');
-    expect(
+    await expect(
       service.mark(moduleId, dto, instructorSession(teacher.id)),
     ).rejects.toThrow('locked');
   });
