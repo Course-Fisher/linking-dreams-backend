@@ -1,0 +1,1 @@
+ALTER TYPE "public"."course_duration_unit" ADD VALUE 'hours';
