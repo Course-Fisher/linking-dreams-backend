@@ -57,6 +57,9 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'class_reminder',
   'class_cancelled',
   'promotion',
+  'class_started',
+  'class_rescheduled',
+  'assignment_graded',
 ]);
 
 export const notificationTargetEnum = pgEnum('notification_target', [
@@ -90,6 +93,8 @@ export const notifications = pgTable(
 
     targetType: notificationTargetEnum('target_type'),
     targetCourseId: integer('target_course_id'),
+    targetTab: varchar('target_tab', { length: 32 }),
+    targetItemId: integer('target_item_id'),
 
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },

@@ -184,6 +184,17 @@ export class ModuleAssignmentSubmissionsService {
       );
     }
 
+    if (submission.status !== 'graded') {
+      this.eventEmitter.emit('module.assignment.graded', {
+        assignmentId: assignment.id,
+        moduleId: assignment.moduleId,
+        courseId: assignment.courseId,
+        studentId: submission.studentId,
+        assignmentTitle: assignment.title,
+        score: updated.score,
+      });
+    }
+
     return this.withFiles(updated);
   }
 

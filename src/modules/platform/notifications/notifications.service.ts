@@ -114,6 +114,8 @@ const NOTIFICATION_USER_COLUMNS = {
   isRead: true,
   targetType: true,
   targetCourseId: true,
+  targetTab: true,
+  targetItemId: true,
   createdAt: true,
 } as const;
 
@@ -181,12 +183,16 @@ export class NotificationsService {
     relatedId: Notification['relatedId'];
     targetType?: Notification['targetType'];
     targetCourseId?: Notification['targetCourseId'];
+    targetTab?: Notification['targetTab'];
+    targetItemId?: Notification['targetItemId'];
   }) {
     const target = resolveTarget({
       type: n.type,
       relatedId: n.relatedId,
       targetType: n.targetType ?? null,
       targetCourseId: n.targetCourseId ?? null,
+      targetTab: n.targetTab ?? null,
+      targetItemId: n.targetItemId ?? null,
     });
     return { target, deepLink: buildDeepLink(target) };
   }
@@ -267,6 +273,10 @@ export class NotificationsService {
                 targetId: String(target.id),
                 ...(target.courseId !== null
                   ? { courseId: String(target.courseId) }
+                  : {}),
+                ...(target.tab ? { tab: target.tab } : {}),
+                ...(target.itemId !== null
+                  ? { itemId: String(target.itemId) }
                   : {}),
               }
             : {}),
@@ -526,7 +536,13 @@ export class NotificationsService {
   async notifyAdmins(
     notification: Pick<
       CreateNotificationDto,
-      'type' | 'message' | 'relatedId' | 'targetType' | 'targetCourseId'
+      | 'type'
+      | 'message'
+      | 'relatedId'
+      | 'targetType'
+      | 'targetCourseId'
+      | 'targetTab'
+      | 'targetItemId'
     >,
     permission: { resource: string; action: string },
   ): Promise<string[]> {

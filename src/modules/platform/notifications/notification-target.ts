@@ -9,6 +9,8 @@ export interface NotificationTarget {
   type: NotificationTargetType;
   id: number;
   courseId: number | null;
+  tab: string | null;
+  itemId: number | null;
 }
 
 const DEFAULT_TARGET: Record<NotificationType, NotificationTargetType | null> =
@@ -54,6 +56,9 @@ const DEFAULT_TARGET: Record<NotificationType, NotificationTargetType | null> =
     class_reminder: 'course',
     class_cancelled: 'module',
     promotion: null,
+    class_started: 'module',
+    class_rescheduled: 'course',
+    assignment_graded: 'module',
   };
 
 interface TargetSource {
@@ -61,6 +66,8 @@ interface TargetSource {
   relatedId: number | null;
   targetType: NotificationTargetType | null;
   targetCourseId: number | null;
+  targetTab?: string | null;
+  targetItemId?: number | null;
 }
 
 export function resolveTarget(
@@ -77,6 +84,8 @@ export function resolveTarget(
     courseId:
       notification.targetCourseId ??
       (type === 'course' ? notification.relatedId : null),
+    tab: notification.targetTab ?? null,
+    itemId: notification.targetItemId ?? null,
   };
 }
 
@@ -85,7 +94,13 @@ export function buildDeepLink(
 ): string | null {
   if (!target) return null;
 
+  const params = new URLSearchParams();
+  if (target.type !== 'course' && target.courseId) {
+    params.set('courseId', String(target.courseId));
+  }
+  if (target.tab) params.set('tab', target.tab);
+  if (target.itemId !== null) params.set('itemId', String(target.itemId));
+  const query = params.toString();
   const path = `coursefisher://${target.type}/${target.id}`;
-  const needsCourseContext = target.type !== 'course' && target.courseId;
-  return needsCourseContext ? `${path}?courseId=${target.courseId}` : path;
+  return query ? `${path}?${query}` : path;
 }
