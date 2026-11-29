@@ -39,6 +39,8 @@ export class AdminModuleAttendanceController {
     @Body() dto: MarkModuleAttendanceDto,
     @Session() session: UserSession,
   ) {
-    return this.moduleAttendanceService.mark(moduleId, dto, session);
+    return this.moduleAttendanceService.mark(moduleId, dto, session, {
+      allowClosed: true,
+    });
   }
 }
