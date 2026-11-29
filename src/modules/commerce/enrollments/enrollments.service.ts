@@ -355,6 +355,7 @@ export class EnrollmentsService {
         studentName: session.user.name,
         teacherId: course.teacherId,
         courseTitle: course.title,
+        courseId: course.id,
       });
 
       return { enrollment, status: 'completed', isFree: true };
@@ -405,6 +406,7 @@ export class EnrollmentsService {
         studentName: session.user.name,
         teacherId: course.teacherId,
         courseTitle: course.title,
+        courseId: course.id,
       });
 
       return { enrollment, status: 'active', isFree: true };
@@ -523,12 +525,20 @@ export class EnrollmentsService {
         { silent: true },
       );
 
+      const granted = await this.database.query.enrollments.findFirst({
+        where: and(
+          eq(schema.enrollments.studentId, session.user.id),
+          eq(schema.enrollments.courseId, course.id),
+        ),
+        columns: { id: true },
+      });
       this.eventEmitter.emit('enrollment.created', {
-        enrollmentId: course.id,
+        enrollmentId: granted?.id ?? course.id,
         studentId: session.user.id,
         studentName: session.user.name,
         teacherId: course.teacherId,
         courseTitle: course.title,
+        courseId: course.id,
       });
 
       return {

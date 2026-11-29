@@ -31,4 +31,12 @@ export class CreateNotificationDto {
   @IsNumber()
   @IsOptional()
   targetCourseId?: number;
+
+  @IsString()
+  @IsOptional()
+  targetTab?: string;
+
+  @IsNumber()
+  @IsOptional()
+  targetItemId?: number;
 }

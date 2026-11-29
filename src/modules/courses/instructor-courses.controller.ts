@@ -53,6 +53,7 @@ export class InstructorCoursesController {
       search: query.search,
       isPublished: query.isPublished,
       status: query.status,
+      runStatus: query.runStatus,
       page: query.page ?? 1,
       limit: query.limit,
       categoryId: query.categoryId,

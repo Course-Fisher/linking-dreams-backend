@@ -1382,13 +1382,11 @@ export class TransactionsService {
           ),
         );
 
-      if (Number(transaction.amount) > 0) {
-        await this.grantTrialModules(
-          transaction.studentId,
-          transaction.courseId,
-          tx,
-        );
-      }
+      await this.grantTrialModules(
+        transaction.studentId,
+        transaction.courseId,
+        tx,
+      );
 
       const owned = await tx
         .select({ moduleId: schema.moduleEnrollments.moduleId })

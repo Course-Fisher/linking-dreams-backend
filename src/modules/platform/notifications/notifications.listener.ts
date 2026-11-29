@@ -357,12 +357,14 @@ export class NotificationsListener {
     studentName: string;
     teacherId: string | null;
     courseTitle: string;
+    courseId?: number;
   }) {
     try {
       const studentNotification = this.notificationsService.create({
         userId: payload.studentId,
         type: 'enrollment',
-        relatedId: payload.enrollmentId,
+        relatedId: payload.courseId ?? payload.enrollmentId,
+        targetType: 'course',
         message: `You're enrolled in "${payload.courseTitle}".`,
       });
 
@@ -371,6 +373,8 @@ export class NotificationsListener {
             userId: payload.teacherId,
             type: 'enrollment',
             relatedId: payload.enrollmentId,
+            targetType: 'enrollment',
+            targetCourseId: payload.courseId,
             message: `${payload.studentName} enrolled in "${payload.courseTitle}".`,
           })
         : Promise.resolve();
@@ -549,7 +553,10 @@ export class NotificationsListener {
         ? this.notificationsService.create({
             userId: payload.teacherId,
             type: 'review',
-            relatedId: payload.reviewId,
+            relatedId: payload.courseId,
+            targetType: 'course',
+            targetTab: 'reviews',
+            targetItemId: payload.reviewId,
             message,
           })
         : Promise.resolve();
@@ -566,12 +573,14 @@ export class NotificationsListener {
     studentId: string;
     teacherId: string | null;
     courseTitle: string;
+    courseId: number;
   }) {
     try {
       const studentNotification = this.notificationsService.create({
         userId: payload.studentId,
         type: 'course_completed',
-        relatedId: payload.enrollmentId,
+        relatedId: payload.courseId,
+        targetType: 'course',
         message: `Congratulations on completing "${payload.courseTitle}"!`,
       });
 
@@ -580,6 +589,8 @@ export class NotificationsListener {
             userId: payload.teacherId,
             type: 'course_completed',
             relatedId: payload.enrollmentId,
+            targetType: 'enrollment',
+            targetCourseId: payload.courseId,
             message: `${await this.userName(payload.studentId)} completed "${payload.courseTitle}".`,
           })
         : Promise.resolve();
@@ -619,12 +630,15 @@ export class NotificationsListener {
     quizTitle: string;
     studentId: string;
     score: number;
+    courseId: number;
   }) {
     try {
       await this.notificationsService.create({
         userId: payload.studentId,
         type: 'quiz_passed',
-        relatedId: payload.quizId,
+        relatedId: payload.courseId,
+        targetType: 'course',
+        targetItemId: payload.quizId,
         message: `Great job! You passed the quiz "${payload.quizTitle}" with ${payload.score}%.`,
       });
     } catch (error) {
@@ -880,8 +894,11 @@ export class NotificationsListener {
         payload.studentIds.map((studentId) => ({
           userId: studentId,
           type: 'module_assignment' as const,
-          relatedId: payload.assignmentId,
+          relatedId: payload.moduleId,
+          targetType: 'module' as const,
           targetCourseId: payload.courseId,
+          targetTab: 'assignments',
+          targetItemId: payload.assignmentId,
           message: `New assignment "${payload.title}" in ${moduleTitle} (${courseTitle}).`,
         })),
       );
@@ -909,12 +926,42 @@ export class NotificationsListener {
       await this.notificationsService.create({
         userId: payload.teacherId,
         type: 'module_assignment_submitted',
-        relatedId: payload.submissionId,
+        relatedId: payload.moduleId,
+        targetType: 'module',
         targetCourseId: payload.courseId,
+        targetTab: 'assignments',
+        targetItemId: payload.assignmentId,
         message: `${studentName} submitted "${payload.assignmentTitle}" in ${moduleTitle}.`,
       });
     } catch (error) {
       this.logger.error('Failed to handle module.assignment.submitted', error);
+    }
+  }
+
+  @OnEvent('module.assignment.graded')
+  async handleModuleAssignmentGraded(payload: {
+    assignmentId: number;
+    moduleId: number;
+    courseId: number;
+    studentId: string;
+    assignmentTitle: string;
+    score: string | null;
+  }) {
+    try {
+      const scoreText =
+        payload.score === null ? '' : ` Score: ${payload.score}.`;
+      await this.notificationsService.create({
+        userId: payload.studentId,
+        type: 'assignment_graded',
+        relatedId: payload.moduleId,
+        targetType: 'module',
+        targetCourseId: payload.courseId,
+        targetTab: 'assignments',
+        targetItemId: payload.assignmentId,
+        message: `Your assignment "${payload.assignmentTitle}" was graded.${scoreText}`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to handle module.assignment.graded', error);
     }
   }
 
@@ -935,7 +982,10 @@ export class NotificationsListener {
           userId: studentId,
           type: 'module_note' as const,
           relatedId: payload.moduleId,
+          targetType: 'module' as const,
           targetCourseId: payload.courseId,
+          targetTab: 'notes',
+          targetItemId: payload.noteId,
           message: `New note "${payload.title}" in ${moduleTitle} (${courseTitle}).`,
         })),
       );
@@ -961,7 +1011,10 @@ export class NotificationsListener {
           userId: studentId,
           type: 'module_resource' as const,
           relatedId: payload.moduleId,
+          targetType: 'module' as const,
           targetCourseId: payload.courseId,
+          targetTab: 'resources',
+          targetItemId: payload.resourceId,
           message: `New resource "${payload.title}" in ${moduleTitle} (${courseTitle}).`,
         })),
       );
@@ -987,7 +1040,10 @@ export class NotificationsListener {
           userId: studentId,
           type: 'module_announcement' as const,
           relatedId: payload.moduleId,
+          targetType: 'module' as const,
           targetCourseId: payload.courseId,
+          targetTab: 'announcements',
+          targetItemId: payload.announcementId,
           message: `New announcement "${payload.title}" in ${moduleTitle} (${courseTitle}).`,
         })),
       );
@@ -1171,6 +1227,75 @@ export class NotificationsListener {
       );
     } catch (error) {
       this.logger.error('Failed to handle class.reminder', error);
+    }
+  }
+
+  @OnEvent('module.live.started')
+  async handleModuleLiveStarted(payload: {
+    moduleId: number;
+    courseId: number;
+    moduleTitle: string;
+    actorId?: string;
+  }) {
+    try {
+      const [staffIds, { courseTitle }, actorName] = await Promise.all([
+        this.notificationsService.getStaffUserIdsForCourse(payload.courseId),
+        this.classContext(payload.moduleId),
+        payload.actorId
+          ? this.userName(payload.actorId)
+          : Promise.resolve('The teacher'),
+      ]);
+      const recipients = staffIds.filter((id) => id !== payload.actorId);
+      if (recipients.length === 0) return;
+
+      await this.notificationsService.createMany(
+        recipients.map((userId) => ({
+          userId,
+          type: 'class_started' as const,
+          relatedId: payload.moduleId,
+          targetType: 'module' as const,
+          targetCourseId: payload.courseId,
+          message: `${actorName} started "${payload.moduleTitle}" (${courseTitle}).`,
+        })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle module.live.started', error);
+    }
+  }
+
+  @OnEvent('module.classes.shifted')
+  async handleClassesShifted(payload: {
+    noticeId: number;
+    courseId: number;
+    noticeTitle: string;
+    count: number;
+  }) {
+    try {
+      const students = await this.database
+        .select({ id: schema.enrollments.studentId })
+        .from(schema.enrollments)
+        .where(
+          and(
+            eq(schema.enrollments.courseId, payload.courseId),
+            inArray(schema.enrollments.status, ['active', 'completed']),
+          ),
+        );
+      if (students.length === 0) return;
+      const { courseTitle } = await this.classContext(payload.noticeId);
+      const classes = payload.count === 1 ? 'class' : 'classes';
+
+      await this.notificationsService.createMany(
+        students.map(({ id }) => ({
+          userId: id,
+          type: 'class_rescheduled' as const,
+          relatedId: payload.noticeId,
+          targetType: 'module' as const,
+          targetCourseId: payload.courseId,
+          message: `${payload.noticeTitle}: the next ${payload.count} ${classes} of ${courseTitle} moved forward by one class day.`,
+        })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle module.classes.shifted', error);
     }
   }
 

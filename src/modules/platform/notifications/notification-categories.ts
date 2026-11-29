@@ -60,6 +60,9 @@ export const TYPES_BY_CATEGORY: Record<
     'chat_message',
     'class_reminder',
     'class_cancelled',
+    'class_started',
+    'class_rescheduled',
+    'assignment_graded',
   ],
   account: ['welcome', 'instructor_application', 'instructor_approved'],
 };
@@ -106,6 +109,9 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   class_reminder: 'Class reminder',
   class_cancelled: 'Class cancelled',
   promotion: 'Promotion',
+  class_started: 'Class started',
+  class_rescheduled: 'Classes rescheduled',
+  assignment_graded: 'Assignment graded',
 };
 
 const CATEGORY_LABELS: Record<NotificationCategory, string> = {
@@ -125,6 +131,8 @@ const INSTRUCTOR_IRRELEVANT_TYPES: readonly NotificationType[] = [
   'certificate_issued',
   'course_completed',
   'quiz_passed',
+  'class_rescheduled',
+  'assignment_graded',
 ];
 
 const STUDENT_IRRELEVANT_TYPES: readonly NotificationType[] = [
@@ -134,6 +142,7 @@ const STUDENT_IRRELEVANT_TYPES: readonly NotificationType[] = [
   'instructor_approved',
   'student_checked_in',
   'module_assignment_submitted',
+  'class_started',
   'refund_approved',
   'refund_rejected',
   'forum_reported',

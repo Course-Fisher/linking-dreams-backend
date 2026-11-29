@@ -257,6 +257,7 @@ export class QuizzesService {
         quizTitle: quiz.title,
         studentId: session.user.id,
         score,
+        courseId: quiz.courseId,
       });
 
       await this.progressService.checkAndCompleteCourseIfEligible(

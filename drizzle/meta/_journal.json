@@ -78,6 +78,34 @@
       "when": 1795544485000,
       "tag": "0010_lowercase_role_names",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795934748014,
+      "tag": "0011_notification_targets",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795935079084,
+      "tag": "0012_duration_hours",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795935294265,
+      "tag": "0013_advertisement_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795935350901,
+      "tag": "0014_interests_prompted",
+      "breakpoints": true
     }
   ]
 }

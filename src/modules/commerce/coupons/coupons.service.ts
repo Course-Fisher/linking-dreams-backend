@@ -1,3 +1,4 @@
+import { appDateOnly, isDateOnly } from '@utils/app-time';
 import {
   BadRequestException,
   ConflictException,
@@ -24,15 +25,8 @@ interface AdminCouponsQueryParams extends CouponsQueryDto {
   scopedCourseIds?: ScopedCourseIds;
 }
 
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-
 function parseCouponDate(value: string, edge: 'start' | 'end'): Date {
-  if (!DATE_ONLY.test(value)) return new Date(value);
-  return new Date(
-    edge === 'start'
-      ? `${value}T00:00:00+05:45`
-      : `${value}T23:59:59.999+05:45`,
-  );
+  return isDateOnly(value) ? appDateOnly(value, edge) : new Date(value);
 }
 
 @Injectable()

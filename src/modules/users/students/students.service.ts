@@ -64,6 +64,7 @@ const MY_PROFILE_FIELDS = {
   homeAddress: schema.user.homeAddress,
   occupation: schema.user.occupation,
   bio: schema.user.bio,
+  interestsPromptedAt: schema.user.interestsPromptedAt,
 } as const;
 
 const STUDENT_FIELDS = {
@@ -177,6 +178,7 @@ export class StudentsService {
       address: string | null;
       currentAddress: string | null;
       homeAddress: string | null;
+      interestsPromptedAt: Date | null;
     },
   >(profile: T) {
     const filled = (value: string | null) => Boolean(value?.trim());
@@ -193,6 +195,7 @@ export class StudentsService {
       ...profile,
       address: profile.currentAddress ?? profile.address,
       isProfileComplete: values.phoneNumber,
+      needsInterests: profile.interestsPromptedAt === null,
       missingFields: REQUIRED_PROFILE_FIELDS.filter((field) => !values[field]),
     };
   }
@@ -253,9 +256,26 @@ export class StudentsService {
           categoryId,
         })),
       );
+      await tx
+        .update(schema.user)
+        .set({ interestsPromptedAt: new Date() })
+        .where(eq(schema.user.id, session.user.id));
     });
 
     return this.getMyPreferences(session);
+  }
+
+  async skipPreferences(session: UserSession) {
+    await this.database
+      .update(schema.user)
+      .set({ interestsPromptedAt: new Date() })
+      .where(
+        and(
+          eq(schema.user.id, session.user.id),
+          isNull(schema.user.interestsPromptedAt),
+        ),
+      );
+    return { needsInterests: false };
   }
 
   private resolveStudentOrderBy(

@@ -62,10 +62,26 @@ export class ModuleAttendanceService {
     moduleId: number,
     dto: MarkModuleAttendanceDto,
     session: UserSession,
+    options: { allowClosed?: boolean } = {},
   ) {
     const courseId =
       await this.courseModulesService.resolveModuleCourseId(moduleId);
     await this.courseOwnership.assertCourseOwnership(courseId, session);
+
+    if (!options.allowClosed) {
+      const courseModule = await this.database.query.courseModules.findFirst({
+        where: eq(schema.courseModules.id, moduleId),
+        columns: { status: true },
+      });
+      if (
+        courseModule?.status === 'completed' ||
+        courseModule?.status === 'cancelled'
+      ) {
+        throw new ForbiddenException(
+          'Attendance is locked once the class has ended. Ask an admin to change it.',
+        );
+      }
+    }
 
     await this.database
       .insert(schema.moduleAttendance)

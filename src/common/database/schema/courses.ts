@@ -37,6 +37,7 @@ export const courseDurationUnitEnum = pgEnum('course_duration_unit', [
   'days',
   'weeks',
   'months',
+  'hours',
 ]);
 
 export const courseStatusEnum = pgEnum('course_status', [

@@ -1,4 +1,9 @@
 import {
+  courseRunStatusCondition,
+  type CourseRunStatus,
+} from './course-run-status';
+import { visibleToStudents } from '@modules/live-classes/course-modules/module-type.util';
+import {
   ConflictException,
   ForbiddenException,
   Inject,
@@ -68,6 +73,7 @@ interface CoursesQueryParams {
   search?: string;
   isPublished?: boolean;
   status?: 'draft' | 'pending' | 'reviewed' | 'rejected';
+  runStatus?: CourseRunStatus;
   page?: number;
   limit?: number;
   categoryId?: number;
@@ -524,6 +530,7 @@ export class CoursesService {
     categoryIds: number[];
     limit: number;
     excludeCourseIds: number[];
+    keepGlobalPins?: boolean;
   }) {
     const { key, limit, excludeCourseIds, categoryIds } = opts;
 
@@ -585,6 +592,7 @@ export class CoursesService {
         .filter(
           (r) =>
             scopedCategoryIds.size === 0 ||
+            opts.keepGlobalPins ||
             categoryPinned.has(r.id) ||
             (r.categoryId !== null && scopedCategoryIds.has(r.categoryId)),
         )
@@ -672,6 +680,7 @@ export class CoursesService {
       categoryIds,
       limit,
       excludeCourseIds,
+      keepGlobalPins: true,
     });
 
     if (ids.length < limit) {
@@ -826,6 +835,7 @@ export class CoursesService {
       selectedCategoryId: categoryId ?? null,
       rails: [
         { key: 'recommended', title: 'Recommended for you' },
+        { key: 'featured', title: 'Featured courses' },
         {
           key: 'popular',
           title: scopeLabel ? `Popular in ${scopeLabel}` : 'Popular courses',
@@ -837,7 +847,6 @@ export class CoursesService {
             : 'Top rated courses',
         },
         { key: 'trending', title: 'Trending courses' },
-        { key: 'featured', title: 'Featured courses' },
         ...related.map((category, index) => ({
           key: `related${index + 1}`,
           title: `Top courses in ${category.title}`,
@@ -1006,6 +1015,7 @@ export class CoursesService {
       sortBy = 'newest',
       sortField,
       sortOrder,
+      runStatus,
     } = params;
 
     const offset = (page - 1) * limit;
@@ -1014,6 +1024,7 @@ export class CoursesService {
 
     const conditions: SQL[] = [
       eq(schema.courses.teacherId, instructorId),
+      ...(runStatus ? [courseRunStatusCondition(runStatus)] : []),
       ...this.buildCourseFilterConditions({
         categoryId,
         isFeatured,
@@ -1366,10 +1377,7 @@ export class CoursesService {
           .select({ count: count() })
           .from(schema.courseModules)
           .where(
-            and(
-              eq(schema.courseModules.courseId, id),
-              eq(schema.courseModules.isPublished, true),
-            ),
+            and(eq(schema.courseModules.courseId, id), visibleToStudents()),
           ),
         studentId
           ? this.studentAccess.hasAnyPurchasedAccess(id, studentId)

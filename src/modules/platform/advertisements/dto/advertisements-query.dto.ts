@@ -1,5 +1,5 @@
 import { IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 
 import { SearchQueryDto } from '@dto/pagination.dto';
 
@@ -22,7 +22,9 @@ export class AdvertisementsQueryDto extends SearchQueryDto {
   courseId?: number;
 
   @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'false' ? false : value === 'true' ? true : value,
+  )
   @IsBoolean()
-  @Type(() => Boolean)
   isPublished?: boolean;
 }
