@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Patch,
   Post,
   Put,
@@ -61,5 +62,11 @@ export class StudentsController {
     @Session() session: UserSession,
   ) {
     return this.studentsService.setMyPreferences(dto, session);
+  }
+
+  @Post('me/preferences/skip')
+  @HttpCode(200)
+  skipPreferences(@Session() session: UserSession) {
+    return this.studentsService.skipPreferences(session);
   }
 }

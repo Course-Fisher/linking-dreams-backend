@@ -36,6 +36,7 @@ export const user = pgTable('user', {
   occupation: text('occupation'),
   academic: text('academic'),
   bio: text('bio'),
+  interestsPromptedAt: timestamp('interests_prompted_at'),
   banned: boolean('banned').default(false),
   banReason: text('ban_reason'),
   banExpires: timestamp('ban_expires'),

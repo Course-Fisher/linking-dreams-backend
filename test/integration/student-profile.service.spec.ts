@@ -126,3 +126,13 @@ describe('profile payload validation', () => {
     ).toEqual(['currentAddress', 'homeAddress']);
   });
 });
+
+describe('interests prompt', () => {
+  test('a new student is asked once, then skip clears it', async () => {
+    const { session } = await student();
+
+    expect((await service.getMyProfile(session)).needsInterests).toBe(true);
+    await service.skipPreferences(session);
+    expect((await service.getMyProfile(session)).needsInterests).toBe(false);
+  });
+});
