@@ -1230,6 +1230,39 @@ export class NotificationsListener {
     }
   }
 
+  @OnEvent('module.live.started')
+  async handleModuleLiveStarted(payload: {
+    moduleId: number;
+    courseId: number;
+    moduleTitle: string;
+    actorId?: string;
+  }) {
+    try {
+      const [staffIds, { courseTitle }, actorName] = await Promise.all([
+        this.notificationsService.getStaffUserIdsForCourse(payload.courseId),
+        this.classContext(payload.moduleId),
+        payload.actorId
+          ? this.userName(payload.actorId)
+          : Promise.resolve('The teacher'),
+      ]);
+      const recipients = staffIds.filter((id) => id !== payload.actorId);
+      if (recipients.length === 0) return;
+
+      await this.notificationsService.createMany(
+        recipients.map((userId) => ({
+          userId,
+          type: 'class_started' as const,
+          relatedId: payload.moduleId,
+          targetType: 'module' as const,
+          targetCourseId: payload.courseId,
+          message: `${actorName} started "${payload.moduleTitle}" (${courseTitle}).`,
+        })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle module.live.started', error);
+    }
+  }
+
   @OnEvent('module.cancelled')
   async handleModuleCancelled(payload: {
     moduleId: number;

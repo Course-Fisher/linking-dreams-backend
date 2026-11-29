@@ -536,6 +536,7 @@ export class CourseModulesService {
           moduleId: updated.id,
           courseId: updated.courseId,
           moduleTitle: updated.title,
+          actorId: session.user.id,
         });
       }
     }
