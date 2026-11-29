@@ -525,6 +525,7 @@ export class CoursesService {
     categoryIds: number[];
     limit: number;
     excludeCourseIds: number[];
+    keepGlobalPins?: boolean;
   }) {
     const { key, limit, excludeCourseIds, categoryIds } = opts;
 
@@ -586,6 +587,7 @@ export class CoursesService {
         .filter(
           (r) =>
             scopedCategoryIds.size === 0 ||
+            opts.keepGlobalPins ||
             categoryPinned.has(r.id) ||
             (r.categoryId !== null && scopedCategoryIds.has(r.categoryId)),
         )
@@ -673,6 +675,7 @@ export class CoursesService {
       categoryIds,
       limit,
       excludeCourseIds,
+      keepGlobalPins: true,
     });
 
     if (ids.length < limit) {
@@ -827,6 +830,7 @@ export class CoursesService {
       selectedCategoryId: categoryId ?? null,
       rails: [
         { key: 'recommended', title: 'Recommended for you' },
+        { key: 'featured', title: 'Featured courses' },
         {
           key: 'popular',
           title: scopeLabel ? `Popular in ${scopeLabel}` : 'Popular courses',
@@ -838,7 +842,6 @@ export class CoursesService {
             : 'Top rated courses',
         },
         { key: 'trending', title: 'Trending courses' },
-        { key: 'featured', title: 'Featured courses' },
         ...related.map((category, index) => ({
           key: `related${index + 1}`,
           title: `Top courses in ${category.title}`,

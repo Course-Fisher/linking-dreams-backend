@@ -71,3 +71,44 @@ describe('showcase rails', () => {
     expect(order(rail)).toEqual([b, a]);
   });
 });
+
+describe('recommended rail', () => {
+  test('global pins show first even outside the student interests', async () => {
+    const { CoursesService } = await import('@modules/courses/courses.service');
+    const courses = new CoursesService(
+      handle.db,
+      ...(Array.from({ length: 9 }, () => ({})) as never[]),
+    );
+    const [english, finland] = await handle.db
+      .insert(schema.categories)
+      .values([
+        { slug: 'english', title: 'English' },
+        { slug: 'finland', title: 'Finland' },
+      ])
+      .returning();
+    const teacher = await factories.user();
+    const student = await factories.user();
+    const pte = await factories.course(teacher.id, {
+      categoryId: english.id,
+      isPublished: true,
+      isFeatured: true,
+    });
+    const finnish = await factories.course(teacher.id, {
+      categoryId: finland.id,
+      isPublished: true,
+    });
+    await handle.db
+      .insert(schema.studentCategoryPreferences)
+      .values({ studentId: student.id, categoryId: english.id });
+    await service.setRail(
+      { key: 'recommended', courseIds: [finnish.id] },
+      session,
+    );
+
+    const rail = await courses.findRecommended({
+      user: { id: student.id },
+    });
+
+    expect(rail.map((c) => c.id)).toEqual([finnish.id, pte.id]);
+  });
+});
