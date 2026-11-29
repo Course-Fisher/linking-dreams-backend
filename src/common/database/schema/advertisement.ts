@@ -23,6 +23,10 @@ export const advertisements = pgTable('advertisements', {
   metadata: jsonb().$type<Record<string, unknown>>(),
   order: integer('order').default(0).notNull(),
   isPublished: boolean('is_published').default(false).notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }),
+  endsAt: timestamp('ends_at', { withTimezone: true }),
+  frequency: varchar({ length: 20 }).default('every_open').notNull(),
+  closeDelaySeconds: integer('close_delay_seconds').default(0).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at')
     .defaultNow()

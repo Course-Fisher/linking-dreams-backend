@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, ilike } from 'drizzle-orm';
+import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { Page } from '@dto/cursor-page.dto';
@@ -21,12 +21,21 @@ const ADVERTISEMENT_PUBLIC_COLUMNS = {
   imageUrl: true,
   linkUrl: true,
   metadata: true,
+  startsAt: true,
+  endsAt: true,
+  frequency: true,
+  closeDelaySeconds: true,
 } as const;
 
 type PublicAdvertisement = Pick<
   typeof schema.advertisements.$inferSelect,
   keyof typeof ADVERTISEMENT_PUBLIC_COLUMNS
 >;
+
+function runningNow() {
+  const { startsAt, endsAt } = schema.advertisements;
+  return sql`(${startsAt} IS NULL OR ${startsAt} <= now()) AND (${endsAt} IS NULL OR ${endsAt} > now())`;
+}
 
 @Injectable()
 export class AdvertisementsService {
@@ -68,9 +77,15 @@ export class AdvertisementsService {
 
     const where = and(
       eq(schema.advertisements.isPublished, true),
+      runningNow(),
       type ? eq(schema.advertisements.type, type) : undefined,
       placement ? eq(schema.advertisements.placement, placement) : undefined,
-      screen ? eq(schema.advertisements.screen, screen) : undefined,
+      screen
+        ? or(
+            eq(schema.advertisements.screen, screen),
+            isNull(schema.advertisements.screen),
+          )
+        : undefined,
       courseId ? eq(schema.advertisements.courseId, courseId) : undefined,
       search ? ilike(schema.advertisements.title, `%${search}%`) : undefined,
     );
