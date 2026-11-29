@@ -124,3 +124,91 @@ describe('student visibility', () => {
     expect(rows.map((r) => r.id).sort()).toEqual([lesson.id, live.id].sort());
   });
 });
+
+describe('holiday notice', () => {
+  const at = (day: number, hour = 19) =>
+    new Date(
+      `2026-11-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:00:00+05:45`,
+    );
+
+  async function weekdayClasses() {
+    const teacher = await factories.user();
+    const course = await factories.course(teacher.id, {
+      endTime: at(20, 23),
+    });
+    const done = await addModule(course.id, {
+      order: 1,
+      status: 'completed',
+      liveStartedAt: at(16),
+      liveEndedAt: at(16, 20),
+    });
+    const days = [17, 18, 19];
+    const classes = [];
+    for (const [index, day] of days.entries()) {
+      classes.push(
+        await addModule(course.id, {
+          order: index + 2,
+          liveStartedAt: at(day),
+          liveEndedAt: at(day, 20),
+        }),
+      );
+    }
+    return { course, done, classes };
+  }
+
+  async function windowOf(id: number) {
+    const row = await handle.db.query.courseModules.findFirst({
+      where: eq(schema.courseModules.id, id),
+    });
+    return row!;
+  }
+
+  test('pushes each later class into the next class slot', async () => {
+    const { course, done, classes } = await weekdayClasses();
+
+    const notice = await service.create(
+      course.id,
+      {
+        title: 'No class today',
+        isPublished: true,
+        liveStartedAt: at(17, 0).toISOString(),
+        shiftFollowingClasses: true,
+      },
+      session,
+      'notification',
+    );
+
+    expect((await windowOf(done.id)).liveStartedAt).toEqual(at(16));
+    expect((await windowOf(classes[0].id)).liveStartedAt).toEqual(at(18));
+    expect((await windowOf(classes[1].id)).liveStartedAt).toEqual(at(19));
+    const last = await windowOf(classes[2].id);
+    expect(last.liveStartedAt).toEqual(at(20));
+    expect(last.liveEndedAt).toEqual(at(20, 20));
+
+    const placed = await windowOf(notice.id);
+    expect(placed.liveStartedAt).toEqual(at(17, 0));
+    expect(placed.order).toBe(2);
+    expect((await windowOf(classes[0].id)).order).toBe(3);
+
+    const updatedCourse = await handle.db.query.courses.findFirst({
+      where: eq(schema.courses.id, course.id),
+    });
+    expect(updatedCourse?.endTime?.getTime()).toBeGreaterThanOrEqual(
+      at(20, 20).getTime(),
+    );
+    expect(events.some((e) => e.name === 'module.classes.shifted')).toBe(true);
+  });
+
+  test('a dated notice without the flag moves nothing', async () => {
+    const { course, classes } = await weekdayClasses();
+
+    await service.create(
+      course.id,
+      { title: 'Exam on Friday', liveStartedAt: at(18, 0).toISOString() },
+      session,
+      'notification',
+    );
+
+    expect((await windowOf(classes[0].id)).liveStartedAt).toEqual(at(17));
+  });
+});

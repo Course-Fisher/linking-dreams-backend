@@ -7,7 +7,19 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserSession } from '@thallesp/nestjs-better-auth';
-import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lt,
+  lte,
+  ne,
+  notInArray,
+  sql,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { sanitizeRichText } from '@utils/rich-text.util';
@@ -188,12 +200,16 @@ export class CourseModulesService {
       offerData,
       liveStartedAt: _liveStartedAt,
       liveEndedAt: _liveEndedAt,
+      shiftFollowingClasses,
       ...rest
     } = dto;
 
-    const schedule = isSlotType(type)
-      ? { liveStartedAt: null, liveEndedAt: null }
-      : this.resolveWindow(dto);
+    const schedule =
+      type === 'notification'
+        ? { liveStartedAt: toDate(dto.liveStartedAt), liveEndedAt: null }
+        : isSlotType(type)
+          ? { liveStartedAt: null, liveEndedAt: null }
+          : this.resolveWindow(dto);
     if (!isSlotType(type)) {
       this.assertWithinCourseWindow(
         schedule,
@@ -220,6 +236,10 @@ export class CourseModulesService {
     if (created.isPublished) {
       await this.emitPublished(created, session.user.id);
       await this.grantTrialAccess(courseId, this.database);
+    }
+
+    if (shiftFollowingClasses) {
+      await this.shiftClassesForNotice(created);
     }
 
     return created;
@@ -472,13 +492,16 @@ export class CourseModulesService {
       offerData: _ignoredOfferData,
       liveStartedAt: _liveStartedAt,
       liveEndedAt: _liveEndedAt,
+      shiftFollowingClasses,
       ...rest
     } = dto;
 
     const touchesSchedule =
       dto.liveStartedAt !== undefined || dto.liveEndedAt !== undefined;
     const schedule = touchesSchedule ? this.resolveWindow(dto, current) : null;
-    if (schedule) {
+    if (schedule && current.type === 'notification') {
+      schedule.liveEndedAt = null;
+    } else if (schedule) {
       this.assertWithinCourseWindow(
         schedule,
         await this.getCourseSchedule(current.courseId),
@@ -512,6 +535,10 @@ export class CourseModulesService {
 
     if (enteringCancelled) {
       await this.emitCancelled(updated);
+    }
+
+    if (shiftFollowingClasses) {
+      await this.shiftClassesForNotice(updated);
     }
 
     if (updated.isPublished && !current.isPublished) {
@@ -961,6 +988,112 @@ export class CourseModulesService {
       teacherId: course.teacherId,
       summary,
     });
+  }
+
+  async shiftClassesForNotice(
+    notice: typeof schema.courseModules.$inferSelect,
+  ): Promise<number> {
+    if (notice.type !== 'notification' || !notice.liveStartedAt) {
+      throw new BadRequestException(
+        'Only a dated notification can push later classes',
+      );
+    }
+    const day = startOfDay(notice.liveStartedAt);
+
+    const shifted = await this.database.transaction(async (tx) => {
+      const classes = await tx
+        .select({
+          id: schema.courseModules.id,
+          order: schema.courseModules.order,
+          liveStartedAt: schema.courseModules.liveStartedAt,
+          liveEndedAt: schema.courseModules.liveEndedAt,
+        })
+        .from(schema.courseModules)
+        .where(
+          and(
+            eq(schema.courseModules.courseId, notice.courseId),
+            eq(schema.courseModules.type, 'regular'),
+            gte(schema.courseModules.liveStartedAt, day),
+            notInArray(schema.courseModules.status, [
+              'live',
+              'completed',
+              'cancelled',
+            ]),
+          ),
+        )
+        .orderBy(
+          asc(schema.courseModules.liveStartedAt),
+          asc(schema.courseModules.id),
+        );
+      if (classes.length === 0) return 0;
+
+      const starts = classes.map((c) => (c.liveStartedAt as Date).getTime());
+      const lastGap =
+        starts.length > 1
+          ? starts[starts.length - 1] - starts[starts.length - 2]
+          : 7 * 24 * 60 * 60 * 1000;
+
+      let lastWindow: LiveWindow | null = null;
+      for (const [index, item] of classes.entries()) {
+        const nextStart =
+          index < classes.length - 1
+            ? starts[index + 1]
+            : starts[index] + lastGap;
+        const duration = item.liveEndedAt
+          ? item.liveEndedAt.getTime() - starts[index]
+          : null;
+        lastWindow = {
+          liveStartedAt: new Date(nextStart),
+          liveEndedAt:
+            duration === null ? null : new Date(nextStart + duration),
+        };
+        await tx
+          .update(schema.courseModules)
+          .set(lastWindow)
+          .where(eq(schema.courseModules.id, item.id));
+      }
+
+      const lastDay = lastWindow?.liveEndedAt ?? lastWindow?.liveStartedAt;
+      if (lastDay) {
+        await tx
+          .update(schema.courses)
+          .set({ endTime: lastDay })
+          .where(
+            and(
+              eq(schema.courses.id, notice.courseId),
+              lt(schema.courses.endTime, lastDay),
+            ),
+          );
+      }
+
+      const firstOrder = Math.min(...classes.map((c) => c.order));
+      await tx
+        .update(schema.courseModules)
+        .set({ order: sql`${schema.courseModules.order} + 1` })
+        .where(
+          and(
+            eq(schema.courseModules.courseId, notice.courseId),
+            gte(schema.courseModules.order, firstOrder),
+            ne(schema.courseModules.id, notice.id),
+          ),
+        );
+      await tx
+        .update(schema.courseModules)
+        .set({ order: firstOrder })
+        .where(eq(schema.courseModules.id, notice.id));
+
+      return classes.length;
+    });
+
+    if (shifted > 0) {
+      this.eventEmitter.emit('module.classes.shifted', {
+        noticeId: notice.id,
+        courseId: notice.courseId,
+        noticeTitle: notice.title,
+        count: shifted,
+      });
+    }
+    return shifted;
   }
 
   async grantTrialAccess(

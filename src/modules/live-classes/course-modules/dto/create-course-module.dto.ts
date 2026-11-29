@@ -133,6 +133,10 @@ export class CreateCourseModuleDto {
   isPublished?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  shiftFollowingClasses?: boolean;
+
+  @IsOptional()
   @IsIn(MODULE_STATUSES)
   status?: (typeof MODULE_STATUSES)[number];
 

@@ -1263,6 +1263,42 @@ export class NotificationsListener {
     }
   }
 
+  @OnEvent('module.classes.shifted')
+  async handleClassesShifted(payload: {
+    noticeId: number;
+    courseId: number;
+    noticeTitle: string;
+    count: number;
+  }) {
+    try {
+      const students = await this.database
+        .select({ id: schema.enrollments.studentId })
+        .from(schema.enrollments)
+        .where(
+          and(
+            eq(schema.enrollments.courseId, payload.courseId),
+            inArray(schema.enrollments.status, ['active', 'completed']),
+          ),
+        );
+      if (students.length === 0) return;
+      const { courseTitle } = await this.classContext(payload.noticeId);
+      const classes = payload.count === 1 ? 'class' : 'classes';
+
+      await this.notificationsService.createMany(
+        students.map(({ id }) => ({
+          userId: id,
+          type: 'class_rescheduled' as const,
+          relatedId: payload.noticeId,
+          targetType: 'module' as const,
+          targetCourseId: payload.courseId,
+          message: `${payload.noticeTitle}: the next ${payload.count} ${classes} of ${courseTitle} moved forward by one class day.`,
+        })),
+      );
+    } catch (error) {
+      this.logger.error('Failed to handle module.classes.shifted', error);
+    }
+  }
+
   @OnEvent('module.cancelled')
   async handleModuleCancelled(payload: {
     moduleId: number;
