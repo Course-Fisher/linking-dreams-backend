@@ -1,3 +1,4 @@
+import { visibleToStudents } from '@modules/live-classes/course-modules/module-type.util';
 import {
   ConflictException,
   ForbiddenException,
@@ -1366,10 +1367,7 @@ export class CoursesService {
           .select({ count: count() })
           .from(schema.courseModules)
           .where(
-            and(
-              eq(schema.courseModules.courseId, id),
-              eq(schema.courseModules.isPublished, true),
-            ),
+            and(eq(schema.courseModules.courseId, id), visibleToStudents()),
           ),
         studentId
           ? this.studentAccess.hasAnyPurchasedAccess(id, studentId)

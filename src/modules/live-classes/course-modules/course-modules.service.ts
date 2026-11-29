@@ -30,7 +30,7 @@ import { UpdateModuleOfferDto } from './dto/update-module-offer.dto';
 import { RespondToOfferDto } from './dto/respond-to-offer.dto';
 import { findPendingPayment } from '@modules/commerce/enrollments/enrollment-state';
 import { computeBundleLocks } from '@modules/commerce/enrollments/bundle-order';
-import { isSlotType } from './module-type.util';
+import { isSlotType, visibleToStudents } from './module-type.util';
 
 type ModuleType = 'regular' | 'offer' | 'payment' | 'notification' | 'ad';
 
@@ -259,7 +259,7 @@ export class CourseModulesService {
       this.database.query.courseModules.findMany({
         where: and(
           eq(schema.courseModules.courseId, courseId),
-          eq(schema.courseModules.isPublished, true),
+          visibleToStudents(),
         ),
         orderBy: asc(schema.courseModules.order),
         columns: {
@@ -380,10 +380,7 @@ export class CourseModulesService {
 
   async findOneForStudent(moduleId: number, session: UserSession) {
     const courseModule = await this.database.query.courseModules.findFirst({
-      where: and(
-        eq(schema.courseModules.id, moduleId),
-        eq(schema.courseModules.isPublished, true),
-      ),
+      where: and(eq(schema.courseModules.id, moduleId), visibleToStudents()),
       columns: {
         id: true,
         courseId: true,
@@ -1168,9 +1165,7 @@ export class CourseModulesService {
       this.database.query.courseModules.findMany({
         where: and(
           eq(schema.courseModules.courseId, courseId),
-          options.publishedOnly
-            ? eq(schema.courseModules.isPublished, true)
-            : undefined,
+          options.publishedOnly ? visibleToStudents() : undefined,
           options.classesOnly
             ? eq(schema.courseModules.type, 'regular')
             : undefined,

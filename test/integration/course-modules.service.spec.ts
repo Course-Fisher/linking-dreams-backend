@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 
 import { schema } from '@db/schema';
 import { CourseModulesService } from '@modules/live-classes/course-modules/course-modules.service';
+import { visibleToStudents } from '@modules/live-classes/course-modules/module-type.util';
 import { createTestDatabase } from '../helpers/database';
 import { createFactories } from '../helpers/factories';
 import { adminSession } from '../helpers/session';
@@ -98,5 +99,28 @@ describe('trial access', () => {
     await service.grantTrialAccess(course.id, handle.db);
 
     expect(await owns(student.id, paidClass.id)).toBe(false);
+  });
+});
+
+describe('student visibility', () => {
+  test('hides draft notices but keeps published classes', async () => {
+    const teacher = await factories.user();
+    const course = await factories.course(teacher.id);
+    const lesson = await addModule(course.id, { status: 'draft' });
+    const live = await addModule(course.id, {
+      type: 'payment',
+      status: 'scheduled',
+    });
+    await addModule(course.id, { type: 'payment', status: 'draft' });
+    await addModule(course.id, { isPublished: false });
+
+    const rows = await handle.db
+      .select({ id: schema.courseModules.id })
+      .from(schema.courseModules)
+      .where(
+        and(eq(schema.courseModules.courseId, course.id), visibleToStudents()),
+      );
+
+    expect(rows.map((r) => r.id).sort()).toEqual([lesson.id, live.id].sort());
   });
 });
