@@ -23,6 +23,7 @@ import {
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { sanitizeRichText } from '@utils/rich-text.util';
+import { startOfAppDay } from '@utils/app-time';
 import { DATABASE_CONNECTION } from '@db/database-connection';
 import { schema } from '@db/schema';
 import { parseRangeEnd, parseRangeStart } from '@utils/date-range.util';
@@ -54,12 +55,6 @@ const COURSE_SCHEDULE_COLUMNS = {
 type CourseScheduleRow = { startTime: Date | null; endTime: Date | null };
 
 type LiveWindow = { liveStartedAt: Date | null; liveEndedAt: Date | null };
-
-function startOfDay(date: Date): Date {
-  const day = new Date(date);
-  day.setHours(0, 0, 0, 0);
-  return day;
-}
 
 function toDate(value: string | Date | null | undefined): Date | null {
   if (value === null || value === undefined) return null;
@@ -165,12 +160,12 @@ export class CourseModulesService {
 
     for (const at of [startTime, endTime]) {
       if (!at) continue;
-      if (courseStart && startOfDay(at) < startOfDay(courseStart)) {
+      if (courseStart && startOfAppDay(at) < startOfAppDay(courseStart)) {
         throw new BadRequestException(
           'A class cannot be scheduled before the course starts',
         );
       }
-      if (courseEnd && startOfDay(at) > startOfDay(courseEnd)) {
+      if (courseEnd && startOfAppDay(at) > startOfAppDay(courseEnd)) {
         throw new BadRequestException(
           'A class cannot be scheduled after the course ends',
         );
@@ -998,7 +993,7 @@ export class CourseModulesService {
         'Only a dated notification can push later classes',
       );
     }
-    const day = startOfDay(notice.liveStartedAt);
+    const day = startOfAppDay(notice.liveStartedAt);
 
     const shifted = await this.database.transaction(async (tx) => {
       const classes = await tx
