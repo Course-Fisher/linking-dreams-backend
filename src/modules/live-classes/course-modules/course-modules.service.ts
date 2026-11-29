@@ -219,6 +219,7 @@ export class CourseModulesService {
 
     if (created.isPublished) {
       await this.emitPublished(created, session.user.id);
+      await this.grantTrialAccess(courseId, this.database);
     }
 
     return created;
@@ -518,6 +519,12 @@ export class CourseModulesService {
 
     if (updated.isPublished && !current.isPublished) {
       await this.emitPublished(updated, session.user.id);
+    }
+    if (
+      updated.isPublished &&
+      (!current.isPublished || updated.bundleId !== current.bundleId)
+    ) {
+      await this.grantTrialAccess(updated.courseId, this.database);
     }
 
     if (updated.type === 'regular' && updated.status !== current.status) {
@@ -918,6 +925,8 @@ export class CourseModulesService {
 
         await this.backfillBundleAccess(group.moduleIds, courseId, tx);
       }
+
+      await this.grantTrialAccess(courseId, tx);
     });
 
     await this.announceSplitChange(
@@ -954,6 +963,59 @@ export class CourseModulesService {
       teacherId: course.teacherId,
       summary,
     });
+  }
+
+  async grantTrialAccess(
+    courseId: number,
+    tx: Pick<NodePgDatabase<typeof schema>, 'select' | 'insert'>,
+  ): Promise<void> {
+    const trialModules = await tx
+      .select({ id: schema.courseModules.id })
+      .from(schema.courseModules)
+      .innerJoin(
+        schema.moduleBundles,
+        eq(schema.courseModules.bundleId, schema.moduleBundles.id),
+      )
+      .where(
+        and(
+          eq(schema.courseModules.courseId, courseId),
+          eq(schema.courseModules.isPublished, true),
+          eq(schema.courseModules.type, 'regular'),
+          sql`${schema.moduleBundles.price}::numeric = 0`,
+        ),
+      );
+    if (trialModules.length === 0) return;
+
+    const students = await tx
+      .select({ studentId: schema.enrollments.studentId })
+      .from(schema.enrollments)
+      .where(
+        and(
+          eq(schema.enrollments.courseId, courseId),
+          eq(schema.enrollments.accessType, 'partial'),
+          inArray(schema.enrollments.status, ['active', 'completed']),
+        ),
+      );
+    if (students.length === 0) return;
+
+    await tx
+      .insert(schema.moduleEnrollments)
+      .values(
+        students.flatMap(({ studentId }) =>
+          trialModules.map((module) => ({
+            studentId,
+            moduleId: module.id,
+            courseId,
+            pricePaid: '0',
+          })),
+        ),
+      )
+      .onConflictDoNothing({
+        target: [
+          schema.moduleEnrollments.studentId,
+          schema.moduleEnrollments.moduleId,
+        ],
+      });
   }
 
   private async backfillBundleAccess(
